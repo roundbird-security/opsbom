@@ -1,6 +1,6 @@
 # opsbom posture
 
-Read-only configuration check for Linux and Windows hosts, with a report over many hosts.
+Read-only configuration check for Linux and Windows hosts, with a report over many hosts. [한국어](README.ko.md)
 
 > **Notice.** Automated checks written with reference to the KISA guide
 > (KISA 상세가이드를 참고한 자동 점검 스크립트). opsbom posture is not issued, reviewed or endorsed by

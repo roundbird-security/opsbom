@@ -212,7 +212,7 @@ SSH 명령줄에 `HX_API_KEY`를 넣지 마세요. 원격 셸의 명령줄은 �
 
 ## 릴리스
 
-최신(latest)으로 표시하는 릴리스에는 항상 수집기 파일을 지금의 이름 그대로(`rsbom_builder.sh`, `rsbom_builder.ps1`, `obom-convert.sh`, `osquery-obom.pack.conf`와 각 `.sig` 파일, `SHA256SUMS`, `rsbom-dist-pubkey.pem`) 싣습니다. 그래서 README의 `releases/latest/download` 주소는 계속 동작합니다. 이 파일들을 싣지 않는 릴리스는 최신으로 표시하지 않습니다.
+최신(latest)으로 표시하는 릴리스에는 항상 수집기 파일을 지금의 이름 그대로(`rsbom_builder.sh`, `rsbom_builder.ps1`, `obom-convert.sh`, `osquery-obom.pack.conf`와 각 `.sig` 파일, `SHA256SUMS`, `rsbom-dist-pubkey.pem`) 싣습니다. 그래서 README의 `releases/latest/download` 주소는 계속 동작합니다. 이 파일들을 싣지 않는 릴리스는 최신으로 표시하지 않습니다. 점검 스크립트(`posture_check.sh`, `posture_check.ps1`)도 같은 릴리스에 서명과 함께 게시합니다.
 
 ## 시험한 플랫폼
 

@@ -353,6 +353,8 @@ Every release marked latest carries the collector files under their current name
 (`rsbom_builder.sh`, `rsbom_builder.ps1`, `obom-convert.sh`, `osquery-obom.pack.conf`, with their
 `.sig` files, `SHA256SUMS` and `rsbom-dist-pubkey.pem`), so the `releases/latest/download`
 addresses in the README keep working. A release that does not carry them is not marked latest.
+The posture check scripts (`posture_check.sh`, `posture_check.ps1`) are published in the same
+release with their signatures.
 
 ## Tested platforms
 

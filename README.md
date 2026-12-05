@@ -25,6 +25,11 @@
 </p>
 
 <p align="center">
+  한국어 안내: 서버 운영 명세서(OBOM) 수집기와 KISA 상세가이드를 참고한 Linux·Windows 서버 보안 설정 자동 점검 스크립트 ·
+  <a href="README.ko.md">README.ko.md</a> · <a href="posture/README.ko.md">점검 스크립트 안내</a>
+</p>
+
+<p align="center">
   <img src="docs/assets/demo.svg" width="860"
        alt="opsbom in three steps: collect the host, check whether a package is installed, list listening ports with bind scope and inbound allowance">
 </p>
@@ -153,8 +158,9 @@ the collector ([reference](docs/reference.md#osquery)).
 `posture/` is a separate, read-only configuration checker for Linux, Windows Server and
 Windows 10 and 11. Its items are written with reference to the KISA (Korea Internet & Security
 Agency) guide (KISA 상세가이드를 참고한 자동 점검 스크립트). It runs without the collectors, makes no
-network connection of its own and writes its results to a directory on the host. It is not a
-release asset: run it from a clone of the repository or from the source archive of a release tag.
+network connection of its own and writes its results to a directory on the host. The two check
+scripts are published with each release. The report tool and the catalog are in the source archive
+of the release tag and in a clone of the repository.
 
 ```sh
 sudo bash posture/posture_check.sh -o /root/posture-H01 --asset-id H01
@@ -167,7 +173,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File posture\posture_check.ps1 -o
 - Statuses are `PASS`, `FAIL`, `MANUAL`, `NA` and `ERROR`. Anything that could not be read or
   decided is `MANUAL`, never `PASS`.
 - The output is more detailed than the OBOM: account and group names, file paths, share names.
-  IP addresses are masked by default; `--mask-hostname` (`-MaskHostname`) also masks the host name.
+  IP addresses are masked by default; `--mask-hostname` (`-MaskHostname`) together with `--asset-id`
+  also masks the host name.
 - A result is the outcome of an automated check on one host at one time. It is not a
   determination under any law, regulation or evaluation scheme, and opsbom is not issued,
   reviewed or endorsed by KISA or any other authority ([NOTICE](NOTICE)).
@@ -209,7 +216,7 @@ openssl dgst -sha256 -verify rsbom-dist-pubkey.pem -signature <file>.sig <file>
 | Linux collector | bash 4.2, jq 1.5; for listening ports `ss` (iproute2) or `netstat` (net-tools) | OpenSSL 1.1.1, curl 7.55 |
 | Windows collector | PowerShell 5.1 | .NET Framework 4.7.2 |
 | osquery converter | osquery, bash, jq | OpenSSL 1.1.1, curl 7.55 |
-| Posture checker | bash 4.2 and coreutils (Linux), Windows PowerShell 5.1 (Windows) | does not upload |
+| Posture checker | bash 4.2, coreutils, grep, sed, awk and find (Linux), Windows PowerShell 5.1 (Windows) | does not upload |
 | Posture report | Python 3, standard library only | does not upload |
 
 Versions are minimums. Without `ss` and `netstat` the collector warns and records listening ports
