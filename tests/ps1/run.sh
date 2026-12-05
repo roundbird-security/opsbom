@@ -19,7 +19,7 @@ while [ $# -gt 0 ]; do
     *) echo "usage: run.sh [--builder FILE]" >&2; exit 2 ;;
   esac
 done
-IMAGE="${PWSH_IMAGE:-mcr.microsoft.com/powershell@sha256:810c4f1e0c9d23022c3ec18c50a6205ee4b60766f1739d329b2948df1fd7d5b0}"
+IMAGE="${PWSH_IMAGE:-mcr.microsoft.com/powershell@sha256:663a172849444279d8e7b50e19977b6e42380eae6856bdc8931ca08e2e03e92a}"
 command -v docker >/dev/null 2>&1 || { echo "docker not found: tests/ps1 needs docker (or run: pwsh -NoProfile -File tests/ps1/cases.ps1)" >&2; exit 2; }
 [ -f "$BUILDER" ] || { echo "builder not found: $BUILDER" >&2; exit 2; }
 BUILDER="$(cd "$(dirname "$BUILDER")" && pwd)/$(basename "$BUILDER")"
