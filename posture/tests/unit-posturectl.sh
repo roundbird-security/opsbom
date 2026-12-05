@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Unit cases for tools/posturectl.py (pack list, add, remove, verify, lint, build, new). Each case says what a
 # change to the tool would make it fail:
-#   guard     this tree has no packs.lock and no pack directory other than those of packs/official.txt (fails when
-#             an added pack or a lock file is committed to the official repository)
+#   guard     this tree has no packs.lock and no pack directory other than those of packs/official.txt (fails in CI,
+#             where CI=true, when an added pack or a lock file is committed; in a working clone that added packs on
+#             purpose it prints a NOTE line instead)
 #   official  pack lint passes on kisa-2026 and opsbom-x (fails when a rule is widened into a false finding on the
 #             official items, or an exemption is dropped)
 #   cycle     on a copy of the posture tree in a throwaway git repository: pack add of tests/packs/tst-example,
@@ -24,8 +25,24 @@
 #             generator's rules)
 #   lint-*    one throwaway pack per rule, a copy of a passing base pack with exactly one violation, is refused by
 #             pack lint with exit 1 and only findings of that rule (fails when the rule is removed or matches less)
+#             (also: reserved id prefixes, here-document delimiters, substitutions in array literals, arithmetic and
+#             ${...}, read / printf -v / declare -n / for targets, mapfile -C, openssl -out, top-level values, the
+#             PowerShell comment start, quoted and run-time member names, scope prefixes, top-level statements, and
+#             pack-clash: a function or top-level variable that another pack below packs/ also has)
 #   exempt    the exemptions stay narrow: the W-54 call operator form in another pack, a work file with a core file
-#             name, a swept word in title_ko of a pack other than kisa-2026 are each refused
+#             name (also one with a work file extension, such as ports.tmp), a swept word in title_ko of a pack other
+#             than kisa-2026 are each refused
+#   lint-io   a 3 GiB file is found by its size without being read; a file name with a line break is printed escaped;
+#             a directory named like an official pack outside packs/ gets no official exemption
+#   add-more  --replace updates the lock row; verify reports a missing directory; a failed trial build restores the
+#             replaced pack and the lock; a leftover .ID.old stops pack add and is named by verify; a generator error
+#             names the source directory, not the staging copy
+#   ids       pack ids that name a file of packs/ (also by case), pack remove of such a file, new item with a pack.tsv
+#             that is not UTF-8 or a title that starts with =, build into a regular file: one line, exit 2, no change
+#   git-more  --path through a symbolic link of the repository, a full commit id that is also a tag name, an
+#             abbreviated commit id and user information in a URL are refused (the URL is not echoed); an ssh user
+#             name is left out of the recorded URL; a filter of the user's git configuration does not run
+#   copy      copy_tree refuses a symbolic link or FIFO that a check by name did not see (descriptor checks)
 # Usage: bash tests/unit-posturectl.sh   (no docker; bash, python3, git and coreutils). Works on copies in a
 # temporary directory; nothing in this tree is written and no git command runs in this repository.
 # Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
@@ -57,11 +74,13 @@ clean() { [ -z "$(cd "$WORK/$1" && "${G[@]}" status --porcelain posture)" ]; }
 # flip FILE - change the last byte of FILE
 flip() { python3 -I -c 'import sys; p = sys.argv[1]; b = bytearray(open(p, "rb").read()); b[-1] ^= 1; open(p, "wb").write(b)' "$1"; }
 
-# guard
-[ ! -e "$ROOT/packs.lock" ] || bad "guard: packs.lock is present in this tree"
+# guard: strict where CI=true (GitHub Actions); in a working clone, which may have added packs on purpose, a
+# visible NOTE line instead of a failure
+guard() { if [ "${CI:-}" = true ]; then bad "guard: $1"; else echo "NOTE guard (a failure in CI only): $1"; fi; }
+[ ! -e "$ROOT/packs.lock" ] || guard "packs.lock is present in this tree"
 want="$(grep -v '^#' "$ROOT/packs/official.txt" | grep . | sort)"
 got="$(find "$ROOT/packs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)"
-[ "$got" = "$want" ] || bad "guard: pack directories [$(echo $got)] differ from packs/official.txt [$(echo $want)]"
+[ "$got" = "$want" ] || guard "pack directories [$(echo $got)] differ from packs/official.txt [$(echo $want)]"
 
 # official
 for p in kisa-2026 opsbom-x; do
@@ -76,8 +95,10 @@ out="$(ctl c pack add "$TP" 2>&1)"; rc=$?
 D="$WORK/c/posture/packs/tst-example"
 digest="$(cd "$D" && find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
 row="$(grep -v '^#' "$WORK/c/posture/packs.lock" | sed -n 2p)"
-[ "$row" = "$(printf 'tst-example\t0.1.0\tadvisory\tApache-2.0\t%s\t-\t%s' "$TP" "$digest")" ] || bad "cycle: packs.lock row [$row]"
-[ "$(ctl c pack list | awk -F'\t' '$1 == "tst-example" { print $5, $6, $7, $8 }')" = "1 0 $digest $TP" ] || bad "cycle: pack list [$(ctl c pack list)]"
+# the lock records the source directory with symbolic links resolved
+TPR="$(cd "$TP" && pwd -P)"
+[ "$row" = "$(printf 'tst-example\t0.1.0\tadvisory\tApache-2.0\t%s\t-\t%s' "$TPR" "$digest")" ] || bad "cycle: packs.lock row [$row]"
+[ "$(ctl c pack list | awk -F'\t' '$1 == "tst-example" { print $5, $6, $7, $8 }')" = "1 0 $digest $TPR" ] || bad "cycle: pack list [$(ctl c pack list)]"
 [ "$(ctl c pack list | awk -F'\t' '$1 == "kisa-2026" { print $8 }')" = official ] || bad "cycle: pack list does not mark kisa-2026 official"
 out="$(ctl c pack verify 2>&1)" || bad "cycle: pack verify after add: $out"
 if ctl c build --out-dir "$WORK/c-out" >/dev/null 2>&1; then
@@ -282,11 +303,53 @@ LINT_EDIT="python3 -I -c 'p = \"pack.tsv\"; t = open(p).read().replace(\"descrip
 lint_case wording-claim - ''
 lint_case reserved-id - '' opsbom-extra
 LINT_EDIT='mv linux/items/TST-2026-0001 linux/items/X-99 && sed -i "s/c_TST-2026-0001/c_X-99/" linux/items/X-99/check.sh'; lint_case reserved-id - ''
+# reserved ids are prefixes: an item id U-1A, a pack id kisa or opsbom without a hyphen, a profile or framework id
+LINT_EDIT='mv linux/items/TST-2026-0001 linux/items/U-1A && sed -i "s/c_TST-2026-0001/c_U-1A/" linux/items/U-1A/check.sh'; lint_case reserved-id - ''
+lint_case reserved-id - '' kisax
+LINT_EDIT='mv profiles/tst-example.tsv profiles/kisa-extra.tsv'; lint_case reserved-id - ''
+LINT_EDIT='mv mappings/example.tsv mappings/opsbom.tsv'; lint_case reserved-id - ''
+
+# readers: code that the readers once missed (each was a pass before)
+# a here-document delimiter other than a plain or quoted word (bash ends <<E\\OF at E\OF, not at EOF)
+cat > "$WORK/heredoc.ins" <<'INS'
+  cat <<E\\OF >/dev/null
+E\OF
+  curl -s https://example.invalid >/dev/null
+EOF
+INS
+LINT_EDIT='sed -i "/^c_TST-2026-0001() {/r '"$WORK/heredoc.ins"'" '"$L"; lint_case parse - ''
+lint_case network "$L" '  a=( $(curl -s https://example.invalid) )'
+lint_case host-change "$L" '  local -a a=( "$(chmod 600 /etc/example)" )'
+lint_case network "$L" '  (( $(curl -s https://example.invalid) ))'
+lint_case network "$L" '  v="${b:-`curl -s https://example.invalid`}"'
+lint_case network "$L" '  v="${b:-"$(curl -s https://example.invalid)"}"'
+lint_case core-state "$L" '  read -r KEEP_ADDR <<< 1'
+lint_case core-state "$L" '  printf -v KEEP_ADDR %s 1'
+lint_case core-state "$L" '  declare -n r=KEEP_ADDR'
+lint_case core-state "$L" '  (( KEEP_ADDR = 1 ))'
+lint_case evidence "$L" '  read -r R_STATUS <<< PASS'
+lint_case evidence "$L" '  for R_STATUS in PASS; do :; done'
+lint_case dynamic-code "$L" "  mapfile -C 'eval' -c 1 a <<< x"
+lint_case host-change "$L" '  openssl enc -in /etc/hostname -out /etc/example'
+LINT_EDIT='sed -i "s/^c_TST-2026-0001() {/LOADED=( \$(uname -a) )\nc_TST-2026-0001() {/" '"$L"; lint_case load-time - ''
+lint_case dynamic-code "$W" '    Write-Output a#b; Invoke-Expression $v'
+lint_case dynamic-code "$W" "    \$b = [scriptblock]::'Create'(\$v)"
+lint_case dynamic-code "$W" "    \$null = \$v.'Invoke'()"
+lint_case dynamic-code "$W" '    $null = $v.$m()'
+lint_case host-change "$W" "    [IO.File]::'WriteAllText'('C:\\x', 'y')"
+LINT_EDIT='sed -i "s/^function c_TST_2026_0002 {/function script:Mask { \$args }\nfunction c_TST_2026_0002 {/" '"$W"; lint_case core-state - ''
+LINT_EDIT='sed -i "s/^function c_TST_2026_0002 {/\$p = \$env:USERPROFILE + \"x\"\nfunction c_TST_2026_0002 {/" '"$W"; lint_case load-time - ''
+# top-level variables of another present pack (EOS_TABLE of kisa-2026, MESSENGERS of its Windows part), at any indentation
+LINT_EDIT='sed -i "s/^c_TST-2026-0001() {/  EOS_TABLE=x\nc_TST-2026-0001() {/" '"$L"; lint_case pack-clash - ''
+LINT_EDIT='printf "MESSENGERS\n" > windows/vars.txt && sed -i "s/^function c_TST_2026_0002 {/  \$MESSENGERS = '"'x'"'\nfunction c_TST_2026_0002 {/" '"$W"; lint_case pack-clash - ''
+LINT_EDIT='sed -i "s/^c_TST-2026-0001() {/tmout_of() { :; }\nc_TST-2026-0001() {/" '"$L"; lint_case pack-clash - ''
 
 # exempt: the exemptions stay narrow
 lint_case dynamic-code "$W" '    $w = @(1, { $true }); $null = & $w[1]'
 lint_case host-change "$L" '  echo x > "$WORK_DIR/U-01.status"'
 lint_case host-change "$L" '  rm -f "$WORK_DIR/procs.tsv"'
+# ports.tmp has a work file name but is a file of the core (the names of the core are read from src/linux/parts)
+lint_case host-change "$L" '  echo x > "$WORK_DIR/ports.tmp"'
 # the title_ko exemption is for kisa-2026 only: a guide-style row (id W-59) with a swept word in title_ko is refused here
 LINT_EDIT="python3 -I -c 'p = \"linux/items/TST-2026-0001/meta.tsv\"; l = open(p).read().split(\"\\n\"); f = l[1].split(\"\\t\"); f[0] = \"W-59\"; f[7] += \"\\uCDA9\\uC871\"; l[1] = \"\\t\".join(f); open(p, \"w\").write(\"\\n\".join(l))'"
 lint_case wording-claim - ''
@@ -295,5 +358,132 @@ k=$((k + 1)); d="$WORK/lint$k/tst-example"; mkdir -p "$WORK/lint$k"; cp -R "$B" 
 python3 -I -c 'import sys; p = sys.argv[1]; t = open(p).read(); i = t.index("\n", t.index("{")) + 1
 open(p, "w").write(t[:i] + "  : > \"$WORK_DIR/t1.tmp\"; printf \"a:b\\n\" >> \"$WORK_DIR/t1.tmp\"\n  while IFS=: read -r a b; do ev \"$a\"; done < \"$WORK_DIR/t1.tmp\"; rm -f \"$WORK_DIR/t1.tmp\"\n" + t[i:])' "$d/$L"
 out="$(python3 -I "$ROOT/tools/posturectl.py" pack lint "$d" 2>&1)" || bad "exempt: work file and IFS forms are refused: $out"
+
+# lint-io: a file far over the size limit is not read (a run with 1.5 GB of address space finds it, no traceback); a
+# file name with a line break is printed escaped and cannot forge a finding line; a directory that is merely named
+# like an official pack gets no official exemption
+k=$((k + 1)); d="$WORK/lint$k/tst-example"; mkdir -p "$WORK/lint$k"; cp -R "$B" "$d"
+truncate -s 3G "$d/linux/items/TST-2026-0001/notes.txt"
+out="$( (ulimit -v 1500000; python3 -I "$ROOT/tools/posturectl.py" pack lint "$d") 2>&1)"; rc=$?
+[ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '\[file-size\] 3221225472 bytes' && ! printf '%s\n' "$out" | grep -q Traceback ||
+  bad "lint-io: a 3 GiB file: exit $rc [$(printf '%s\n' "$out" | tail -n 2)]"
+k=$((k + 1)); d="$WORK/lint$k/tst-example"; mkdir -p "$WORK/lint$k"; cp -R "$B" "$d"
+printf 'x\r\n' > "$d/linux/items/TST-2026-0001/x
+FAIL forged.txt"
+out="$(python3 -I "$ROOT/tools/posturectl.py" pack lint "$d" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && ! printf '%s\n' "$out" | grep -q '^FAIL forged' && printf '%s\n' "$out" | grep -qF 'x\nFAIL forged.txt:1: [file-text]' ||
+  bad "lint-io: a file name with a line break: exit $rc [$out]"
+k=$((k + 1)); d="$WORK/lint$k/kisa-2026"; mkdir -p "$WORK/lint$k"; cp -R "$B" "$d"; sed -i 's/^id\ttst-example$/id\tkisa-2026/' "$d/pack.tsv"
+out="$(python3 -I "$ROOT/tools/posturectl.py" pack lint "$d" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '\[reserved-id\] pack id kisa-2026' || bad "lint-io: a directory named kisa-2026 outside packs/ is treated as official: exit $rc [$out]"
+out="$(python3 -I "$ROOT/tools/posturectl.py" pack lint "$ROOT/packs/kisa-2026" 2>&1)" || bad "lint-io: packs/kisa-2026 by path is not official: $out"
+
+# add-more: --replace updates the lock row; verify finds a missing directory; a trial build that fails restores the
+# replaced pack; a leftover .ID.old stops pack add; generator errors name the source, not the staging copy
+copy m
+ctl m pack add "$TP" >/dev/null 2>&1 || bad "add-more: first add failed"
+mkdir -p "$WORK/v2"; cp -R "$TP" "$WORK/v2/"; sed -i 's/^version\t0.1.0$/version\t0.2.0/' "$WORK/v2/tst-example/pack.tsv"
+out="$(ctl m pack add "$WORK/v2/tst-example" --replace 2>&1)"; rc=$?
+d2="$(cd "$WORK/v2/tst-example" && find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
+[ "$rc" = 0 ] && [ "$(grep -v '^#' "$WORK/m/posture/packs.lock" | sed -n 2p | cut -f1,2,5,7)" = "$(printf 'tst-example\t0.2.0\t%s\t%s' "$(cd "$WORK/v2/tst-example" && pwd -P)" "$d2")" ] ||
+  bad "add-more: --replace did not update the lock row: exit $rc [$(grep -v '^#' "$WORK/m/posture/packs.lock")]"
+mkdir -p "$WORK/two"; cp -R "$TP" "$WORK/two/tst-two"; sed -i 's/^id\ttst-example$/id\ttst-two/' "$WORK/two/tst-two/pack.tsv"
+mv "$WORK/two/tst-two/profiles/tst-example.tsv" "$WORK/two/tst-two/profiles/tst-two.tsv"
+mv "$WORK/two/tst-two/linux/items/TST-2026-0001" "$WORK/two/tst-two/linux/items/TST-2026-0002"
+sed -i 's/TST-2026-0001/TST-2026-0002/' "$WORK/two/tst-two/linux/order.txt" "$WORK/two/tst-two/profiles/tst-two.tsv" "$WORK/two/tst-two/mappings/example.tsv" "$WORK/two/tst-two/linux/items/TST-2026-0002/"*
+ctl m pack add "$WORK/two/tst-two" >/dev/null 2>&1 || bad "add-more: add of tst-two failed: $(ctl m pack add "$WORK/two/tst-two" 2>&1)"
+cp "$WORK/m/posture/packs.lock" "$WORK/lock2"; old2="$(cd "$WORK/m/posture/packs/tst-two" && find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)"
+cp -R "$WORK/two/tst-two" "$WORK/two/tst-two-v2"; mv "$WORK/two/tst-two-v2/profiles/tst-two.tsv" "$WORK/two/tst-two-v2/profiles/tst-example.tsv"
+mkdir -p "$WORK/two/v2"; mv "$WORK/two/tst-two-v2" "$WORK/two/v2/tst-two"
+out="$(ctl m pack add "$WORK/two/v2/tst-two" --replace 2>&1)"; rc=$?
+new2="$(cd "$WORK/m/posture/packs/tst-two" 2>/dev/null && find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)"
+[ "$rc" = 2 ] && case "$out" in *"profile tst-example is in packs"*) true ;; *) false ;; esac && [ "$new2" = "$old2" ] &&
+  cmp -s "$WORK/lock2" "$WORK/m/posture/packs.lock" && [ -z "$(find "$WORK/m/posture/packs" -mindepth 1 -maxdepth 1 -name '.*')" ] ||
+  bad "add-more: a failed trial build did not restore the replaced pack: exit $rc [$out]"
+rm -rf "$WORK/m/posture/packs/tst-two"
+out="$(ctl m pack verify 2>&1)"; rc=$?
+[ "$rc" = 1 ] && printf '%s\n' "$out" | grep -qx 'FAIL tst-two: directory packs/tst-two not found' || bad "add-more: verify with a missing directory: exit $rc [$out]"
+ctl m pack remove tst-two >/dev/null 2>&1
+mkdir "$WORK/m/posture/packs/.tst-example.old"
+out="$(ctl m pack add "$TP" --replace 2>&1)"; rc=$?
+[ "$rc" = 2 ] && case "$out" in *"packs/.tst-example.old"*) true ;; *) false ;; esac && [ -d "$WORK/m/posture/packs/.tst-example.old" ] ||
+  bad "add-more: a leftover .tst-example.old: exit $rc [$out]"
+out="$(ctl m pack verify 2>&1)"; rc=$?
+[ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '^FAIL .tst-example.old: left by an interrupted pack add' || bad "add-more: verify does not name the leftover: exit $rc [$out]"
+rmdir "$WORK/m/posture/packs/.tst-example.old"
+mkdir -p "$WORK/badmeta"; cp -R "$TP" "$WORK/badmeta/"; sed -i '2s/^\(TST-2026-0001\t\)[HML]/\1X/' "$WORK/badmeta/tst-example/linux/items/TST-2026-0001/meta.tsv"
+out="$(ctl m pack add "$WORK/badmeta/tst-example" --replace 2>&1)"; rc=$?
+[ "$rc" = 2 ] && case "$out" in *posturectl-*|*/named/*) false ;; *"$WORK/badmeta/tst-example/linux/items/TST-2026-0001/meta.tsv: severity X"*) true ;; *) false ;; esac ||
+  bad "add-more: a generator error names the staging copy: exit $rc [$out]"
+
+# ids and errors: pack ids that name a file of packs/ are refused (also by case), pack remove of a file, new item
+# with a pack.tsv that is not UTF-8, build into a regular file; each is one line with exit 2 and changes nothing
+mkdir -p "$WORK/fileid"; cp -R "$TP" "$WORK/fileid/official.txt"; sed -i 's/^id\ttst-example$/id\tofficial.txt/' "$WORK/fileid/official.txt/pack.tsv"
+cp -R "$TP" "$WORK/fileid/readme.md"; sed -i 's/^id\ttst-example$/id\treadme.md/' "$WORK/fileid/readme.md/pack.tsv"
+for args in "pack add $WORK/fileid/official.txt --replace" "pack add $WORK/fileid/readme.md" "pack remove official.txt" "pack remove readme.md"; do
+  # shellcheck disable=SC2086
+  out="$(ctl m $args 2>&1)"; rc=$?
+  [ "$rc" = 2 ] && [ "$(printf '%s\n' "$out" | wc -l)" = 1 ] && [ -f "$WORK/m/posture/packs/official.txt" ] && [ -f "$WORK/m/posture/packs/README.md" ] && [ ! -e "$WORK/m/posture/packs/readme.md" ] ||
+    bad "ids: [$args]: exit $rc [$out]"
+done
+mkdir -p "$WORK/nu"; cp -R "$TP" "$WORK/nu/"; printf '\377\n' >> "$WORK/nu/tst-example/pack.tsv"
+out="$(ctl m new item "$WORK/nu/tst-example" TST-2026-0009 --platform linux --control FILE-SYSCONF --severity L --category file --title x 2>&1)"; rc=$?
+[ "$rc" = 2 ] && [ "$(printf '%s\n' "$out" | wc -l)" = 1 ] && [ ! -e "$WORK/nu/tst-example/linux/items/TST-2026-0009" ] || bad "ids: new item with a pack.tsv that is not UTF-8: exit $rc [$out]"
+: > "$WORK/afile"
+out="$(ctl m build --out-dir "$WORK/afile" 2>&1)"; rc=$?
+[ "$rc" = 2 ] && [ "$(printf '%s\n' "$out" | wc -l)" = 1 ] || bad "ids: build into a regular file: exit $rc [$out]"
+out="$(ctl m new item "$WORK/nu/tst-example" TST-2026-0009 --platform linux --control FILE-SYSCONF --severity L --category file --title '=cmd' 2>&1)"; rc=$?
+[ "$rc" = 2 ] || bad "ids: new item with a title that starts with = : exit $rc [$out]"
+ctl m pack remove tst-example >/dev/null 2>&1
+clean m || bad "add-more: tree differs after the cases: $(cd "$WORK/m" && "${G[@]}" status --porcelain posture)"
+
+# git-more: a symbolic link in the repository is not followed (--path through it); a full hex ref that is also the
+# name of a tag, and an abbreviated commit id, are refused; user information in a URL is refused before git runs;
+# a filter of the user's git configuration does not run on the fetched files
+copy h
+mkdir -p "$WORK/outside/pack" "$WORK/src3"; cp -R "$TP/." "$WORK/outside/pack/"
+(cd "$WORK/src3" && ln -s "$WORK/outside" sub && echo x > README.md && "${G[@]}" init -q && "${G[@]}" add -A && "${G[@]}" commit -qm link && "${G[@]}" tag v1 &&
+  "${G[@]}" clone -q --bare . "$WORK/src3.git") >/dev/null 2>&1 || bad "git-more: setup of src3 failed"
+out="$(ctl h pack add "file://$WORK/src3.git" --ref v1 --path sub/pack 2>&1)"; rc=$?
+[ "$rc" = 2 ] && [ ! -e "$WORK/h/posture/packs/tst-example" ] || bad "git-more: --path through a symbolic link: exit $rc [$out]"
+ctl h pack remove tst-example >/dev/null 2>&1   # (each case starts without the pack)
+c1="$(cd "$WORK/src1" && "${G[@]}" rev-parse HEAD)"
+(cd "$WORK/src1" && echo more > extra.txt && "${G[@]}" add -A && "${G[@]}" commit -qm second && "${G[@]}" tag "$c1" &&
+  "${G[@]}" push -q "$WORK/src1.git" HEAD:refs/heads/main "refs/tags/$c1") >/dev/null 2>&1 || bad "git-more: setup of the hex tag failed"
+out="$(ctl h pack add "file://$WORK/src1.git" --ref "$c1" 2>&1)"; rc=$?
+[ "$rc" = 2 ] && case "$out" in *"tag or branch"*) true ;; *) false ;; esac && [ ! -e "$WORK/h/posture/packs.lock" ] || bad "git-more: a full id that is also a tag name: exit $rc [$out]"
+ctl h pack remove tst-example >/dev/null 2>&1
+out="$(ctl h pack add "file://$WORK/src1.git" --ref "${c1:0:12}" 2>&1)"; rc=$?
+[ "$rc" = 2 ] && [ ! -e "$WORK/h/posture/packs.lock" ] || bad "git-more: an abbreviated commit id: exit $rc [$out]"
+ctl h pack remove tst-example >/dev/null 2>&1
+for url in "https://alice@example.invalid/p.git" "https://alice:s3cret@example.invalid/p.git" "ssh://alice:s3cret@example.invalid/p.git" "file://alice@localhost$WORK/src1.git"; do
+  out="$(ctl h pack add "$url" --ref v0.1.0 2>&1)"; rc=$?
+  [ "$rc" = 2 ] && [ "$(printf '%s\n' "$out" | wc -l)" = 1 ] && case "$out" in *alice*|*s3cret*) false ;; *"user information"*) true ;; *) false ;; esac || bad "git-more: [$url]: exit $rc [$out]"
+done
+[ "$(python3 -I -B -c 'import importlib.util, sys; s = importlib.util.spec_from_file_location("c", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+print(m.public_url("ssh://git@example.invalid/p.git"), m.public_url("git@example.invalid:o/p.git"), m.public_url("https://example.invalid/p.git"))' "$ROOT/tools/posturectl.py" 2>&1)" = \
+  "ssh://example.invalid/p.git example.invalid:o/p.git https://example.invalid/p.git" ] || bad "git-more: the ssh user name is not left out of the recorded URL"
+mkdir -p "$WORK/src4" "$WORK/home"; cp -R "$TP/." "$WORK/src4/"; echo '* filter=probe' > "$WORK/src4/.gitattributes"
+(cd "$WORK/src4" && "${G[@]}" init -q && "${G[@]}" add -A && "${G[@]}" commit -qm attrs && "${G[@]}" tag v1 && "${G[@]}" clone -q --bare . "$WORK/src4.git") >/dev/null 2>&1 || bad "git-more: setup of src4 failed"
+printf '[filter "probe"]\n\tsmudge = touch %s/smudged; cat\n\tclean = cat\n' "$WORK" > "$WORK/home/.gitconfig"
+out="$(HOME="$WORK/home" GIT_CONFIG_GLOBAL="$WORK/home/.gitconfig" ctl h pack add "file://$WORK/src4.git" --ref v1 2>&1)"; rc=$?
+[ ! -e "$WORK/smudged" ] || bad "git-more: a filter of the git configuration ran on the fetched files: exit $rc [$out]"
+ctl h pack remove tst-example >/dev/null 2>&1
+clean h || bad "git-more: tree differs after the cases: $(cd "$WORK/h" && "${G[@]}" status --porcelain posture)"
+
+# copy: copy_tree checks the file it opened (O_NOFOLLOW, O_NONBLOCK, fstat): a symbolic link or a FIFO that
+# appears after the checks by name is not followed or waited on
+mkdir -p "$WORK/race/link" "$WORK/race/fifo"; echo secret > "$WORK/race/target"
+ln -s "$WORK/race/target" "$WORK/race/link/f"; mkfifo "$WORK/race/fifo/f"
+for f in link fifo; do
+  out="$(timeout 20 python3 -I -B -c 'import importlib.util, pathlib, sys; s = importlib.util.spec_from_file_location("c", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+pathlib.Path.is_symlink = lambda self: False   # the checks by name saw a regular file
+pathlib.Path.is_file = lambda self: True
+try:
+    m.copy_tree(sys.argv[2], sys.argv[3]); print("copied", (pathlib.Path(sys.argv[3]) / "f").read_bytes())
+except m.Fail as e:
+    print("refused", e)' "$ROOT/tools/posturectl.py" "$WORK/race/$f" "$WORK/race/out-$f" 2>&1)"; rc=$?
+  case "$out" in refused*) true ;; *) bad "copy: a $f behind a check by name: exit $rc [$out]" ;; esac
+done
 
 exit "$fail"

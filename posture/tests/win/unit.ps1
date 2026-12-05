@@ -5,9 +5,9 @@
 # tests/win/unit.sh runs them in the pinned PowerShell container): parse, encoding, options and exit codes,
 # selection counts against the catalog, profiles and the pack list (-Profile, -ListProfiles, -ListPacks), item
 # flags and the baseline split, the item runspace variables, the result fields added after release 1.0.0 (tool.build,
-# pack, refs, profiles), address masking, JSON escaping, item logic with stubbed readers, and a static guard that
-# every write is inside an output helper; also the encoding, fixture guard and secret hashing of the Windows test
-# helpers.
+# pack, refs, profiles), the baseline ids and notice of the official build, address masking, JSON escaping, item
+# logic with stubbed readers, and a static guard that every write is inside an output helper; also the encoding,
+# fixture guard and secret hashing of the Windows test helpers.
 # Usage: pwsh -NoProfile -File tests/win/unit.ps1 [-Analyzer]
 #   -Analyzer  also run PSScriptAnalyzer on posture_check.ps1 (the module must be installed)
 # Runs the checker as child processes (pwsh -File) only with options that end before a run, and loads its
@@ -89,6 +89,8 @@ foreach ($case in @(
         @('unknown id', @('-List', '-Baseline', 'pc', '-Only', 'PC-99')),
         @('unknown profile', @('-List', '-Baseline', 'server', '-Profile', 'kisa-2026-windows,nope')),
         @('profile of the other platform', @('-List', '-Baseline', 'server', '-Profile', 'kisa-2026-unix')),
+        @('profile id in upper case', @('-List', '-Baseline', 'server', '-Profile', 'KISA-2026-WINDOWS')),
+        @('white space inside a profile list', @('-List', '-Baseline', 'server', '-Profile', 'kisa-2026-windows kisa-2026-pc')),
         @('empty profile list', @('-List', '-Baseline', 'server', '-Profile', ',')),
         @('profile without a value', @('-List', '-Baseline', 'server', '-Profile')),
         @('profile selection empty', @('-Baseline', 'pc', '-Profile', 'kisa-2026-windows')),
@@ -158,6 +160,21 @@ if (($PACK_VARIABLES -join ',') -eq 'UNNEEDED_SERVICES,CONDITIONAL_SERVICES,AUDI
     $iv.Count -eq 4 -and $iv[0] -eq @($UNNEEDED_SERVICES).Count -and $iv[0] -gt 0 -and $iv[1] -eq $MESSENGERS.Length -and $iv[2] -eq 6 -and $iv[3] -eq $EV_MAX) {
     Ok 'PACK_VARIABLES of the packs are set in the item runspace'
 } else { Bad 'PACK_VARIABLES in the item runspace' "list=$($PACK_VARIABLES -join ',') values=$($iv -join ',')" }
+
+# -Profile: the list is split at commas, each id trimmed, and a repeated id is recorded once (the parsing block of the
+# main section runs here on its own, with the catalog of the checker)
+$pfrom = $srcText.IndexOf('# -Profile: known profile ids only'); $pto = $srcText.IndexOf("`n`$SEV_SEL = ''", $pfrom)
+$pdup = & { $PROFILE_ARG = ' kisa-2026-windows, kisa-2026-windows ,kisa-2026-pc'; . ([scriptblock]::Create($srcText.Substring($pfrom, $pto - $pfrom))); "$PROFILE_LIST|$(@($profileSet).Count)" }
+if ($pfrom -ge 0 -and $pto -gt $pfrom -and $pdup -eq "kisa-2026-windows,kisa-2026-pc|$($w.Count + $pc.Count)") { Ok '-Profile: repeated ids recorded once, ids trimmed' } else { Bad '-Profile repeats' "[$pdup] (from=$pfrom to=$pto)" }
+
+# baseline ids and notice of the official build (from src/windows/identity.tsv): the values of release 1.0.0
+$noticeKo = [regex]::Unescape('KISA \uC0C1\uC138\uAC00\uC774\uB4DC\uB97C \uCC38\uACE0\uD55C \uC790\uB3D9 \uC810\uAC80 \uC2A4\uD06C\uB9BD\uD2B8')
+$tail = "`n$NOTICE_EN`n" + $(if ($NOTICE_KO) { "($([regex]::Unescape($NOTICE_KO)))`n" })
+if ($BASELINE_IDS['server'] -ceq 'OPSBOM-KISA-REF-WIN-2026' -and $BASELINE_IDS['pc'] -ceq 'OPSBOM-KISA-REF-PC-2026' -and
+    $tail -ceq "`nAutomated checks written with reference to the KISA guide.`nNot issued or endorsed by KISA. A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme.`n($noticeKo)`n") {
+    Ok 'official build: baseline ids and the notice of summary.txt are those of release 1.0.0'
+} else { Bad 'official baseline ids and notice' "server=$($BASELINE_IDS['server']) pc=$($BASELINE_IDS['pc']) tail=[$tail]" }
+if ($srcText -match [regex]::Escape('Write-OutFile (Join-Path $OUT_DIR ''summary.txt'') ($sm.ToString() + "`n$NOTICE_EN`n" + $(if ($NOTICE_KO) { "($([regex]::Unescape($NOTICE_KO)))`n" }))')) { Ok 'summary.txt ends with the notice of the build' } else { Bad 'summary notice' 'the summary.txt line differs from the one this test evaluates' }
 
 # ---- packs, flags and the result fields added after release 1.0.0
 $fsScan = @($rows | Where-Object { Test-Flag $_ 'fs-scan' } | ForEach-Object Id) -join ','

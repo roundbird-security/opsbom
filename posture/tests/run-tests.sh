@@ -23,7 +23,8 @@
 # Unit: address masking, helper functions (tests/unit-helpers.sh), catalog consistency, checkers built from
 # their fragments and packs, profiles, pack list, flags and the added result fields (tests/unit-build.sh), the
 # pack tool and its static pack checks (tests/unit-posturectl.sh), selection and option parsing, report escaping
-# and file modes, wording sweep (tests/wording_sweep.py).
+# and file modes, the report over the synthetic results of tests/data/ (builds, packs, schema patterns), the
+# result validator self-test (tests/validate_results.py --self-test), wording sweep (tests/wording_sweep.py).
 # Host isolation (skipped with SKIP_HOST=1): the checker runs on this machine as the current user (read-only,
 # output in a temporary directory) to show that a service process inside a container is not a host service.
 # Last, the report over every host collected above.
@@ -184,6 +185,115 @@ for bad in '{"schema": "opsbom-posture/1"}' '{"schema": "opsbom-posture/1", "hos
   { [ "$r" = 1 ] && [ "$(wc -l < "$WORK/rlog")" -le 1 ] && ! grep -q Traceback "$WORK/rlog" && [ ! -e "$WORK/rep-bad$n/out" ]; } || { rc=1; v="$v case $n: exit $r, $(head -c 200 "$WORK/rlog" | tr '\n' ' ');"; }
 done
 record "report rejects malformed result files with one line" "$rc" "$v"
+# report over the synthetic results of tests/data (an official build, a build with a modified kisa-2026, a pack rogue
+# that reuses U-01, the test pack): catalog texts and the KISA standard only for official builds, keyed by pack and
+# id in either host order; the packs of the other builds listed in report.html and posture.cdx.json; no KISA notice,
+# guide link or KISA standard without a kisa-2026 result (with the KISA baseline id, without a baseline, with an empty
+# or another id); every version of a pack listed; values that do not match the schema patterns refused with one line
+mkdir -p "$WORK/rep-packs"
+v="$(python3 -I - "$ROOT/posture_report.py" "$HERE/data" "$WORK/rep-packs" <<'EOF'
+import copy, csv, json, pathlib, subprocess, sys
+report, data, work = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+fx = {n: json.loads((data / f"results-{n}.json").read_text(encoding="utf-8")) for n in ("official", "modified", "rogue", "custom")}
+fails, n = [], [0]
+
+def rep(*docs):
+    """Report over the result documents docs with --cdx: (exit code, stderr, output directory)."""
+    n[0] += 1; d = work / f"r{n[0]}"
+    for i, doc in enumerate(docs):
+        (d / "in" / str(i)).mkdir(parents=True)
+        (d / "in" / str(i) / "results.json").write_text(json.dumps(doc), encoding="utf-8")
+    p = subprocess.run([sys.executable, "-I", report, str(d / "in"), "-o", str(d / "out"), "--cdx"], capture_output=True, text=True)
+    return p.returncode, p.stderr, d / "out"
+
+def read(o):
+    """report.html, the rows of findings.csv and posture.cdx.json of a report directory."""
+    with open(o / "findings.csv", encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.reader(fh))
+    return (o / "report.html").read_text(encoding="utf-8"), rows, json.loads((o / "posture.cdx.json").read_text(encoding="utf-8"))
+
+def ok(cond, what):
+    if not cond:
+        fails.append(what)
+
+def with_(doc, **kw):
+    """Copy of doc with top-level fields replaced; key= replaces host.key."""
+    d = copy.deepcopy(doc)
+    for k, v in kw.items():
+        if k == "key":
+            d["host"]["key"] = v
+        else:
+            d[k] = v
+    return d
+
+std = lambda cdx: {s["bom-ref"]: s for s in cdx["definitions"]["standards"]}
+props = lambda cdx, key: [(p["name"], p["value"]) for c in cdx["components"] if c["bom-ref"] == f"host:{key}" for p in c["properties"]]
+texts = lambda rows, host, iid: next((r[5], r[8]) for r in rows if r[0] == host and r[1] == iid)
+
+for tag, keys in (("", ("off1", "mod1", "rog1")), (" (reversed host order)", ("zz-off", "mm-mod", "aa-rog"))):
+    rc, err, o = rep(with_(fx["official"], key=keys[0]), with_(fx["modified"], key=keys[1]), with_(fx["rogue"], key=keys[2]))
+    if rc:
+        fails.append(f"mixed builds{tag}: exit {rc}: {err.strip()}"); continue
+    h, rows, cdx = read(o)
+    s = std(cdx)
+    ok(texts(rows, keys[0], "U-01") == ("root 계정 원격 접속 제한", "원격 터미널(SSH, Telnet)로 root가 직접 로그인할 수 없음"), f"mixed builds{tag}: U-01 of the official build lacks the catalog texts")
+    ok(texts(rows, keys[1], "U-01") == ("Modified title of U-01", ""), f"mixed builds{tag}: U-01 of the modified build shows catalog texts")
+    ok(texts(rows, keys[2], "U-01") == ("Rogue item reusing U-01", ""), f"mixed builds{tag}: U-01 of pack rogue shows catalog texts")
+    kisa = [(q["bom-ref"], q["title"]) for q in s.get("std:OPSBOM-KISA-REF-UNIX-2026", {}).get("requirements", [])]
+    ok(kisa == [("req:U-01", "root 계정 원격 접속 제한")], f"mixed builds{tag}: KISA standard holds {kisa}")
+    ok([q["title"] for q in s.get("std:pack:rogue", {}).get("requirements", [])] == ["Rogue item reusing U-01"], f"mixed builds{tag}: no std:pack:rogue with the title of the result")
+    ok([q["title"] for q in s.get("std:pack:kisa-2026", {}).get("requirements", [])] == ["Modified title of U-01"], f"mixed builds{tag}: no std:pack:kisa-2026 with the title of the result")
+    refs = [q["bom-ref"] for x in s.values() for q in x["requirements"]]
+    ok(len(refs) == len(set(refs)) and all(e["requirement"] in refs for a in cdx["declarations"]["attestations"] for e in a["map"]),
+       f"mixed builds{tag}: a requirement bom-ref is repeated or an attestation names a missing requirement")
+    ok(("hexamind:posture:buildOfficial", "false") in props(cdx, keys[1]) and ("hexamind:posture:pack:kisa-2026", "1.0.0@" + "3" * 64) in props(cdx, keys[1])
+       and ("hexamind:posture:buildOfficial", "true") in props(cdx, keys[0]), f"mixed builds{tag}: build properties of the host components missing")
+    notice = h.split("점검 스크립트 빌드 정보", 1)[-1].split("</table>", 1)[0] if "점검 스크립트 빌드 정보" in h else ""
+    ok(f"<tr><td>{keys[1]}</td><td>kisa-2026</td><td>1.0.0</td><td>{'3' * 64}</td></tr>" in notice
+       and f"<tr><td>{keys[2]}</td><td>rogue</td><td>0.1.0</td><td>{'4' * 64}</td></tr>" in notice and f"<td>{keys[0]}</td>" not in notice,
+       f"mixed builds{tag}: report.html does not list the packs of the builds with tool.build.official false")
+
+for tag, doc in (("KISA baseline id", fx["custom"]), ("no baseline", {k: v for k, v in fx["custom"].items() if k != "baseline"}),
+                 ("empty baseline id", with_(fx["custom"], baseline={"id": ""})), ("other baseline id", with_(fx["custom"], baseline={"id": "OTHER-1"}))):
+    rc, err, o = rep(doc)
+    if rc:
+        fails.append(f"no kisa-2026 result ({tag}): exit {rc}: {err.strip()}"); continue
+    h, rows, cdx = read(o)
+    ok("KISA" not in h and "상세가이드" not in h, f"no kisa-2026 result ({tag}): report.html names the KISA guide")
+    ok(not any(k.startswith("std:OPSBOM-KISA") or k == "std:OPSBOM-X-1" for k in std(cdx)) and "kisa.or.kr" not in json.dumps(cdx),
+       f"no kisa-2026 result ({tag}): posture.cdx.json has a KISA standard or the guide link")
+
+for keys in (("cus1", "cus2"), ("cus2", "cus1")):
+    v2 = with_(fx["custom"], key=keys[1], tool=dict(fx["custom"]["tool"], build={"official": False, "packs": [
+        {"id": "tst-example", "version": "0.2.0", "kind": "advisory", "sha256": "6" * 64}]}))
+    rc, err, o = rep(with_(fx["custom"], key=keys[0]), v2)
+    if rc:
+        fails.append(f"two versions of a pack: exit {rc}: {err.strip()}"); continue
+    s = std(read(o)[2]).get("std:pack:tst-example", {})
+    ok("version" not in s and f"0.1.0 (sha256 {'5' * 64})" in s.get("description", "") and f"0.2.0 (sha256 {'6' * 64})" in s.get("description", ""),
+       f"two versions of a pack {keys}: std:pack:tst-example version {s.get('version')!r}, description {s.get('description')!r}")
+
+c, r0 = fx["custom"], fx["custom"]["results"][0]
+build = lambda **kw: dict(c["tool"], build={"official": kw.pop("official", False), "packs": [dict(c["tool"]["build"]["packs"][0], **kw)]})
+for tag, doc in (("pack ending with a newline", with_(c, results=[dict(r0, pack="tst-example\n")])),
+                 ("pack with a quote", with_(c, results=[dict(r0, pack='a"b')])),
+                 ("framework with a space", with_(c, results=[dict(r0, refs={"ex ample": ["EX-1"]})])),
+                 ("reference with a space", with_(c, results=[dict(r0, refs={"example": ["EX 1"]})])),
+                 ("empty refs", with_(c, results=[dict(r0, refs={})])),
+                 ("profile ending with a newline", with_(c, profiles=["tst-example\n"])),
+                 ("build pack id", with_(c, tool=build(id="Tst"))),
+                 ("build pack version", with_(c, tool=build(version="0.1.0\n"))),
+                 ("build pack sha256", with_(c, tool=build(sha256="X" * 64))),
+                 ("build pack kind", with_(c, tool=build(kind="other"))),
+                 ("build official as text", with_(c, tool=build(official="false")))):
+    rc, err, o = rep(doc)
+    ok(rc == 1 and len(err.strip().splitlines()) == 1 and "Traceback" not in err and not o.exists(), f"{tag} accepted: exit {rc}, {err.strip()[:120]!r}")
+
+print("".join(f" {f};" for f in fails), end="")
+sys.exit(1 if fails else 0)
+EOF
+)"; record "report over builds and packs (catalog texts and KISA parts by build and pack, pack versions, schema patterns)" $? "$v"
+v="$(python3 -I "$HERE/validate_results.py" --self-test)"; record "result validator rejects values outside the schema patterns" $? "$v"
 v="$(python3 -I "$HERE/wording_sweep.py" "$ROOT")"; record "wording sweep (no word that claims an official status)" $? "$v"
 
 for base in "${IMAGES[@]}"; do

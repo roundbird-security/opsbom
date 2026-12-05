@@ -22,12 +22,21 @@ review, not a sandbox: a pack that passes them still runs with full rights.
 
 packs.lock (posture/packs.lock, absent from the official repository): comment lines start with #, then the column
 header "id version kind license source commit sha256" and one tab-separated row per added pack, in build order.
-source is the absolute directory or the git URL the pack was added from; commit is the resolved git commit or "-";
-sha256 is the pack digest of tools/build_posture.py.
+source is the absolute directory or the git URL the pack was added from (an ssh user name left out); commit is the
+resolved git commit or "-"; sha256 is the pack digest of tools/build_posture.py.
+
+pack add from a git URL: the URL carries no user information (an ssh user name alone is accepted); --ref is a tag,
+or a full commit id that names no tag or branch (an abbreviated id is refused). The repository is cloned without a
+checkout and the files of the pack are written from the objects of that commit (git ls-tree, git cat-file), so no
+filter, attribute, hook or symbolic link of the repository and no filter of the user's git configuration takes
+effect; a symbolic link or submodule in or on the way to the pack is refused. Only the clone reads the user's git
+configuration (credential helpers).
 
 A DIR_OR_ID or PACK argument that contains "/" (or is ".") is a directory; otherwise it is the id of a pack below
-packs/. Exit: 0 done, 1 a check failed (verify, lint, a stale or failed build step), 2 usage or layout error (one
-line on stderr).
+packs/. The exemptions of the official packs apply to the directories packs/<official id> of this tree only. Output
+escapes non-printable characters of names read from packs and directories. Exit: 0 done, 1 a check failed (verify,
+lint, a stale or failed build step), 2 usage or layout error, or a file that cannot be read or written (one line on
+stderr).
 """
 import argparse
 import contextlib
@@ -38,6 +47,7 @@ import os
 import pathlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -65,10 +75,10 @@ MAX_PACK = 4 * 1024 * 1024  # bytes per pack
 SPDX_ID = re.compile(r"(LicenseRef-[A-Za-z0-9.-]+|[A-Za-z0-9][A-Za-z0-9.-]*\+?)")
 # names of the CIS benchmarks are refused in every pack file: the project makes no reference to them
 CIS = re.compile(r"\bCIS\s+Benchmarks?\b|cisecurity|\bCIS\s+Level\b", re.I)
-# item and pack ids that look like the official ones are refused in other packs, so that a result of an added pack
-# cannot be read as a result of an official item
-RESERVED_ITEM = re.compile(r"(U|W|PC|X)-[0-9]+")
-RESERVED_PACK = re.compile(r"(kisa|opsbom)[-_.].*")
+# item, pack, profile and framework ids that look like the official ones are refused in other packs, so that a result
+# of an added pack cannot be read as a result of an official item: prefixes, matched with re.match
+RESERVED_ITEM = re.compile(r"(U|W|PC|X)-[0-9]")
+RESERVED_PACK = re.compile(r"(kisa|opsbom)")
 # Exemption (wording-claim): the title_ko column of these packs holds the item names of the referenced guide as
 # published (tests/wording_sweep.py makes the same exception); W-59 uses one of the swept words in its other sense.
 GUIDE_TITLE_PACKS = {"kisa-2026"}
@@ -86,740 +96,20 @@ def official_ids():
         raise Fail(str(e)) from None
 
 
-# ---------------------------------------------------------------- shell code reader (pack lint, Linux)
-class LexError(Exception):
-    """Text that the code readers cannot split into tokens (unterminated quote or substitution)."""
+# text with every non-printable character escaped (\n, \x1b ...), so that a name read from a pack or a directory cannot
+# start a new output line or send a terminal control sequence
+shown = bp.printable
 
 
-class Word:
-    """One shell word: parts (kind, value), kind lit / sq / dq (literal text), var ($NAME or ${...} text), cmd
-    (token list of a $(...) or `...` substitution) or arith (text of $((...)) or ((...)))."""
-    __slots__ = ("parts", "line")
-
-    def __init__(self, parts, line):
-        self.parts, self.line = parts, line
-
-    def static(self):
-        """Literal text of the word, or None when it holds an expansion."""
-        if any(k not in ("lit", "sq", "dq") for k, _ in self.parts):
-            return None
-        return "".join(v for _, v in self.parts)
-
-    def shown(self):
-        """The word as text for messages, expansions abbreviated."""
-        out = []
-        for k, v in self.parts:
-            out.append(v if k in ("lit", "sq", "dq") else ("$" + v if not v.startswith("${") else v) if k == "var"
-                       else "$(...)" if k == "cmd" else "$((...))")
-        return "".join(out)[:80]
+def file_ids():
+    """Lower-case names of the entries of packs/ that are not directories (official.txt, README.md ...): a pack id
+    equal to one of them (in any case) would replace or shadow the file."""
+    return {p.name.lower() for p in PACKS.iterdir() if p.is_symlink() or not p.is_dir()} | {"official.txt", "readme.md"}
 
 
-class BashLexer:
-    """Split bash text into tokens: ("word", Word, line), ("op", text, line) for operators and newlines (fd prefixes
-    of redirections are part of the op), ("body", Word, line) for here-document text. Comments are dropped; quoted
-    text and substitutions stay inside words."""
-    OPS = ("&&", "||", ";;&", ";;", ";&", "|&", "&>>", "&>", ">>", ">&", ">|", "<<<", "<<-", "<<", "<&", "<>",
-           ";", "&", "|", "(", ")", "<", ">")
-    META = set(";&|()<> \t\n")
-
-    def __init__(self, text):
-        self.s, self.i, self.line = text, 0, 1
-
-    def at(self, k=0):
-        j = self.i + k
-        return self.s[j] if j < len(self.s) else ""
-
-    def adv(self, n=1):
-        self.line += self.s.count("\n", self.i, self.i + n)
-        self.i += n
-
-    def fail(self, why):
-        raise LexError(f"line {self.line}: {why}")
-
-    def match_paren(self, i):
-        """Index of the ')' that closes the '(' at i (quotes skipped)."""
-        s, depth, j = self.s, 0, i
-        while j < len(s):
-            c = s[j]
-            if c == "\\":
-                j += 2
-                continue
-            if c == "'":
-                j = s.find("'", j + 1)
-                if j < 0:
-                    break
-            elif c == '"':
-                j += 1
-                while j < len(s) and s[j] != '"':
-                    j += 2 if s[j] == "\\" else 1
-            elif c == "(":
-                depth += 1
-            elif c == ")":
-                depth -= 1
-                if depth == 0:
-                    return j
-            j += 1
-        self.fail("unbalanced parenthesis")
-
-    def tokens(self, stop=None):
-        """Tokens up to the end, or up to the unmatched ')' (stop=')') or backquote (stop='`') that ends a
-        substitution."""
-        toks, parts, wline, depth, heredocs = [], None, 0, 0, []
-        s = self.s
-
-        def add(kind, val):
-            nonlocal parts, wline
-            if parts is None:
-                parts, wline = [], self.line
-            if kind in ("lit", "sq", "dq") and parts and parts[-1][0] == kind:
-                parts[-1] = (kind, parts[-1][1] + val)
-            else:
-                parts.append((kind, val))
-
-        def end():
-            nonlocal parts
-            if parts is not None:
-                toks.append(("word", Word(parts, wline), wline))
-                parts = None
-
-        while self.i < len(s):
-            c = s[self.i]
-            if c == "`" and stop == "`":
-                end()
-                self.adv()
-                return toks
-            if c == "\\":
-                if self.at(1) == "\n":
-                    self.adv(2)
-                    continue
-                add("lit", self.at(1))
-                self.adv(2)
-                continue
-            if c == "'":
-                j = s.find("'", self.i + 1)
-                if j < 0:
-                    self.fail("unterminated single quote")
-                add("sq", s[self.i + 1:j])
-                self.adv(j + 1 - self.i)
-                continue
-            if c == '"':
-                self.adv()
-                self.dquote(add, '"')
-                continue
-            if c == "$":
-                self.dollar(add, False)
-                continue
-            if c == "`":
-                self.adv()
-                add("cmd", self.tokens("`"))
-                continue
-            if c == "#" and parts is None:
-                j = s.find("\n", self.i)
-                self.adv((len(s) if j < 0 else j) - self.i)
-                continue
-            if c == "\n":
-                end()
-                toks.append(("op", "\n", self.line))
-                self.adv()
-                for h in heredocs:
-                    self.heredoc(h, toks)
-                heredocs = []
-                continue
-            if c in " \t":
-                end()
-                self.adv()
-                continue
-            if c in "<>" and self.at(1) == "(" and parts is None:
-                self.adv(2)
-                add("cmd", self.tokens(")"))
-                continue
-            if c in ";&|()<>":
-                if c == "(" and parts is not None:
-                    last = parts[-1]
-                    if last[0] == "lit" and (last[1].endswith("=") or last[1][-1:] in ("@", "!", "+", "*", "?")):
-                        j = self.match_paren(self.i)   # array assignment or extended glob: one literal
-                        add("lit", s[self.i:j + 1])
-                        self.adv(j + 1 - self.i)
-                        continue
-                if c == "(" and parts is None and self.at(1) == "(" and (not toks or toks[-1][0] == "op"):
-                    j = self.match_paren(self.i)       # arithmetic command ((...))
-                    add("arith", s[self.i + 2:j - 1])
-                    self.adv(j + 1 - self.i)
-                    end()
-                    continue
-                fd = ""
-                if c in "<>" and parts is not None and len(parts) == 1 and parts[0][0] == "lit" and parts[0][1].isdigit():
-                    fd, parts = parts[0][1], None
-                end()
-                op = next(o for o in self.OPS if s.startswith(o, self.i))
-                if op == ")" and stop == ")" and depth == 0:
-                    self.adv()
-                    return toks
-                depth += 1 if op == "(" else -1 if op == ")" else 0
-                toks.append(("op", fd + op, self.line))
-                self.adv(len(op))
-                if op in ("<<", "<<-"):
-                    heredocs.append(self.heredoc_word(op == "<<-", toks))
-                continue
-            add("lit", c)
-            self.adv()
-        if stop:
-            self.fail("unterminated command substitution" if stop == ")" else "unterminated backquote")
-        end()
-        return toks
-
-    def dquote(self, add, stop):
-        """Double-quoted text up to stop (None: to the end, for here-documents)."""
-        s, buf = self.s, []
-
-        def flush():
-            if buf:
-                add("dq", "".join(buf))
-                buf.clear()
-        while self.i < len(s):
-            c = s[self.i]
-            if stop and c == stop:
-                flush()
-                self.adv()
-                return
-            if c == "\\" and self.at(1) in ('$', '`', '"', '\\', '\n'):
-                if self.at(1) != "\n":
-                    buf.append(self.at(1))
-                self.adv(2)
-                continue
-            if c == "$":
-                flush()
-                self.dollar(add, True)
-                continue
-            if c == "`":
-                flush()
-                self.adv()
-                add("cmd", self.tokens("`"))
-                continue
-            buf.append(c)
-            self.adv()
-        if stop:
-            self.fail("unterminated double quote")
-        flush()
-
-    def dollar(self, add, quoted):
-        """One $ expansion at the current position."""
-        s, n = self.s, self.at(1)
-        if n == "(" and self.at(2) == "(":
-            j = self.match_paren(self.i + 1)
-            content = s[self.i + 3:j - 1]
-            self.adv(j + 1 - self.i)
-            add("arith", content)
-            if "$(" in content or "`" in content:
-                for sub in nested_cmds(BashLexer(content).tokens()):
-                    add("cmd", sub)
-            return
-        if n == "(":
-            self.adv(2)
-            add("cmd", self.tokens(")"))
-            return
-        if n == "{":
-            self.adv(2)
-            buf, depth, subs = ["${"], 1, []
-            while self.i < len(s):
-                c = s[self.i]
-                if c == "\\":
-                    buf.append(s[self.i:self.i + 2])
-                    self.adv(2)
-                    continue
-                if c == "$" and self.at(1) == "(":
-                    self.adv(2)
-                    subs.append(self.tokens(")"))
-                    buf.append("$(...)")
-                    continue
-                if c in "'\"":
-                    j = self.i + 1
-                    while j < len(s) and s[j] != c:
-                        j += 2 if (c == '"' and s[j] == "\\") else 1
-                    buf.append(s[self.i:j + 1])
-                    self.adv(j + 1 - self.i)
-                    continue
-                depth += 1 if c == "{" else -1 if c == "}" else 0
-                buf.append(c)
-                self.adv()
-                if depth == 0:
-                    add("var", "".join(buf))
-                    for sub in subs:
-                        add("cmd", sub)
-                    return
-            self.fail("unterminated ${")
-        if n == "'" and not quoted:
-            j = self.i + 2
-            while j < len(s) and s[j] != "'":
-                j += 2 if s[j] == "\\" else 1
-            if j >= len(s):
-                self.fail("unterminated $'")
-            add("sq", s[self.i + 2:j])
-            self.adv(j + 1 - self.i)
-            return
-        if n == '"' and not quoted:
-            self.adv(2)
-            self.dquote(add, '"')
-            return
-        m = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-]").match(s, self.i + 1)
-        if m:
-            add("var", m.group(0))
-            self.adv(1 + len(m.group(0)))
-            return
-        add("dq" if quoted else "lit", "$")
-        self.adv()
-
-    def heredoc_word(self, strip, toks):
-        """Delimiter of a here-document after << (appended to toks as a word); returns (delimiter, strip, quoted)."""
-        s = self.s
-        while self.at() in (" ", "\t"):
-            self.adv()
-        j = self.i
-        while j < len(s) and s[j] not in self.META:
-            j += 1
-        raw = s[self.i:j]
-        delim = raw.replace("'", "").replace('"', "").replace("\\", "")
-        toks.append(("word", Word([("sq", delim)], self.line), self.line))
-        self.adv(j - self.i)
-        return delim, strip, raw != delim
-
-    def heredoc(self, h, toks):
-        """Body of one here-document after the newline that ends its command (appended to toks)."""
-        delim, strip, quoted = h
-        s, start, body = self.s, self.line, []
-        while True:
-            if self.i >= len(s):
-                self.fail(f"here-document {delim} not closed")
-            j = s.find("\n", self.i)
-            j = len(s) if j < 0 else j
-            line = s[self.i:j]
-            self.adv(min(j + 1, len(s)) - self.i)
-            if (line.lstrip("\t") if strip else line) == delim:
-                break
-            body.append(line + "\n")
-        text = "".join(body)
-        if quoted:
-            toks.append(("body", Word([("sq", text)], start), start))
-            return
-        sub, parts = BashLexer(text), []
-
-        def add(kind, val):
-            parts.append((kind, val))
-        sub.dquote(add, None)
-        toks.append(("body", Word(parts, start), start))
-
-
-def nested_cmds(toks):
-    """Token lists of the substitutions inside the words of toks (one level)."""
-    out = []
-    for kind, val, _ in toks:
-        if kind in ("word", "body"):
-            out += [v for k, v in val.parts if k == "cmd"]
-    return out
-
-
-class Cmd:
-    """One simple command: words (after leading assignments), redirections [(op, Word)], line, the function it is
-    in (None at the top level of the file) and whether it runs inside a command substitution (nested)."""
-    __slots__ = ("words", "redirs", "line", "func", "nested")
-
-    def __init__(self, line, func, nested=False):
-        self.words, self.redirs, self.line, self.func, self.nested = [], [], line, func, nested
-
-    def name(self):
-        """Literal command name, None when it is an expansion, "" when there is no command word."""
-        return self.words[0].static() if self.words else ""
-
-
-ASSIGN = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(\[[^\]]*\])?\+?=")
-REDIRECT = re.compile(r"[0-9]*(<<<|<<-|<<|<&|<>|<|>>|>&|>\||>|&>>|&>)")
-RESERVED_OPEN = {"if", "then", "elif", "else", "do", "while", "until", "!", "time", "{"}
-RESERVED_CLOSE = {"fi", "done", "}"}
-DECLARE = {"local", "declare", "typeset", "export", "readonly"}
-
-
-class BashCode:
-    """Commands, function definitions and assignments of a bash text.
-
-    commands: [Cmd] (also those inside substitutions); functions: {name: line}; assigns: [(name, line, func,
-    prefix)] for every assignment, including names given to local / declare / typeset / export / readonly, where
-    prefix is the literal name of the command the assignment is a prefix of (NAME=value command ...), else None;
-    calls: {function: set of literal command names called in its body}."""
-
-    def __init__(self, text):
-        self.commands, self.functions, self.assigns = [], {}, []
-        self.walk(BashLexer(text).tokens(), None, False)
-        self.calls = {}
-        for c in self.commands:
-            if c.func and c.name():
-                self.calls.setdefault(c.func, set()).add(c.name())
-
-    def walk(self, toks, func, nested):
-        """Read one token list; func is the function the list is in, nested tells whether it is a substitution."""
-        cur, mode, cases, braces, pending, fn, prefix = None, None, 0, [], None, func, []
-        i = 0
-
-        def finish():
-            nonlocal cur
-            for name, line, f in prefix:
-                self.assigns.append((name, line, f, cur.name() if cur is not None and cur.words else None))
-            prefix.clear()
-            if cur is not None:
-                self.commands.append(cur)
-                for w in cur.words[1:] if cur.name() in DECLARE else []:
-                    st = w.parts[0][1] if w.parts and w.parts[0][0] == "lit" else ""
-                    m = re.match(r"[A-Za-z_][A-Za-z0-9_]*", st)
-                    if m and not st.startswith("-"):
-                        self.assigns.append((m.group(0), cur.line, cur.func, None))
-                cur = None
-        while i < len(toks):
-            kind, val, line = toks[i]
-            if kind in ("word", "body"):
-                for sub in [v for k, v in val.parts if k == "cmd"]:
-                    self.walk(sub, fn, True)
-            if kind == "body":
-                i += 1
-                continue
-            if kind == "op":
-                if cur is not None and cur.name() == "[[" and cur.words[-1].static() != "]]":
-                    i += 1
-                    continue
-                if REDIRECT.fullmatch(val):
-                    target = toks[i + 1][1] if i + 1 < len(toks) and toks[i + 1][0] == "word" else None
-                    if target is not None:
-                        for sub in [v for k, v in target.parts if k == "cmd"]:
-                            self.walk(sub, fn, True)
-                    if cur is None:
-                        cur = Cmd(line, fn, nested)
-                    cur.redirs.append((val, target))
-                    i += 2 if target is not None else 1
-                    continue
-                if mode == "pattern":
-                    if val == ")":
-                        mode = None
-                    i += 1
-                    continue
-                finish()
-                if val in (";;", ";&", ";;&") and cases:
-                    mode = "pattern"
-                elif mode == "for" and val in (";", "\n"):
-                    mode = None
-                i += 1
-                continue
-            st = val.static()
-            if mode == "for":
-                i += 1
-                continue
-            if mode == "case-subject":
-                mode = "case-in"
-                i += 1
-                continue
-            if mode == "case-in":
-                mode = "pattern"
-                i += 1
-                continue
-            if mode == "pattern":
-                if st == "esac":
-                    cases -= 1
-                    mode = None
-                i += 1
-                continue
-            if cur is None:
-                if st in RESERVED_OPEN:
-                    if st == "{":
-                        braces.append(pending)
-                        if pending:
-                            fn, pending = pending, None
-                    i += 1
-                    continue
-                if st in RESERVED_CLOSE:
-                    if st == "}" and braces:
-                        if braces.pop():
-                            fn = next((b for b in reversed(braces) if b), func)
-                    i += 1
-                    continue
-                if st == "esac" and cases:
-                    cases -= 1
-                    i += 1
-                    continue
-                if st in ("for", "select"):
-                    mode = "for"
-                    i += 1
-                    continue
-                if st == "case":
-                    cases += 1
-                    mode = "case-subject"
-                    i += 1
-                    continue
-                if st == "function" and i + 1 < len(toks) and toks[i + 1][0] == "word":
-                    pending = toks[i + 1][1].static()
-                    self.functions.setdefault(pending, toks[i + 1][2])
-                    i += 2
-                    if i + 1 < len(toks) and toks[i][1] == "(" and toks[i + 1][1] == ")":
-                        i += 2
-                    continue
-                if (st and i + 2 < len(toks) and toks[i + 1][:2] == ("op", "(") and toks[i + 2][:2] == ("op", ")")):
-                    pending = st
-                    self.functions.setdefault(st, line)
-                    i += 3
-                    continue
-                first = val.parts[0] if val.parts else ("", "")
-                m = ASSIGN.match(first[1]) if first[0] == "lit" else None
-                if m:
-                    prefix.append((m.group(1), line, fn))
-                    i += 1
-                    continue
-                cur = Cmd(line, fn, nested)
-            cur.words.append(val)
-            i += 1
-        finish()
-
-
-# ---------------------------------------------------------------- PowerShell code reader (pack lint, Windows)
-HERE_STRING = re.compile(r"@['\"][ \t]*\r?\n")  # start of a here-string: @' or @" at the end of a line
-
-
-class PsCode:
-    """Tokens of a PowerShell text: (kind, text, line) with kind word, var, str (the value of a string literal),
-    op or nl; comments are dropped. The code of $(...) inside an expandable string is read as tokens too and
-    inserted after the string token, between ("op", "$(") and ("op", ")"). functions: {name: (line, index of the
-    body's first token, index after its last)}; start: set of token indexes in command position."""
-    OPS = ("2>&1", "::", "..", "+=", "-=", "*=", "/=", "%=", "++", "--", ">>", "&&", "||", "@(", "@{", "$(",
-           "{", "}", "(", ")", "[", "]", ";", ",", "|", "&", "=", "+", "*", "/", "%", "!", "<", ">", ".", ":")
-    WORD_END = set(" \t\r\n{}()[];,|&'\"=<>#")
-
-    def __init__(self, text):
-        self.s, self.toks = text, []
-        self.lex(0, 1, None)
-        self.mark()
-
-    def fail(self, line, why):
-        raise LexError(f"line {line}: {why}")
-
-    def lex(self, i, line, stop):
-        """Append the tokens from i to self.toks; with stop=')' end at the unmatched ')' (subexpression in a
-        string). Returns (index after, line)."""
-        s, toks, depth = self.s, self.toks, 0
-        while i < len(s):
-            c = s[i]
-            if c == "<" and s.startswith("<#", i):
-                j = s.find("#>", i + 2)
-                if j < 0:
-                    self.fail(line, "unterminated block comment")
-                line += s.count("\n", i, j)
-                i = j + 2
-                continue
-            if c == "#":
-                j = s.find("\n", i)
-                i = len(s) if j < 0 else j
-                continue
-            if c == "\n":
-                toks.append(("nl", "\n", line))
-                line += 1
-                i += 1
-                continue
-            if c in " \t\r":
-                i += 1
-                continue
-            if c == "`" and s.startswith("`\n", i):
-                line += 1
-                i += 2
-                continue
-            if c == "@" and HERE_STRING.match(s, i):
-                q = s[i + 1]
-                j = s.find("\n" + q + "@", i)
-                if j < 0:
-                    self.fail(line, "unterminated here-string")
-                body = s[s.find("\n", i) + 1:j]
-                toks.append(("str", body, line))
-                if q == '"':
-                    self.inner(body, line)
-                line += s.count("\n", i, j + 3)
-                i = j + 3
-                continue
-            if c == "'":
-                j, buf = i + 1, []
-                while True:
-                    if j >= len(s):
-                        self.fail(line, "unterminated string")
-                    if s[j] == "'":
-                        if s.startswith("''", j):
-                            buf.append("'")
-                            j += 2
-                            continue
-                        break
-                    buf.append(s[j])
-                    j += 1
-                toks.append(("str", "".join(buf), line))
-                line += s.count("\n", i, j)
-                i = j + 1
-                continue
-            if c == '"':
-                j, buf = i + 1, []
-                while True:
-                    if j >= len(s):
-                        self.fail(line, "unterminated string")
-                    ch = s[j]
-                    if ch == "`" and j + 1 < len(s):
-                        buf.append(s[j:j + 2])
-                        j += 2
-                        continue
-                    if ch == '"':
-                        if s.startswith('""', j):
-                            buf.append('"')
-                            j += 2
-                            continue
-                        break
-                    if ch == "$" and s.startswith("$(", j):
-                        k = self.close_sub(j + 1, line)
-                        buf.append(s[j:k + 1])
-                        j = k + 1
-                        continue
-                    buf.append(ch)
-                    j += 1
-                body = "".join(buf)
-                toks.append(("str", body, line))
-                self.inner(body, line)
-                line += s.count("\n", i, j)
-                i = j + 1
-                continue
-            if c == "$" and i + 1 < len(s) and s[i + 1] != "(":
-                if s[i + 1] == "{":
-                    j = s.find("}", i)
-                    if j < 0:
-                        self.fail(line, "unterminated ${")
-                    toks.append(("var", s[i:j + 1], line))
-                    i = j + 1
-                    continue
-                m = re.compile(r"\$([A-Za-z]+:)?[A-Za-z0-9_?^$]+|\$_").match(s, i)
-                if m:
-                    toks.append(("var", m.group(0), line))
-                    i = m.end()
-                    continue
-            m = re.compile(r"([0-9*])(>>|>)").match(s, i) if c in "0123456789*" else None
-            if m and not s.startswith("2>&1", i):
-                toks.append(("op", m.group(0), line))
-                i = m.end()
-                continue
-            op = next((o for o in self.OPS if s.startswith(o, i)), None)
-            if op and not (op == "." and i + 1 < len(s) and s[i + 1].isdigit()):
-                if op == ")" and stop == ")" and depth == 0:
-                    return i + 1, line
-                depth += 1 if op in ("(", "@(", "$(") else -1 if op == ")" else 0
-                toks.append(("op", op, line))
-                i += len(op)
-                continue
-            j = i
-            while j < len(s) and s[j] not in self.WORD_END:
-                j += 2 if s[j] == "`" else 1
-            j = max(j, i + 1)
-            toks.append(("word", s[i:j], line))   # member names are split off in mark()
-            i = j
-        if stop:
-            self.fail(line, "unterminated subexpression")
-        return i, line
-
-    def close_sub(self, i, line):
-        """Index of the ')' that closes the '(' at i inside an expandable string (quotes inside skipped)."""
-        s, depth, j = self.s, 0, i
-        while j < len(s):
-            ch = s[j]
-            if ch in "'\"":
-                k = s.find(ch, j + 1)
-                if k < 0:
-                    break
-                j = k + 1
-                continue
-            depth += 1 if ch == "(" else -1 if ch == ")" else 0
-            if depth == 0:
-                return j
-            j += 1
-        self.fail(line, "unterminated $( in a string")
-
-    def inner(self, body, line):
-        """Tokens of every $(...) inside the text of an expandable string."""
-        j = 0
-        while True:
-            k = body.find("$(", j)
-            if k < 0:
-                return
-            if k > 0 and body[k - 1] == "`":
-                j = k + 2
-                continue
-            sub = PsCode.__new__(PsCode)
-            sub.s, sub.toks = body, []
-            end, _ = sub.lex(k + 2, line, ")")
-            self.toks.append(("op", "$(", line))
-            self.toks.extend(sub.toks)
-            self.toks.append(("op", ")", line))
-            j = end
-
-    def mark(self):
-        """Split a dotted member word after . or :: into one word per member ($x.A.B(), [T]::A.B()), record
-        command positions and function bodies."""
-        toks, out = self.toks, []
-        for t in toks:
-            if t[0] == "word" and "." in t[1] and out and out[-1][:2] in (("op", "."), ("op", "::")):
-                pieces = t[1].split(".")
-                out.append(("word", pieces[0], t[2]))
-                for piece in pieces[1:]:
-                    out.append(("op", ".", t[2]))
-                    out.append(("word", piece, t[2]))
-                continue
-            out.append(t)
-        self.toks = toks = out
-        self.start = set()
-        prev = None
-        for n, t in enumerate(toks):
-            if t[0] == "nl":
-                prev = t
-                continue
-            if prev is None or prev[0] == "nl" or (prev[0] == "op" and prev[1] in ("{", "(", ";", "|", "=", "+=", "-=", "&", "$(", "@(", "&&", "||", "}")) \
-                    or (prev[0] == "word" and prev[1].lower() in ("return", "else", "try", "finally")):
-                self.start.add(n)
-            prev = t
-        self.functions = {}
-        for n, t in enumerate(toks):
-            if t[0] == "word" and t[1].lower() in ("function", "filter") and n + 1 < len(toks) and toks[n + 1][0] == "word":
-                j = n + 2
-                if j < len(toks) and toks[j][:2] == ("op", "("):
-                    j = self.match(j, "(", ")")
-                    j += 1
-                while j < len(toks) and toks[j][0] == "nl":
-                    j += 1
-                if j < len(toks) and toks[j][:2] == ("op", "{"):
-                    end = self.match(j, "{", "}")
-                    self.functions.setdefault(toks[n + 1][1], (toks[n + 1][2], j, end + 1))
-
-    def match(self, j, open_, close):
-        """Index of the token that closes the bracket at j ("@{" and "$(" / "@(" count as openers)."""
-        depth, toks = 0, self.toks
-        opens = {"{": ("{", "@{"), "(": ("(", "@(", "$(")}[open_]
-        for k in range(j, len(toks)):
-            if toks[k][0] == "op" and toks[k][1] in opens:
-                depth += 1
-            elif toks[k][0] == "op" and toks[k][1] == close:
-                depth -= 1
-                if depth == 0:
-                    return k
-        self.fail(toks[j][2], f"unbalanced {open_}")
-
-    def func_at(self, n):
-        """Name of the innermost function whose body holds token n, or None (top level)."""
-        best = None
-        for name, (_, a, b) in self.functions.items():
-            if a <= n < b and (best is None or a > self.functions[best][1]):
-                best = name
-        return best
-
-    def assigned(self):
-        """[(variable name without $ and scope, scope or '', line, token index)] of the assignments ($x = ...)."""
-        out = []
-        for n, t in enumerate(self.toks):
-            if t[0] == "var" and n + 1 < len(self.toks) and self.toks[n + 1][0] == "op" and self.toks[n + 1][1] in ("=", "+=", "-=", "*=", "/=", "%=", "++", "--"):
-                m = re.fullmatch(r"\$(?:\{)?([A-Za-z]+:)?([^}]*)\}?", t[1])
-                out.append((m.group(2), (m.group(1) or "").lower().rstrip(":"), t[2], n))
-        return out
+# ---------------------------------------------------------------- code readers (tools/build_posture.py)
+LexError, Word, BashLexer, nested_cmds, Cmd, BashCode, PsCode = (bp.LexError, bp.Word, bp.BashLexer, bp.nested_cmds, bp.Cmd,
+                                                                 bp.BashCode, bp.PsCode)
 
 
 # ---------------------------------------------------------------- lint rules
@@ -910,9 +200,14 @@ SH_BUILTINS = {"alias", "bg", "bind", "break", "builtin", "caller", "cd", "comma
                "select", "while", "until", "do", "done", "in", "function", "time", "coproc"}
 # Exemption (host-change): items of the official packs keep intermediate lists in files directly below the
 # checker's private work directory "$WORK_DIR" (mode 0700, removed when the run ends): written with > or >> and
-# removed with rm -f. Only lower-case names with these extensions, so that no file of the core (<ID>.status,
-# <ID>.summary, <ID>.evidence, procs.tsv, ports.txt, ...) can be written or removed.
+# removed with rm -f. Only lower-case names with these extensions, and none of the names that the core fragments
+# use below $WORK_DIR (CORE_WORK_FILE, such as ports.tmp), so that no file of the core (<ID>.status, <ID>.summary,
+# <ID>.evidence, procs.tsv, ports.txt, ...) can be written or removed.
 WORK_FILE = re.compile(r"/[a-z][a-z0-9]*\.(tmp|list|cmd|unread)")
+# file names that the core uses below $WORK_DIR (read from src/linux/parts by core_info(); never a work file of a pack)
+CORE_WORK_FILE = re.compile(r"\$\{?WORK_DIR\}?\"?/([A-Za-z0-9._-]+)")
+# options of openssl commands that write a file
+OPENSSL_WRITE = r"-(out|keyout|certout|reqout|sess_out|writerand|CAcreateserial|outdir)(=.*)?"
 
 PS_NETWORK_CMD = {"invoke-webrequest", "invoke-restmethod", "start-bitstransfer", "test-netconnection",
                   "test-connection", "resolve-dnsname", "send-mailmessage", "enter-pssession", "new-pssession",
@@ -986,7 +281,9 @@ class Lint:
 
     def __init__(self, directory, pack_id):
         self.dir, self.id, self.findings = pathlib.Path(directory), pack_id, []
-        self.official = pack_id in official_ids()
+        # the exemptions of the official packs hold for this repository's own packs/<official id> only, never for a
+        # directory that merely has that name
+        self.official = pack_id in official_ids() and same_dir(self.dir, PACKS / pack_id)
         self.core = core_info()
 
     def add(self, rel, line, rule, msg):
@@ -998,8 +295,8 @@ class Lint:
         info = self.manifest()
         license_id = info.get("license", "")
         texts = {}
-        for rel, p in files:
-            t = self.text(rel, p)
+        for rel, p, size in files:
+            t = self.text(rel, p) if size <= MAX_FILE else None
             if t is not None:
                 texts[rel] = t
         for rel, t in texts.items():
@@ -1014,11 +311,11 @@ class Lint:
             if frags:
                 (self.bash if platform == "linux" else self.ps)(frags)
         if not self.official:
-            self.reserved(files)
+            self.reserved([rel for rel, _, _ in files])
         return sorted(self.findings, key=lambda f: (f[0], f[1], f[2]))
 
     def files(self):
-        """[(relative path, path)] of the regular files below the pack; other entries are findings."""
+        """[(relative path, path, size)] of the regular files below the pack; other entries are findings."""
         out, total = [], 0
         for dirpath, dirnames, filenames in os.walk(self.dir):
             for n in sorted(dirnames + filenames):
@@ -1037,14 +334,15 @@ class Lint:
                     total += size
                     if size > MAX_FILE:
                         self.add(rel, 0, "file-size", f"{size} bytes; the limit is {MAX_FILE} per file")
-                    out.append((rel, p))
+                    out.append((rel, p, size))
         if total > MAX_PACK:
             self.add(".", 0, "file-size", f"{total} bytes in the pack; the limit is {MAX_PACK}")
         return sorted(out)
 
     def text(self, rel, p):
-        """UTF-8 text of a file, or None after a finding (binary, control characters, CR; .ps1: ASCII, no BOM)."""
-        data = p.read_bytes()[:MAX_FILE + 1]
+        """UTF-8 text of a file of at most MAX_FILE bytes (files() found the larger ones; no more than MAX_FILE + 1
+        bytes are read), or None after a finding (binary, control characters, CR; .ps1: ASCII, no BOM)."""
+        data = read_bounded(p)
         if rel.endswith(".ps1"):
             bad = next((i for i, b in enumerate(data) if b > 127), None)
             if data.startswith(b"\xef\xbb\xbf"):
@@ -1073,8 +371,8 @@ class Lint:
             self.add("pack.tsv", 0, "manifest-id", "pack.tsv not found")
             return info
         try:
-            text = p.read_bytes().decode("utf-8")
-        except UnicodeDecodeError:
+            text = read_bounded(p).decode("utf-8")
+        except (OSError, UnicodeDecodeError):
             return info
         for line in text.split("\n"):
             if line.strip() and not line.startswith("#"):
@@ -1095,7 +393,7 @@ class Lint:
     def wording(self, rel, text):
         """CIS wording and the words of tests/wording_sweep.py (guide titles of GUIDE_TITLE_PACKS excepted)."""
         pat = wording_pattern()
-        titles = self.id in GUIDE_TITLE_PACKS and rel.endswith("/meta.tsv")
+        titles = self.official and self.id in GUIDE_TITLE_PACKS and rel.endswith("/meta.tsv")
         for n, line in enumerate(text.split("\n"), 1):
             if CIS.search(line):
                 self.add(rel, n, "wording-cis", f"CIS wording: {CIS.search(line).group(0)!r}")
@@ -1107,13 +405,39 @@ class Lint:
                 self.add(rel, n, "wording-claim", f"word that claims or implies an official status: {pat.search(line).group(0)!r}")
 
     def reserved(self, files):
-        """Ids that look like the official ones (packs other than those of packs/official.txt)."""
-        if RESERVED_PACK.fullmatch(self.id):
-            self.add("pack.tsv", 0, "reserved-id", f"pack id {self.id}: ids starting with kisa- or opsbom- are kept for the official packs")
-        for rel, _ in files:
+        """Ids that look like the official ones (packs other than the official packs of this repository): pack,
+        profile and framework ids starting with kisa or opsbom, item ids starting with U-, W-, PC- or X- and a digit."""
+        if RESERVED_PACK.match(self.id):
+            self.add("pack.tsv", 0, "reserved-id", f"pack id {self.id}: ids starting with kisa or opsbom are kept for the official packs")
+        for rel in files:
             m = re.fullmatch(r"(linux|windows)/items/([^/]+)/[^/]+", rel)
-            if m and RESERVED_ITEM.fullmatch(m.group(2)):
-                self.add(rel, 0, "reserved-id", f"item id {m.group(2)}: U-, W-, PC- and X- with a number are kept for the official packs")
+            if m and RESERVED_ITEM.match(m.group(2)):
+                self.add(rel, 0, "reserved-id", f"item id {m.group(2)}: ids starting with U-, W-, PC- or X- and a digit are kept for the official packs")
+            m = re.fullmatch(r"(profiles|mappings)/([^/]+)\.tsv", rel)
+            if m and RESERVED_PACK.match(m.group(2)):
+                what = "profile" if m.group(1) == "profiles" else "framework"
+                self.add(rel, 0, "reserved-id", f"{what} id {m.group(2)}: ids starting with kisa or opsbom are kept for the official packs")
+
+    def ps_variables(self):
+        """Names of windows/vars.txt of the pack ([] when it is missing or unreadable)."""
+        try:
+            return bp.read_list(self.dir / "windows" / "vars.txt")
+        except bp.LayoutError:
+            return []
+
+    def clashes(self, rel, platform, code):
+        """Functions and top-level variables of the fragment that another pack below packs/ also defines (the
+        generator refuses such a pair in one build; a pack of the same id, which pack add would replace, is
+        skipped)."""
+        defs, top, _ = bp.code_names(platform, code)
+        others = present_names(platform, exclude=self.id)
+        for name, line in defs:
+            key = name.lower().rsplit(":", 1)[-1] if platform == "windows" else name
+            if key in others["functions"]:
+                self.add(rel, line, "pack-clash", f"function {name} is also defined by pack {others['functions'][key]}")
+        for key, line in top.items():
+            if key in others["variables"]:
+                self.add(rel, line, "pack-clash", f"top-level variable {key} is also assigned by pack {others['variables'][key]}")
 
     # ---- Linux
     def bash(self, frags):
@@ -1145,9 +469,10 @@ class Lint:
                     self.add(rel, line, "evidence", f"assigns {name}; record results with res and evidence with ev only")
                 elif name in core["variables"] or name in SH_PROTECTED:
                     self.add(rel, line, "core-state", f"assigns {name}, a variable of the core or of the shell environment")
+            for line, why in bp.sh_top_level(code):
+                self.add(rel, line, "load-time", f"{why}; put code in functions")
+            self.clashes(rel, "linux", code)
             for c in code.commands:
-                if c.func is None:
-                    self.add(rel, c.line, "load-time", f"command {(c.words[0].shown() if c.words else 'redirection')!r} at the top level runs when the checker loads; put code in functions")
                 self.bash_command(rel, c)
                 for w in c.words:
                     for k, v in w.parts:
@@ -1204,6 +529,10 @@ class Lint:
                 self.add(rel, line, "host-change", f"{base} changes the host")
             elif base in SH_ARGS and re.search(SH_ARGS[base][1], joined):
                 self.add(rel, line, SH_ARGS[base][0], f"{base} {joined[:60]}: this use changes the host, installs or contacts another host")
+            elif base == "openssl" and any(re.fullmatch(OPENSSL_WRITE, a) for a in lits):
+                self.add(rel, line, "host-change", f"openssl {joined[:60]}: an output option writes a file")
+            if base in ("mapfile", "readarray") and any(a.startswith("-") and "C" in a for a in lits if a != "\x00"):
+                self.add(rel, line, "dynamic-code", f"{base} -C runs a callback command")
             if base in ("awk", "gawk", "mawk", "nawk"):
                 self.awk(rel, line, args)
             elif base in ("sed", "gsed"):
@@ -1251,9 +580,9 @@ class Lint:
             k += 1  # priority or mask
         return args[k:]
 
-    @staticmethod
-    def redirect_ok(op, target):
-        """Output redirection to /dev/null, /dev/stdout, /dev/stderr, a file descriptor or a work file (WORK_FILE)."""
+    def redirect_ok(self, op, target):
+        """Output redirection to /dev/null, /dev/stdout, /dev/stderr, a file descriptor or a work file (WORK_FILE)
+        that the core does not use itself."""
         if target is None:
             return False
         st = target.static()
@@ -1262,7 +591,8 @@ class Lint:
         if st in ("/dev/null", "/dev/stderr", "/dev/stdout"):
             return True
         p = target.parts
-        return len(p) == 2 and p[0] == ("var", "WORK_DIR") and p[1][0] in ("dq", "lit") and bool(WORK_FILE.fullmatch(p[1][1]))
+        return (len(p) == 2 and p[0] == ("var", "WORK_DIR") and p[1][0] in ("dq", "lit") and bool(WORK_FILE.fullmatch(p[1][1]))
+                and p[1][1][1:] not in self.core["linux"]["work_files"])
 
     def rm_ok(self, args):
         """rm -f of work files only (see WORK_FILE)."""
@@ -1380,10 +710,18 @@ class Lint:
         """Checks of one PowerShell fragment."""
         toks, start = code.toks, code.start
         lower = {n: t[1].lower() for n, t in enumerate(toks) if t[0] == "word"}
-        for f, (line, _, _) in code.functions.items():
-            fl = f.lower()
+        for _, _, f, line in code.spans:
+            # a scope or drive prefix (script:, global:, function:) names the same function as the bare name
+            fl = f.lower().rsplit(":", 1)[-1]
+            if ":" in f:
+                self.add(rel, line, "core-state", f"function {f}: pack function names have no scope prefix")
             if fl in core["functions"] or fl in core["commands"] or "-" in f:
                 self.add(rel, line, "core-state", f"function {f} replaces a function or command that the core uses (pack function names have no hyphen and are not core names)")
+        for line, why in bp.ps_top_level(code, self.ps_variables()):
+            self.add(rel, line, "load-time", why)
+        for n in sorted(code.dynamic_members):
+            self.add(rel, toks[n][2], "dynamic-code", f"member name {toks[n][1]!r} after {toks[n - 1][1]} is chosen at run time")
+        self.clashes(rel, "windows", code)
         for name, scope, line, n in code.assigned():
             nl = name.lower()
             if scope in ("global", "script") or scope == "env":
@@ -1400,12 +738,11 @@ class Lint:
                     joined += t[1] + " "
             for m in pat.finditer(joined):
                 line = next(ln for off, ln in reversed(starts) if off <= m.start()) if starts else 0
-                self.add(rel, line, rule, f"{re.sub(r'\s+', '', m.group(0))}: {why}")
+                found = re.sub(r"\s+", "", m.group(0))
+                self.add(rel, line, rule, f"{found}: {why}")
         for n, t in enumerate(toks):
             kind, val, line = t
             func = code.func_at(n)
-            if func is None and not self.ps_top_ok(code, n):
-                self.add(rel, line, "load-time", f"{val!r} at the top level runs when the checker loads; only functions and variables of literal values")
             if kind == "word":
                 lv = lower[n]
                 after_member = n > 0 and toks[n - 1][0] == "op" and toks[n - 1][1] in (".", "::")
@@ -1454,33 +791,6 @@ class Lint:
         if item and not any(f.lower() == ("c_" + item.group(1).replace("-", "_")).lower() for f in code.functions):
             self.add(rel, 0, "result-helper", f"no function c_{item.group(1).replace('-', '_')}")
 
-    def ps_top_ok(self, code, n):
-        """Token n at the top level is part of a function header, a variable assignment of literal values or a
-        separator."""
-        toks = code.toks
-        kind, val, _ = toks[n]
-        if kind in ("nl", "str", "var"):
-            return True
-        if kind == "op":
-            return val not in ("&", "$(", "|", ".") or (val == "." and n not in code.start)
-        lv = val.lower()
-        if lv in ("function", "filter") or (n > 0 and toks[n - 1][0] == "word" and toks[n - 1][1].lower() in ("function", "filter")):
-            return True
-        if re.fullmatch(r"[0-9][0-9a-fA-FxX.]*|\$?(true|false|null)", lv) or lv.startswith("-"):
-            return True
-        # inside a type literal [...]
-        depth = 0
-        for k in range(n - 1, -1, -1):
-            if toks[k][:2] == ("op", "]"):
-                depth += 1
-            elif toks[k][:2] == ("op", "["):
-                if depth == 0:
-                    return True
-                depth -= 1
-            elif toks[k][0] == "nl":
-                break
-        return False
-
     def ps_member(self, rel, code, n, lv, line):
         """Method call .Name(...) at token n."""
         toks = code.toks
@@ -1519,7 +829,7 @@ class Lint:
             if t[0] == "nl":
                 break
             text += t[1]
-        allowed = PS_CALL_ALLOWED.get((self.id, rel))
+        allowed = PS_CALL_ALLOWED.get((self.id, rel)) if self.official else None
         if allowed and text.startswith(allowed):
             return
         self.add(rel, line, "dynamic-code", f"& {text[:30]} runs a command chosen at run time")
@@ -1655,15 +965,18 @@ _CORE = {}
 
 def core_info():
     """Names the pack code is checked against, read from the core fragments under src/: per platform the
-    functions, the commands they call, the variables assigned at the top level and {function: called names}."""
+    functions, the commands they call, the variables assigned at the top level (and those of the generated CATALOG
+    block), {function: called names} and (Linux) the file names the core uses below $WORK_DIR."""
     if _CORE:
         return _CORE
     for platform, ext in EXT.items():
         parts = sorted((ROOT / "src" / platform / "parts").glob(f"*.{ext}"))
-        functions, commands, variables, calls, runspace = set(), set(), set(), {}, set()
+        functions, commands, variables, calls, runspace, work_files = set(), set(), set(), {}, set(), set()
+        variables |= {v if platform == "linux" else v.lower() for v in bp.BLOCK_VARIABLES[platform]}
         for p in parts:
             text = bp.read_text(p, "fragment")
             if platform == "linux":
+                work_files |= set(CORE_WORK_FILE.findall(text))
                 code = BashCode(text)
                 functions |= set(code.functions)
                 commands |= {c.name() for c in code.commands if c.name()}
@@ -1684,8 +997,58 @@ def core_info():
         if platform == "windows" and not runspace:
             raise Fail("src/windows/parts: the list of variables copied into the item runspace was not found")
         _CORE[platform] = {"functions": functions, "commands": commands - functions, "variables": variables | runspace,
-                           "runspace": runspace, "calls": calls}
+                           "runspace": runspace, "calls": calls, "work_files": work_files}
     return _CORE
+
+
+_PRESENT = {}
+
+
+def present_names(platform, exclude):
+    """{"functions": {key: pack id}, "variables": {key: pack id}} of the fragments of every pack directory below
+    packs/ except exclude, for platform (keys as bp.code_names gives them; PowerShell function names without a scope
+    prefix). A fragment that cannot be read is skipped: pack lint of that pack reports it."""
+    if (platform, exclude) in _PRESENT:
+        return _PRESENT[(platform, exclude)]
+    out = {"functions": {}, "variables": {}}
+    for pid in present_ids():
+        if pid == exclude:
+            continue
+        for p in sorted((PACKS / pid / platform).rglob(f"*.{EXT[platform]}")):
+            try:
+                if p.is_symlink() or not p.is_file():
+                    continue
+                defs, top, _ = bp.code_names(platform, bp.read_code(platform, read_bounded(p).decode("utf-8")))
+            except (OSError, UnicodeDecodeError, LexError):
+                continue
+            for name, _ in defs:
+                out["functions"].setdefault(name.lower().rsplit(":", 1)[-1] if platform == "windows" else name, pid)
+            for key in top:
+                out["variables"].setdefault(key, pid)
+    _PRESENT[(platform, exclude)] = out
+    return out
+
+
+def read_bounded(path):
+    """At most MAX_FILE + 1 bytes of the regular file path, read through one descriptor opened without following a
+    symbolic link and without waiting on a FIFO (OSError otherwise)."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(f"{path}: not a regular file")
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            return f.read(MAX_FILE + 1)
+    finally:
+        os.close(fd)
+
+
+def same_dir(a, b):
+    """a and b are the same existing directory (compared by device and inode, so that another path to it, through
+    a symbolic link or a second mount, is found)."""
+    try:
+        return os.path.isdir(a) and os.path.isdir(b) and os.path.samefile(a, b)
+    except OSError:
+        return False
 
 
 _WORDING = []
@@ -1708,8 +1071,9 @@ def lint_dir(directory, pack_id):
 
 def print_findings(label, findings):
     """One "FAIL path:line: [rule] message" line per finding, then a summary line; returns 0 or 1."""
+    label = shown(label)
     for rel, line, rule, msg in findings:
-        print(f"FAIL {label}/{rel}:{line}: [{rule}] {msg}")
+        print(f"FAIL {label}/{shown(rel)}:{line}: [{rule}] {shown(msg)}")
     if findings:
         print(f"lint: {len(findings)} problems in {label}")
         return 1
@@ -1782,7 +1146,9 @@ def present_ids():
 
 def copy_tree(src, dst):
     """Copy the pack directory src to dst (which must not exist): directories and regular files only, a symbolic
-    link or special file anywhere is refused (raise Fail)."""
+    link or special file anywhere is refused (raise Fail). Each file is opened once without following a symbolic
+    link and without waiting on a FIFO, and its type and size are checked on that descriptor (read_bounded), so a
+    name swapped after the walk listed it is not followed."""
     src = pathlib.Path(src)
     os.mkdir(dst, 0o755)
     for dirpath, dirnames, filenames in os.walk(src):
@@ -1794,99 +1160,175 @@ def copy_tree(src, dst):
             os.mkdir(pathlib.Path(dst) / rel / n, 0o755)
         for n in sorted(filenames):
             p = pathlib.Path(dirpath) / n
-            if p.is_symlink() or not p.is_file():
-                raise Fail(f"{show_src(src, p)}: not a regular file")
-            if p.stat().st_size > MAX_FILE:
+            try:
+                data = read_bounded(p)
+            except OSError:
+                raise Fail(f"{show_src(src, p)}: not a regular file") from None
+            if len(data) > MAX_FILE:
                 raise Fail(f"{show_src(src, p)}: larger than {MAX_FILE} bytes")
             target = pathlib.Path(dst) / rel / n
-            with open(p, "rb") as fi, open(target, "xb") as fo:
-                fo.write(fi.read(MAX_FILE + 1))
+            with open(target, "xb") as fo:
+                fo.write(data)
             os.chmod(target, 0o644)
 
 
 def show_src(src, p):
     """Path p relative to the source directory src, for messages."""
-    return pathlib.Path(p).relative_to(src).as_posix()
+    return shown(pathlib.Path(p).relative_to(src).as_posix())
 
 
-def validate(directory, pack_id):
-    """Generator checks of a pack directory (bp.Pack and its fragments); raises Fail."""
+def validate(directory, pack_id, label=None):
+    """Generator checks of a pack directory (bp.Pack and its fragments); raises Fail. label replaces the directory in
+    messages (the source of pack add rather than its staging copy)."""
     try:
         pack = bp.Pack(pack_id, bp.controls(), directory)
         for platform in pack.items:
             pack.fragments(platform)
         return pack
     except bp.LayoutError as e:
-        raise Fail(str(e)) from None
-
-
-def pack_functions(directory):
-    """{function name: relative fragment path} of the shell and PowerShell fragments of a pack (lower-case names
-    for PowerShell)."""
-    out = {}
-    for platform, ext in EXT.items():
-        for p in sorted(pathlib.Path(directory, platform).rglob(f"*.{ext}")):
-            text = p.read_text(encoding="utf-8")
-            try:
-                names = BashCode(text).functions if platform == "linux" else {f.lower(): 0 for f in PsCode(text).functions}
-            except LexError:
-                continue
-            for f in names:
-                out.setdefault((platform, f), p.relative_to(directory).as_posix())
-    return out
+        msg = str(e)
+        if label is not None:
+            for d in sorted({str(pathlib.Path(directory)), str(pathlib.Path(directory).resolve())}, key=len, reverse=True):
+                msg = msg.replace(d, label)
+        raise Fail(msg) from None
 
 
 # ---------------------------------------------------------------- git
-def git(args, cwd=None):
+def git(args, cwd=None, fetch=False, binary=False):
     """Run the git program with hooks and interactive prompts disabled and only the https, ssh and file transports
-    allowed; returns stdout or raises Fail with git's last error line."""
-    env = {k: v for k, v in os.environ.items() if k in ("HOME", "PATH", "LANG", "LC_ALL", "SSH_AUTH_SOCK", "TMPDIR")}
-    env.update({"GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1", "GIT_ALLOW_PROTOCOL": "https:ssh:file"})
+    allowed; returns stdout (bytes when binary) or raises Fail with git's last error line. Only a fetch (fetch=True)
+    reads the user's git configuration, for credential helpers and URL rewrites; every other command runs without
+    global and system configuration, so that no filter, fsmonitor or other program named there runs on the
+    fetched repository."""
+    env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TMPDIR")}
+    env.update({"GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1", "GIT_ALLOW_PROTOCOL": "https:ssh:file",
+                "GIT_ATTR_NOSYSTEM": "1", "GIT_LFS_SKIP_SMUDGE": "1"})
+    if fetch:
+        env.update({k: v for k, v in os.environ.items() if k in ("HOME", "SSH_AUTH_SOCK")})
+    else:
+        env.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
-           "-c", "protocol.ssh.allow=always", "-c", "protocol.file.allow=always", "-c", "core.symlinks=true"] + args
+           "-c", "protocol.ssh.allow=always", "-c", "protocol.file.allow=always", "-c", "core.symlinks=false",
+           "-c", "core.fsmonitor=false"] + args
     try:
-        r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=600)
+        r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, timeout=600)
     except FileNotFoundError:
         raise Fail("the git program is not installed") from None
     except subprocess.TimeoutExpired:
         raise Fail(f"git {args[0]} did not finish in 600 s") from None
     if r.returncode != 0:
-        last = (r.stderr.strip().splitlines() or [f"exit {r.returncode}"])[-1]
-        raise Fail(f"git {args[0]}: {last}")
-    return r.stdout
+        lines = r.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise Fail(f"git {args[0]}: {(lines or [f'exit {r.returncode}'])[-1]}")
+    return r.stdout if binary else r.stdout.decode("utf-8", "replace")
 
 
-GIT_URL = re.compile(r"(https://|ssh://|file://)[^\s@]*(@[^\s@]+)?|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^\s]+")
+SSH_USER = re.compile(r"[A-Za-z0-9._-]{1,64}")
+SCP_URL = re.compile(r"([A-Za-z0-9._-]{1,64})@([A-Za-z0-9.-]+):([^\s]+)")
+
+
+def public_url(url):
+    """url for packs.lock and messages: the URL of fetch_git without an ssh user name; raises Fail for a URL that
+    fetch_git refuses (any other user information, such as a password or a token, is never accepted)."""
+    if re.search(r"[\s\x00-\x1f\x7f]", url) or url.startswith("-"):
+        raise Fail("SOURCE contains white space or a control character")
+    m = re.fullmatch(r"(https|ssh|file)://([^/?#]*)([/?#].*)?", url)
+    if m:
+        scheme, authority, rest = m.group(1), m.group(2), m.group(3) or ""
+        if "@" in authority:
+            user, _, host = authority.rpartition("@")
+            if scheme != "ssh" or not SSH_USER.fullmatch(user):
+                raise Fail("SOURCE: user information in a URL is not accepted (an ssh user name alone is); use a "
+                           "credential helper of git for https")
+            authority = host
+        if (scheme == "file") != (authority in ("", "localhost")) or not rest.startswith("/"):
+            raise Fail("SOURCE must be https://host/path, ssh://[user@]host/path or file:///path")
+        return f"{scheme}://{authority}{rest}"
+    m = SCP_URL.fullmatch(url)
+    if m:
+        return f"{m.group(2)}:{m.group(3)}"
+    raise Fail("SOURCE must be an https://, ssh:// or file:// URL or user@host:path")
+
+
+def resolve_ref(repo, ref):
+    """Commit of ref in the fetched repository: a tag, or a full commit id (40 or 64 hex digits) that names no tag
+    or branch. An abbreviated id is refused: it may match another object later, and a tag or branch can be named
+    like a commit id."""
+    if not ref or ref.startswith("-") or not re.fullmatch(r"[A-Za-z0-9._/+-]{1,200}", ref):
+        raise Fail("--ref must name a tag or a full commit id")
+
+    def exists(name):
+        try:
+            git(["rev-parse", "--verify", "--quiet", "--end-of-options", name], repo)
+            return True
+        except Fail:
+            return False
+    named = [r for r in (f"refs/tags/{ref}", f"refs/heads/{ref}", f"refs/remotes/origin/{ref}") if exists(r)]
+    if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", ref):
+        if named:
+            raise Fail(f"--ref {ref} is a commit id and also the name of a tag or branch ({named[0]}); refused")
+        if not exists(f"{ref}^{{commit}}"):
+            raise Fail(f"--ref {ref}: no such commit in the repository")
+        return git(["rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}"], repo).strip()
+    if f"refs/tags/{ref}" not in named:
+        if re.fullmatch(r"[0-9a-f]{4,63}", ref):
+            raise Fail(f"--ref {ref}: an abbreviated commit id is not accepted; give a tag or the full commit id")
+        raise Fail(f"--ref {ref} is not a tag of the repository (or give the full commit id)")
+    return git(["rev-parse", "--verify", "--end-of-options", f"refs/tags/{ref}^{{commit}}"], repo).strip()
+
+
+def extract_tree(repo, commit, subdir, dst):
+    """Write the files of the tree of commit below subdir (the whole tree without subdir) into the new directory
+    dst, from the objects of the repository (git ls-tree and cat-file): no checkout, so no filter, no attribute and
+    no symbolic link of the repository takes effect. A symbolic link, a submodule or an unusual name on the way to
+    or inside the pack is refused."""
+    prefix = subdir.strip("/") + "/" if subdir else ""
+    listing = git(["ls-tree", "-r", "-z", "--full-tree", "--end-of-options", commit], repo, binary=True)
+    os.mkdir(dst, 0o700)
+    count = total = 0
+    for rec in listing.split(b"\0"):
+        if not rec:
+            continue
+        meta, _, raw = rec.partition(b"\t")
+        mode, kind, oid = meta.decode("ascii").split(" ")
+        try:
+            path = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise Fail(f"a file name in the repository is not UTF-8: {shown(raw)}") from None
+        if prefix and not path.startswith(prefix):
+            if prefix.startswith(path + "/"):
+                raise Fail(f"--path {shown(subdir)}: {shown(path)} is a symbolic link or submodule in the repository")
+            continue
+        rel = path[len(prefix):]
+        if any(x in ("", ".", "..", ".git") for x in rel.split("/")) or mode not in ("100644", "100755"):
+            what = {"120000": "symbolic link", "160000": "submodule"}.get(mode, "entry that is not a regular file")
+            raise Fail(f"{shown(rel)}: {what} in the pack" if mode in ("120000", "160000") else f"{shown(rel)}: {what} or unusual name")
+        count += 1
+        data = git(["cat-file", "blob", oid], repo, binary=True)
+        total += len(data)
+        if count > 2000 or len(data) > MAX_FILE or total > MAX_PACK:
+            raise Fail(f"{shown(rel)}: the pack is larger than {MAX_FILE} bytes per file, {MAX_PACK} bytes or 2000 files")
+        target = pathlib.Path(dst, *rel.split("/"))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(target, "xb") as f:
+            f.write(data)
+    if not count:
+        raise Fail(f"--path {shown(subdir)}: directory not found in the repository" if subdir else "the repository is empty at that commit")
 
 
 def fetch_git(url, ref, subdir, tmp):
-    """Clone url into tmp, check out ref (a tag or a commit) detached and return (pack directory, commit)."""
-    if not GIT_URL.fullmatch(url) or url.startswith("-") or re.match(r"https://[^/@]*:[^/@]*@", url):
-        raise Fail("SOURCE must be an https://, ssh:// or file:// URL or user@host:path, without a password")
+    """Clone url into tmp (no checkout, no templates), resolve ref (resolve_ref) and write the files of the pack from
+    that commit into tmp/tree (extract_tree); returns (pack directory, commit, URL for the records)."""
+    record = public_url(url)
+    if subdir and (subdir.startswith("/") or ".." in pathlib.PurePosixPath(subdir).parts):
+        raise Fail("--path must be a relative directory inside the repository")
     if not ref or ref.startswith("-") or not re.fullmatch(r"[A-Za-z0-9._/+-]{1,200}", ref):
-        raise Fail("--ref must name a tag or a commit")
+        raise Fail("--ref must name a tag or a full commit id")
     repo = pathlib.Path(tmp) / "repo"
-    git(["clone", "--quiet", "--no-checkout", "--", url, str(repo)])
-    commit = None
-    for candidate in (f"refs/tags/{ref}^{{commit}}",) + ((f"{ref}^{{commit}}",) if re.fullmatch(r"[0-9a-f]{7,64}", ref) else ()):
-        try:
-            commit = git(["rev-parse", "--verify", "--quiet", "--end-of-options", candidate], repo).strip()
-            break
-        except Fail:
-            continue
-    if not commit:
-        raise Fail(f"--ref {ref} is neither a tag nor a commit of the repository")
-    git(["-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", commit], repo)
-    d = repo
-    if subdir:
-        if subdir.startswith("/") or ".." in pathlib.PurePosixPath(subdir).parts:
-            raise Fail("--path must be a relative directory inside the repository")
-        d = repo / subdir
-    if d.is_symlink() or not d.is_dir():
-        raise Fail(f"--path {subdir}: directory not found in the repository" if subdir else "repository root not found")
-    if d == repo:
-        shutil.rmtree(repo / ".git")
-    return d, commit
+    git(["clone", "--quiet", "--no-checkout", "--template=", "--", url, str(repo)], fetch=True)
+    commit = resolve_ref(repo, ref)
+    tree = pathlib.Path(tmp) / "tree"
+    extract_tree(repo, commit, subdir, tree)
+    return tree, commit, record
 
 
 # ---------------------------------------------------------------- commands
@@ -1905,6 +1347,7 @@ def cmd_pack_list(args):
             origin = r["source"] + ("" if r["commit"] == "-" else "@" + r["commit"])
         else:
             origin = "not in packs.lock"
+        origin = shown(origin)
         if not (PACKS / pid).is_dir():
             print("\t".join((pid, "-", "-", "-", "-", "-", "-", origin + " (directory missing)")))
             continue
@@ -1924,15 +1367,16 @@ def cmd_pack_add(args):
     official, lock = official_ids(), read_lock()
     with tempfile.TemporaryDirectory(prefix="posturectl-") as tmp:
         if is_url:
-            src, commit = fetch_git(args.source, args.ref, args.path, tmp)
-            source = args.source
+            src, commit, source = fetch_git(args.source, args.ref, args.path, tmp)
+            label = f"{source}@{commit}" + (f"/{args.path.strip('/')}" if args.path else "")
         else:
             src = pathlib.Path(args.source)
             if src.is_symlink() or not src.is_dir():
-                raise Fail(f"{args.source}: directory not found")
+                raise Fail(f"{shown(args.source)}: directory not found")
             commit, source = "-", str(src.resolve())
-        if re.search(r"[\t\n\r]", source):
-            raise Fail("SOURCE contains a tab or line break")
+            label = source
+        if re.search(r"[\x00-\x1f\x7f]", source):
+            raise Fail("SOURCE contains a tab, a line break or another control character")
         stage = pathlib.Path(tmp) / "stage"
         copy_tree(src, stage)
         if not (stage / "pack.tsv").is_file():
@@ -1942,30 +1386,28 @@ def cmd_pack_add(args):
             raise Fail(f"pack id {pid!r} in pack.tsv is malformed")
         if pid in official:
             raise Fail(f"pack {pid} is an official pack; it cannot be added or replaced")
-        exists = (PACKS / pid).exists() or pid in {r["id"] for r in lock}
+        if pid.lower() in file_ids():
+            raise Fail(f"pack id {pid} is the name of a file of packs/ (compared without case); use another id")
+        for left in (f".{pid}.old", f".{pid}.new"):
+            if os.path.lexists(PACKS / left):
+                raise Fail(f"packs/{left} is left by an interrupted pack add; it may hold the previous copy of pack "
+                           f"{pid}: check it, restore or remove it by hand, then run pack add again")
+        exists = os.path.lexists(PACKS / pid) or pid in {r["id"] for r in lock}
         if exists and not args.replace:
             raise Fail(f"pack {pid} is already present; use --replace to replace it")
         # the generator reads the pack by its id from a directory of that name
         named = pathlib.Path(tmp) / "named" / pid
         named.parent.mkdir()
         stage.rename(named)
-        pack = validate(named, pid)
+        pack = validate(named, pid, label)
         findings = lint_dir(named, pid)
         if findings:
             print_findings(pid, findings)
             raise Fail(f"pack {pid} fails the static checks; nothing was added")
-        others = pack_functions_all(exclude=pid)
-        clash = next(((k, v) for k, v in pack_functions(named).items() if k in others), None)
-        if clash:
-            raise Fail(f"function {clash[0][1]} ({clash[0][0]}) of pack {pid} is also defined by pack {others[clash[0]]}")
-        new = PACKS / f".{pid}.new"
-        if new.exists():
-            shutil.rmtree(new)
+        # function and variable clashes with the core and other packs: pack lint (pack-clash) and the trial build
+        new, old = PACKS / f".{pid}.new", PACKS / f".{pid}.old"
         copy_tree(named, new)
-        old = PACKS / f".{pid}.old"
         if (PACKS / pid).exists():
-            if old.exists():
-                shutil.rmtree(old)
             (PACKS / pid).rename(old)
         new.rename(PACKS / pid)
         row = {"id": pid, "version": pack.info["version"], "kind": pack.info["kind"], "license": pack.info["license"],
@@ -1984,21 +1426,11 @@ def cmd_pack_add(args):
             shutil.rmtree(old)
         rows = [row if r["id"] == pid else r for r in lock] if pid in {r["id"] for r in lock} else lock + [row]
         write_lock(rows)
-    print(f"added {pid} {row['version']} ({row['kind']}, {row['license']}) from {source}"
+    print(f"added {pid} {row['version']} ({row['kind']}, {row['license']}) from {shown(source)}"
           + ("" if commit == "-" else f" at commit {commit}") + f", sha256 {row['sha256']}")
     print(f"note: the code of pack {pid} runs as root (Administrator) on every host checked with a checker built from it;"
           " the static checks do not make it safe. Review the code before you build.")
     return 0
-
-
-def pack_functions_all(exclude):
-    """{(platform, function): pack id} of every pack below packs/ except exclude."""
-    out = {}
-    for pid in present_ids():
-        if pid != exclude:
-            for k in pack_functions(PACKS / pid):
-                out.setdefault(k, pid)
-    return out
 
 
 def trial_build(ids):
@@ -2019,10 +1451,14 @@ def cmd_pack_remove(args):
         raise Fail(f"pack id {pid!r} is malformed")
     if pid in official_ids():
         raise Fail(f"pack {pid} is an official pack; it cannot be removed")
+    if pid.lower() in file_ids():
+        raise Fail(f"{pid} is a file of packs/ (compared without case), not a pack")
     lock = read_lock()
     d = PACKS / pid
     if d.is_symlink():
         raise Fail(f"packs/{pid} is a symbolic link; remove it by hand")
+    if d.exists() and not d.is_dir():
+        raise Fail(f"packs/{pid} is not a pack directory")
     if not d.exists() and pid not in {r["id"] for r in lock}:
         raise Fail(f"pack {pid} not found under packs/ or in packs.lock")
     if d.exists():
@@ -2053,7 +1489,11 @@ def verify():
     for p in sorted(PACKS.iterdir()):
         if p.name in ("official.txt", "README.md") or p.name in official or p.name in locked:
             continue
-        problems.append(f"FAIL {p.name}: present under packs/ but neither official nor in packs.lock")
+        if re.fullmatch(r"\.(.+)\.(old|new)", p.name):
+            problems.append(f"FAIL {shown(p.name)}: left by an interrupted pack add; it may hold the previous copy of a"
+                            " pack: check it, restore or remove it by hand")
+            continue
+        problems.append(f"FAIL {shown(p.name)}: present under packs/ but neither official nor in packs.lock")
     return problems, len(lock)
 
 
@@ -2097,8 +1537,8 @@ def cmd_new_pack(args):
     pid = args.id
     if not bp.PACK_ID.fullmatch(pid):
         raise Fail(f"pack id {pid!r} must match [a-z0-9][a-z0-9._-]{{0,63}}")
-    if pid in official_ids() or RESERVED_PACK.fullmatch(pid):
-        raise Fail(f"pack id {pid}: ids of official packs and ids starting with kisa- or opsbom- are reserved")
+    if pid in official_ids() or RESERVED_PACK.match(pid) or pid.lower() in file_ids():
+        raise Fail(f"pack id {pid}: ids of official packs, ids starting with kisa or opsbom and names of files of packs/ are reserved")
     if not SPDX_ID.fullmatch(args.license) or not bp.LICENSE.fullmatch(args.license):
         raise Fail(f"--license {args.license!r} is not one SPDX license identifier")
     if CONTROL_OR_TAB.search(args.publisher):
@@ -2127,15 +1567,21 @@ def cmd_new_item(args):
         raise Fail(f"item id {args.id!r} must match [A-Z][A-Z0-9]*(-[A-Z0-9]+)+")
     if args.control not in bp.controls():
         raise Fail(f"--control {args.control} is not in catalog/controls.tsv")
-    if not args.title.isascii() or any(c in args.title for c in "|'\t") or CONTROL_OR_TAB.search(args.title) or not args.title.strip():
-        raise Fail("--title must be ASCII text without |, ' or tab")
+    if (not args.title.isascii() or any(c in args.title for c in "|'\t") or CONTROL_OR_TAB.search(args.title)
+            or not args.title.strip() or args.title[0] in bp.CSV_FORMULA_START):
+        raise Fail("--title must be ASCII text without |, ' or tab that does not start with =, +, -, @")
     info = {}
     try:
-        for line in (d / "pack.tsv").read_text(encoding="utf-8").split("\n"):
-            k, _, v = line.partition("\t")
-            info.setdefault(k, v)
+        text = read_bounded(d / "pack.tsv").decode("utf-8")
     except OSError:
-        raise Fail(f"{d}/pack.tsv not found") from None
+        raise Fail(f"{shown(d)}/pack.tsv not found or not a regular file") from None
+    except UnicodeDecodeError:
+        raise Fail(f"{shown(d)}/pack.tsv is not UTF-8 text") from None
+    if "\r" in text:
+        raise Fail(f"{shown(d)}/pack.tsv has CR line endings; use LF")
+    for line in text.split("\n"):
+        k, _, v = line.partition("\t")
+        info.setdefault(k, v)
     for platform in EXT:
         if (d / platform / "items" / args.id).exists():
             raise Fail(f"item {args.id} already exists in {platform}/items")
@@ -2245,11 +1691,15 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         return args.func(args)
-    except Fail as e:
-        print(f"posturectl: {e}", file=sys.stderr)
+    except (Fail, bp.LayoutError) as e:
+        print(f"posturectl: {shown(e)}", file=sys.stderr)
         return 2
-    except bp.LayoutError as e:
-        print(f"posturectl: {e}", file=sys.stderr)
+    except OSError as e:
+        # a file or directory that cannot be read or written: one line, no traceback
+        print(f"posturectl: {shown(e.filename or '')}: {e.strerror or e}", file=sys.stderr)
+        return 2
+    except UnicodeError as e:
+        print(f"posturectl: a file is not UTF-8 text ({shown(e)})", file=sys.stderr)
         return 2
 
 

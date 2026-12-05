@@ -86,7 +86,7 @@ try {
     try { Write-OutFile (Join-Path $OUT_DIR 'results.csv') $csv.ToString() } catch { Stop-Posture 'cannot write results.csv' 3 }
 
     $sm = New-Object System.Text.StringBuilder
-    [void]$sm.Append("opsbom-posture $POSTURE_CHECK_VERSION  baseline $($BASELINE_IDS[$BASELINE])`n")
+    [void]$sm.Append("opsbom-posture $POSTURE_CHECK_VERSION  baseline $(if ($BASELINE_IDS[$BASELINE]) { $BASELINE_IDS[$BASELINE] } else { '-' })`n")
     [void]$sm.Append("host $HOST_KEY  $($FACTS.OsName)  platform $($FACTS.Platform)  root $([int]$FACTS.Elevated)  mode $MODE`n")
     [void]$sm.Append("started $STARTED  finished $FINISHED`n")
     if ($SEV_SEL -or $RISK_SEL -or $ONLY -or $SKIP -or $PROFILE_LIST) { [void]$sm.Append("selection severity=$(SelStr $SEV_SEL) risk=$(SelStr $RISK_SEL) only=$ONLY skip=$SKIP$(if ($PROFILE_LIST) { " profile=$PROFILE_LIST" })`n") }
@@ -100,7 +100,8 @@ try {
         }
     }
     try {
-        Write-OutFile (Join-Path $OUT_DIR 'summary.txt') ($sm.ToString() + "`n$NOTICE_EN`n($NOTICE_KO)`n")
+        # NOTICE_KO holds \u escapes, so that this file stays ASCII; a build without a Korean notice has none
+        Write-OutFile (Join-Path $OUT_DIR 'summary.txt') ($sm.ToString() + "`n$NOTICE_EN`n" + $(if ($NOTICE_KO) { "($([regex]::Unescape($NOTICE_KO)))`n" }))
         if ($ERRLOG.Count -gt 0) { Write-OutFile (Join-Path $OUT_DIR 'stderr.log') (($ERRLOG | ForEach-Object { Format-Line $_ 2000 }) -join "`n") }
     } catch { Stop-Posture 'cannot write summary.txt or stderr.log' 3 }
     Remove-OutFile $WORK

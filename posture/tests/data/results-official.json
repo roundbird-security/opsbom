@@ -1,0 +1,94 @@
+{
+ "schema": "opsbom-posture/1",
+ "tool": {
+  "name": "opsbom-posture",
+  "version": "1.0.0",
+  "build": {
+   "official": true,
+   "packs": [
+    {
+     "id": "kisa-2026",
+     "version": "1.0.0",
+     "kind": "baseline",
+     "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+     "id": "opsbom-x",
+     "version": "1.0.0",
+     "kind": "baseline",
+     "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+   ]
+  }
+ },
+ "baseline": {
+  "id": "OPSBOM-KISA-REF-UNIX-2026",
+  "extension": "OPSBOM-X-1"
+ },
+ "host": {
+  "key": "off1",
+  "keyIsAssetId": true,
+  "osId": "example",
+  "osVersion": "1",
+  "osName": "Example Linux 1",
+  "osFamily": "other",
+  "kernel": "6.0.0",
+  "arch": "x86_64",
+  "platform": "container",
+  "root": true
+ },
+ "run": {
+  "started": "2026-01-02T03:04:00Z",
+  "finished": "2026-01-02T03:04:05Z",
+  "mode": "quick",
+  "severity": "",
+  "risk": "",
+  "only": "",
+  "skip": "",
+  "keepAddresses": false,
+  "maskHostname": false,
+  "timeoutSeconds": 120
+ },
+ "summary": {
+  "PASS": 1,
+  "FAIL": 1,
+  "MANUAL": 0,
+  "NA": 0,
+  "ERROR": 0
+ },
+ "results": [
+  {
+   "id": "U-01",
+   "severity": "H",
+   "category": "account",
+   "policy": false,
+   "control": "AUTH-REMOTE-ADMIN",
+   "risk": "M",
+   "title": "Restrict direct root login over remote terminals",
+   "status": "FAIL",
+   "summary": "PermitRootLogin yes",
+   "durationMs": 5,
+   "evidence": [
+    "/etc/ssh/sshd_config: PermitRootLogin yes"
+   ],
+   "pack": "kisa-2026"
+  },
+  {
+   "id": "X-03",
+   "severity": "H",
+   "category": "ext",
+   "policy": false,
+   "control": "AUTH-REMOTE-ADMIN",
+   "risk": "M",
+   "title": "SSH password and empty-password authentication",
+   "status": "PASS",
+   "summary": "PasswordAuthentication no",
+   "durationMs": 5,
+   "evidence": [
+    "/etc/ssh/sshd_config: PasswordAuthentication no"
+   ],
+   "pack": "opsbom-x"
+  }
+ ],
+ "profiles": []
+}

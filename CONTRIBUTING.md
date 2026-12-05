@@ -52,6 +52,7 @@ python3 posture/tools/posturectl.py pack lint kisa-2026 && python3 posture/tools
 bash posture/tests/run-tests.sh                    # posture checker in containers; needs docker and python3
 bash posture/tests/unit-mask.sh && bash posture/tests/unit-helpers.sh   # posture masking and helper functions
 python3 posture/tests/wording_sweep.py             # no file under posture/ implies an official status
+python3 posture/tests/validate_results.py --self-test   # result validator: values outside the schema patterns
 bash posture/tests/win/unit.sh                     # Windows posture checker unit tests; needs docker
 bash rsbom_builder.sh && jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.7"' cdx.json
 ```

@@ -15,18 +15,25 @@ The official packs are listed in `official.txt`: `kisa-2026` and `opsbom-x`.
 - Anyone may add another pack to their own clone and build their own single-file checker. Such a build records
   `tool.build.official: false` and each of its packs (id, version, kind, sha256) in every `results.json`.
   `--list-packs` (Windows: `-ListPacks`) prints the same packs.
-- The report tool (`posture_report.py`) does not show `tool.build.official`. Read `results.json` to see how a
-  checker was built.
+- `tool.build.official` is a value that the build writes into the checker. `tools/build_posture.py` writes `true`
+  when the pack list is that of `official.txt` and the checkers are written in place (in the posture directory).
+  The value does not prove where a checker comes from: a pack edited in a clone and built in place also gives
+  `true`. A released checker is identified by its signature and by `SHA256SUMS` of its release. The
+  `tool.build.packs[].sha256` values of a result can be compared with the values that `--list-packs` prints for
+  the released checker.
+- The report tool (`posture_report.py`) uses the Korean catalog texts and the KISA check sets only for results with
+  `tool.build.official: true` and for results of release 1.0.0. For every other result it shows the title recorded
+  in the result, and `report.html` lists the host, pack ids, versions and sha256 values of that build.
 - The static checks of `posturectl pack lint` are a filter for review, not a sandbox. A pack that passes them still
   runs with full rights. Read the code of every pack you build.
-- This version provides no signature for packs, no pack registry and no isolation of pack code from the core.
+- Packs carry no signature. There is no pack registry. Pack code is not isolated from the core.
 
 ## Layout
 
 ```
 packs/<pack>/
   pack.tsv                          pack description
-  profiles/<profile>.tsv            named item selections (--profile)
+  profiles/<profile>.tsv            optional: named item selections (--profile)
   mappings/<framework>.tsv          optional: reference ids of items in another framework
   linux/order.txt                   fragments of posture_check.sh in output order
   linux/lib/<name>.sh               helper functions of the pack
@@ -39,6 +46,20 @@ packs/<pack>/
 
 A pack without a `linux` or `windows` directory adds nothing to that checker. No other file may be in a pack
 directory, and no entry may be a symbolic link. An item id belongs to one platform of one pack.
+
+`pack.tsv`, at least one item and the `order.txt` of each platform directory are required. A pack without
+`profiles/` builds; no `--profile` value then selects its items. In the official packs
+every item is in a profile that `catalog/aggregates.txt` names, because the catalog files are built from those
+profiles.
+
+Identifiers, as `tools/build_posture.py` checks them (the whole value must match):
+
+| Identifier | Pattern |
+|---|---|
+| pack id, profile id, framework id | `[a-z0-9][a-z0-9._-]{0,63}` (`PACK_ID`) |
+| item id | `[A-Z][A-Z0-9]*(-[A-Z0-9]+)+` (`ITEM_ID`) |
+| reference id (`mappings/`) | `[A-Za-z0-9][A-Za-z0-9._:()/+-]{0,63}` (`REF_ID`) |
+| pack version | `[0-9A-Za-z][0-9A-Za-z.+-]{0,31}` (`VERSION`) |
 
 ## Files
 
@@ -57,7 +78,8 @@ description	Read-only checks of the web server configuration.
 
 - `id`: `[a-z0-9][a-z0-9._-]{0,63}`, the name of the pack directory.
 - `kind`: `baseline` (settings checked against a criterion) or `advisory` (a check of the host for a known
-  weakness).
+  weakness). The kind is a label; the checker does not enforce it ("Advisory packs" below).
+- `version`: written into `tool.build.packs[].version` of each result and printed by `--list-packs`.
 - `license`: one SPDX license identifier, such as `Apache-2.0` or `MIT`.
 - `source`: where the checks come from (a document with its publisher and date, or "Written by ...").
 
@@ -99,17 +121,19 @@ because the checker starts with it; any other header stays in the built checker 
 | `flags` | `-`, or a sorted comma separated list of `fs-scan` (a filesystem walk), `win-pc`, `win-server` (Windows) |
 
 **`expect.tsv`**: `scenario status family note` rows for the container and fixture tests of this repository.
-They are read for the official packs only, where they become `tests/expect/*.expect`.
+The rows are checked in every pack (column header, scenario name, status, family, a note that is not empty); a
+malformed row stops the build. Only the build of the official packs turns them into `tests/expect/*.expect`.
 
 **`profiles/<profile>.tsv`**: the column header `item`, then one item id of this pack per line. The file name
 without `.tsv` is the profile id; a profile id is unique among the packs of a build.
 
 **`mappings/<framework>.tsv`**: the column header `item<TAB>ref`, then an item id and a reference id per line.
-Results show them as `refs` (`{"<framework>": ["<ref>", ...]}`). The official packs carry no mappings, and this
-version ships no mapping of items to other standards.
+Results show them as `refs` (`{"<framework>": ["<ref>", ...]}`). The official packs carry no mappings.
 
 **`windows/vars.txt`**: names of the script-level variables (`$NAME = ...` at column 0 in a fragment of the pack)
-that items read. Each item runs in its own runspace, which receives only the listed variables.
+that items read. The items run one after another in one runspace; after an item exceeds its time limit, the
+runspace is replaced. The runspace receives the variables of the core and the variables named in the `vars.txt`
+files of the built packs; another script-level variable is `$null` there.
 
 ## Item contract
 
@@ -125,7 +149,10 @@ that items read. Each item runs in its own runspace, which receives only the lis
   name with `--mask-hostname`), removes control characters and cuts each line at 300 bytes (Windows: characters).
   Do not record secrets, password hashes, key material or command-line arguments.
 - **Functions only at the top level.** A fragment holds function definitions and, at the top level, variables of
-  literal values. Code at the top level would run whenever the checker starts, also for `--list`.
+  literal values. Code at the top level would run whenever the checker reaches the pack code. The Linux checker
+  handles `--list`, `--list-packs`, `--list-profiles`, `--help` and `--version` and exits before it reaches the
+  pack code. The Windows checker runs its file from top to bottom, and the pack code comes before the handling of
+  the options; `-List`, `-ListPacks`, `-ListProfiles`, `-Help` and `-Version` therefore load the pack code.
 - **Core names stay the core's.** A pack does not define a function that the core defines or calls, and does not
   assign a variable of the core (such as `KEEP_ADDR`, `MASK_HOST_RE`, `WORK_DIR`, `PATH`). Windows pack function
   names have no hyphen.
@@ -134,7 +161,12 @@ that items read. Each item runs in its own runspace, which receives only the lis
 
 `python3 tools/posturectl.py pack lint DIR_OR_ID` runs these checks; `pack add` runs them too and adds nothing when
 one fails. Each finding is one line `FAIL <path>:<line>: [<rule>] <message>`. The checks read the code as tokens
-(comments and quoted text are not code); they do not run it. CI runs them over the official packs.
+(comments and quoted text are not code); they do not run it. CI runs them over the official packs. A build with
+`tools/build_posture.py` alone does not run them.
+
+The checks are a list of refused constructs, matched against a simplified reading of bash and PowerShell. Code
+can reach the same effect in a form that the lists do not hold, so a pack can pass the checks and still do what
+they refuse. Passing them does not replace reading the code of the pack.
 
 | Rule | Refused |
 |---|---|
@@ -156,9 +188,8 @@ one fails. Each finding is one line `FAIL <path>:<line>: [<rule>] <message>`. Th
 
 The exemptions are named in `tools/posturectl.py`, each with its reason:
 
-- `WORK_FILE` (`host-change`): items may write and remove files directly below the checker's private work
-  directory, `"$WORK_DIR/<name>.tmp|list|cmd|unread"` with a lower-case name. Files of the core cannot be named
-  this way.
+- `WORK_FILE` (`host-change`): the checks accept writing and removing files directly below the checker's private
+  work directory, `"$WORK_DIR/<name>.tmp|list|cmd|unread"` with a lower-case name.
 - `PREFIX_ALLOWED` (`core-state`): `IFS` as the prefix of `read`, `mapfile` and `readarray`, and `LC_ALL` or
   `LANG` as the prefix of any command.
 - `PS_CALL_ALLOWED` (`dynamic-code`): in `kisa-2026` item W-54 only, `& $w[1]` runs the comparison script blocks
@@ -196,9 +227,12 @@ After a change, `python3 tools/posturectl.py pack add ../my-pack --replace` repl
 
 ## Advisory packs
 
-An `advisory` pack follows the same rules and contract. An advisory check inspects the host: package versions,
-files, settings and running services. It never runs exploit code and never contacts another host. Its
-`pack.tsv` names the license and the source of every weakness it checks (for example the advisory of the vendor).
+An `advisory` pack follows the same rules and contract. An advisory check must only inspect the host (package
+versions, files, settings and running services), must not run exploit code and must not contact another host.
+The kind is a label in `pack.tsv`; the checker does not enforce it. `pack lint` refuses the constructs listed under
+"Static checks" on a best-effort basis, and a build with `tools/build_posture.py` alone does not run the lint. The
+`pack.tsv` of an advisory pack names the license and the source of every weakness it checks (for example the
+advisory of the vendor).
 A reviewer of an advisory pack checks the commit pinned in `packs.lock` (`pack add` from a git URL needs `--ref`
 with a tag or a commit and records the resolved commit), reads every fragment, and runs the pack in a throwaway
 host before building a checker for real hosts.

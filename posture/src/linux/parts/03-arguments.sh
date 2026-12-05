@@ -72,17 +72,20 @@ for _l in "$ONLY" "$SKIP"; do
   done
 done
 # --profile: known profile ids only (checked before anything runs); PROFILE_LIST is the list without repeats
-# for results.json, PROFILE_IDS the items of those profiles in ",ID,ID," form for selected()
+# for results.json, PROFILE_IDS the items of those profiles in ",ID,ID," form for selected(). The list is split at
+# commas only and each id is trimmed, as -Profile on Windows: white space inside an id makes it unknown.
 PROFILE_LIST=""; PROFILE_IDS=""
 if [ "$PROFILE_SET" = 1 ]; then
-  set -f
-  for _p in $(printf '%s' "$PROFILE" | tr ',' ' '); do
+  _rest="$PROFILE,"
+  while [ -n "$_rest" ]; do
+    _p="${_rest%%,*}"; _rest="${_rest#*,}"
+    _p="${_p#"${_p%%[![:space:]]*}"}"; _p="${_p%"${_p##*[![:space:]]}"}"
+    [ -n "$_p" ] || continue
     case "$_p" in *[!a-z0-9._-]*) die "unknown profile: $_p (see --list-profiles)" ;; esac
     _items="$(profile_items "$_p")" || die "unknown profile: $_p (see --list-profiles)"
     case ",$PROFILE_LIST," in *",$_p,"*) continue ;; esac
     PROFILE_LIST="${PROFILE_LIST:+$PROFILE_LIST,}$_p"; PROFILE_IDS="${PROFILE_IDS:-,}$_items,"
   done
-  set +f
   [ -n "$PROFILE_LIST" ] || die "--profile needs a comma separated list of profile ids"
 fi
 SEV_SEL=""; RISK_SEL=""

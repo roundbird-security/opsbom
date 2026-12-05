@@ -36,16 +36,14 @@ refs_json() {
 profiles_json() { [ -z "$PROFILE_LIST" ] || printf '"%s"' "$PROFILE_LIST" | sed 's/,/", "/g'; }
 csvq() { printf '%s' "${1//\"/\"\"}"; }               # CSV field content: quotes doubled
 set -C   # the result files are new files: an existing file or symbolic link is never written through
-# notice at the end of summary.txt
-NOTICE='Automated checks written with reference to the KISA guide (KISA 상세가이드를 참고한 자동 점검 스크립트).
-Not issued or endorsed by KISA. A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme.'
 
 # results.json (opsbom-posture/1): items in catalog order, only those that ran; tool.build, the pack and refs of each
 # item and the top-level profiles are added after the fields of the first release, which keep their place
 {
   printf '{\n  "schema": "%s",\n' "$SCHEMA_ID"
   printf '  "tool": {"name": "opsbom-posture", "version": "%s", "build": %s},\n' "$POSTURE_CHECK_VERSION" "$(build_json)"
-  printf '  "baseline": {"id": "%s", "extension": "%s"},\n' "$BASELINE_ID" "$EXTENSION_ID"
+  # baseline.extension only when the build has one (BASELINE_ID and EXTENSION_ID come from the CATALOG block)
+  printf '  "baseline": {"id": "%s"%s},\n' "$BASELINE_ID" "${EXTENSION_ID:+, \"extension\": \"$EXTENSION_ID\"}"
   printf '  "host": {"key": %s, "keyIsAssetId": %s, "osId": %s, "osVersion": %s, "osName": %s, "osFamily": "%s", "kernel": %s, "arch": %s, "platform": "%s", "root": %s},\n' \
     "$(jstr "$HOST_KEY")" "$(jbool "$([ -n "$ASSET_ID" ] && echo 1)")" "$(jstr "$OS_ID")" "$(jstr "$OS_VERSION")" "$(jstr "$OS_NAME")" "$OS_FAMILY" \
     "$(jstr "$(uname -r)")" "$(jstr "$(uname -m)")" "$PLATFORM" "$(jbool "$IS_ROOT")"
@@ -79,9 +77,9 @@ Not issued or endorsed by KISA. A result is the outcome of an automated check, n
   done
 } > results.csv || die "cannot write results.csv" 3
 
-# summary.txt: counts per status, FAIL items by severity, the notice
+# summary.txt: counts per status, FAIL items by severity, the notice of the build (NOTICE, from the CATALOG block)
 {
-  printf 'opsbom-posture %s  baseline %s + %s\n' "$POSTURE_CHECK_VERSION" "$BASELINE_ID" "$EXTENSION_ID"
+  printf 'opsbom-posture %s  baseline %s%s\n' "$POSTURE_CHECK_VERSION" "${BASELINE_ID:--}" "${EXTENSION_ID:+ + $EXTENSION_ID}"
   printf 'host %s  %s  platform %s  root %s  mode %s\n' "$HOST_KEY" "$OS_NAME" "$PLATFORM" "$IS_ROOT" "$([ "$FULL" = 1 ] && echo full || echo quick)"
   printf 'started %s  finished %s\n' "$STARTED" "$FINISHED"
   [ -n "$SEV_SEL$RISK_SEL$ONLY$SKIP$PROFILE_LIST" ] && printf 'selection severity=%s risk=%s only=%s skip=%s%s\n' "$(sel_str "$SEV_SEL")" "$(sel_str "$RISK_SEL")" "$ONLY" "$SKIP" "${PROFILE_LIST:+ profile=$PROFILE_LIST}"

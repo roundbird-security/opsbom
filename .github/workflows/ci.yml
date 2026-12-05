@@ -65,6 +65,25 @@ jobs:
       - name: Windows collector allowance logic (stubbed cmdlets)
         run: bash tests/ps1/run.sh
 
+      # Python 3.9 is the oldest Python the posture tools run on; it is installed beside the runner's python3,
+      # which the other steps keep using (update-environment: false)
+      - name: Python 3.9 for the posture tools
+        id: py39
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.9'
+          update-environment: false
+
+      - name: posture tools under Python 3.9
+        env:
+          PY39: ${{ steps.py39.outputs.python-path }}
+        run: |
+          "$PY39" -I -c 'import sys; [compile(open(f, encoding="utf-8").read(), f, "exec") for f in sys.argv[1:]]' posture/tools/*.py
+          "$PY39" -I posture/tools/build_posture.py --check
+          "$PY39" -I posture/tools/posturectl.py pack list
+          "$PY39" -I posture/tools/posturectl.py pack lint kisa-2026
+          "$PY39" -I posture/tools/posturectl.py pack lint opsbom-x
+
       - name: posture catalog blocks are current
         run: python3 posture/tools/build_catalog.py --check
 

@@ -15,21 +15,30 @@
 #             depends on another, or when a custom build may replace the official files)
 #   layout    a function name that does not match its item directory, an unlisted fragment, an entry listed twice,
 #             a missing fragment, an unknown flag, a Windows variable not in vars.txt, an extra file or a symbolic
-#             link in a pack and a profile with another pack's item each end with exit 2 and one line
+#             link in a pack and a profile with another pack's item each end with exit 2 and one line; so do a
+#             top-level variable of another pack, of the CATALOG block or of the core (also indented), a function
+#             defined twice (PowerShell without regard to case) or with a scope prefix, top-level code in a pack
+#             fragment, a platform directory without items, a title_en that starts with = and CR line endings
 #   profiles  --profile kisa-2026-unix lists the 67 U items and no X item, --profile opsbom-x the 5 X items,
 #             --profile AND --severity is the intersection, an unknown profile exits 2 before the output directory
-#             is created (fails when --profile is ignored, widens the selection or is checked late)
+#             is created; the list is split at commas only, ids are trimmed, white space inside one is an unknown
+#             profile (fails when --profile is ignored, widens the selection or is checked late)
 #   lists     --list-packs and --list-profiles print one line per pack and profile with the item counts, and the
 #             pack digest equals the documented sha256sum pipeline (fails when the digest rule changes)
 #   flags     fs-scan is carried by U-15 U-23 U-25 and W-22 W-43 W-58 only, win-pc by the PC items and win-server
 #             by the W items (fails when a flag is lost or added in a meta)
 #   official  a run of the official checker records tool.build.official true, both packs, the pack of each result,
-#             no refs and an empty profiles list, each after the fields of release 1.0.0 (fails when a field is
-#             missing or moved)
+#             no refs and an empty profiles list, each after the fields of release 1.0.0, a repeated profile once, and
+#             the baseline ids and notice of release 1.0.0 (fails when a field is missing or moved)
 #   testpack  the throwaway pack tests/packs/tst-example (item TST-2026-0001, flagged fs-scan, mapped in
 #             mappings/example.tsv) built alone with --out-dir: the item id of the general form runs, results carry
 #             pack, refs and tool.build.official false; piped to bash the item is MANUAL without being run (fs-scan);
-#             the report shows pack and refs in report.html, findings.csv and posture.cdx.json
+#             the report shows pack and refs in report.html, findings.csv and posture.cdx.json; its results, summary,
+#             log and --help hold no KISA text and an empty baseline id (also the Windows build: help, code, ids);
+#             builds of kisa-2026 alone and opsbom-x alone carry only their own ids; an fs-scan item runs under
+#             timeout with 5x the time limit, another item with the limit (read from /proc/$PPID/cmdline)
+#   packs     (also) an --out-dir that is a regular file or cannot be created is one line with exit 2, and a run
+#             that cannot write one checker writes none
 #   v1.0.0    tests/data/results-1.0.0.json, written by the released 1.0.0 checker (default run as root in the
 #             ubuntu:22.04 test image, --asset-id v100-fixture --mask-hostname), still passes validate_results.py,
 #             and the report over it has none of the added columns or properties (fails when a field that 1.0.0
@@ -134,6 +143,24 @@ fi
 out="$(build packs --platform windows --packs opsbom-x --out-dir "$WORK/xw" 2>&1)"; rc=$?
 [ "$rc" = 2 ] && [ "$out" = "build_posture: no selected pack has windows items" ] && [ ! -e "$WORK/xw/posture_check.ps1" ] ||
   bad "packs: Windows build of opsbom-x: exit $rc, output [$out] (want exit 2 and no checker)"
+# output errors are one line with exit 2, and a run writes all of its files or none
+: > "$WORK/afile"; mkdir -p "$WORK/part/posture_check.ps1"
+for o in "$WORK/afile" /proc/nope "$WORK/part"; do
+  out="$(build packs --out-dir "$o" 2>&1)"; rc=$?
+  [ "$rc" = 2 ] && [ "$(printf '%s\n' "$out" | wc -l)" = 1 ] && case "$out" in build_posture:*) true ;; *) false ;; esac || bad "packs: --out-dir $o: exit $rc [$out]"
+done
+[ ! -e "$WORK/part/posture_check.sh" ] || bad "packs: the Linux checker was written although the Windows one could not be"
+# the identifiers and the notice of a build come from its packs: kisa-2026 alone has no extension, opsbom-x alone no
+# baseline id and no KISA notice
+if [ -f "$WORK/kisa-run/results.json" ] && [ -f "$WORK/x-run/results.json" ]; then
+  [ "$(json "$WORK/kisa-run/results.json" 'd["baseline"]')" = "{'id': 'OPSBOM-KISA-REF-UNIX-2026'}" ] &&
+    [ "$(head -n 1 "$WORK/kisa-run/summary.txt")" = "opsbom-posture 1.0.0  baseline OPSBOM-KISA-REF-UNIX-2026" ] || bad "packs: kisa-2026 build baseline [$(json "$WORK/kisa-run/results.json" 'd["baseline"]')]"
+  [ "$(json "$WORK/x-run/results.json" 'd["baseline"]')" = "{'id': '', 'extension': 'OPSBOM-X-1'}" ] &&
+    [ "$(head -n 1 "$WORK/x-run/summary.txt")" = "opsbom-posture 1.0.0  baseline - + OPSBOM-X-1" ] && ! grep -q KISA "$WORK/x-run/summary.txt" ||
+    bad "packs: opsbom-x build baseline [$(json "$WORK/x-run/results.json" 'd["baseline"]')] or a KISA notice"
+else
+  bad "packs: no results of the kisa-2026 and opsbom-x builds"
+fi
 
 # layout CASE WANT - run --check on copy CASE; want exit 2 and one output line that contains WANT
 layout() {
@@ -161,6 +188,36 @@ copy link; ln -s ../U-02 "$WORK/link/$P/linux/items/U-01/other"
 layout link "U-01/other: symbolic link in a pack"
 copy foreign; echo 'X-01' >> "$WORK/foreign/$P/profiles/kisa-2026-unix.tsv"
 layout foreign "X-01 is not an item of pack kisa-2026"
+# what a selection of packs would change silently: a top-level variable of another pack, of the CATALOG block or of
+# the core (also indented, also an unlisted Windows one), a function defined twice (PowerShell without regard to
+# case), code at the top level of a pack fragment, a platform directory without items, a title that a spreadsheet
+# reads as a formula, CR line endings
+X=posture/packs/opsbom-x; XF="$X/linux/items/X-01/check.sh"; WL="$P/windows/lib/12-messengers.ps1"
+copy topvar; echo '  EOS_TABLE=x' >> "$WORK/topvar/$XF"
+layout topvar "top-level variable EOS_TABLE is also assigned by pack kisa-2026"
+copy topblock; echo 'BUILD_OFFICIAL=1' >> "$WORK/topblock/$XF"
+layout topblock "top-level variable BUILD_OFFICIAL is also assigned by the core (the CATALOG block)"
+copy topcore; echo 'EV_MAX' >> "$WORK/topcore/$P/windows/vars.txt"; echo '$EV_MAX = 1' >> "$WORK/topcore/$WL"
+layout topcore "top-level variable ev_max is also assigned by the core"
+copy topindent; echo '    $NEWVAR = 1' >> "$WORK/topindent/$WL"
+layout topindent "NEWVAR is assigned at the top level but is not listed in windows/vars.txt"
+copy funcpack; echo 'tmout_of() { :; }' >> "$WORK/funcpack/$XF"
+layout funcpack "function tmout_of is also defined by pack kisa-2026"
+copy funccore; printf 'function mASK { $args }\n' >> "$WORK/funccore/$WL"
+layout funccore "function mASK is also defined by the core"
+copy funcscope; printf 'function script:NewHelper { $args }\n' >> "$WORK/funcscope/$WL"
+layout funcscope "function script:NewHelper has a scope prefix"
+copy topcode; echo 'uname -a' >> "$WORK/topcode/$XF"
+layout topcode "command 'uname' at the top level runs when the checker loads"
+copy topcodeps; echo 'Get-Date' >> "$WORK/topcodeps/$WL"
+layout topcodeps "'Get-Date' at the top level runs when the checker loads"
+copy libonly; mkdir -p "$WORK/libonly/$X/windows/lib"; printf 'lib/01-x.ps1\n' > "$WORK/libonly/$X/windows/order.txt"
+head -n 2 "$WORK/libonly/$WL" > "$WORK/libonly/$X/windows/lib/01-x.ps1"; printf 'function XHelper { 1 }\n' >> "$WORK/libonly/$X/windows/lib/01-x.ps1"
+layout libonly "windows/order.txt: lists no item"
+copy formula; sed -i '2s/Restrict direct root login over remote terminals/=HYPERLINK(1)/' "$WORK/formula/$P/linux/items/U-01/meta.tsv"
+layout formula "title_en must not start with =, +, -, @, tab or CR"
+copy crlf; sed -i 's/$/\r/' "$WORK/crlf/$X/pack.tsv"
+layout crlf "pack.tsv: CR in line 1 (Windows line endings); use LF line endings"
 
 # profiles (official checker)
 C="$ROOT/posture_check.sh"
@@ -178,6 +235,12 @@ out="$(bash "$C" -o "$WORK/prof-run" --profile kisa-2026-unix,nope 2>&1)"; rc=$?
 for v in '' ',' 'Kisa-2026-unix' '*'; do
   bash "$C" --list --profile "$v" >/dev/null 2>&1; rc=$?; [ "$rc" = 2 ] || bad "profiles: --profile [$v] accepted (exit $rc)"
 done
+# the list is split at commas only (as on Windows): white space around an id is trimmed, white space inside one is
+# an unknown profile, found before the output directory is created
+out="$(bash "$C" -o "$WORK/prof-ws" --profile 'opsbom-x kisa-2026-unix' 2>&1)"; rc=$?
+[ "$rc" = 2 ] && [ "$out" = "[-] unknown profile: opsbom-x kisa-2026-unix (see --list-profiles)" ] && [ ! -e "$WORK/prof-ws" ] ||
+  bad "profiles: a profile list split at white space: exit $rc, output [$out]"
+[ "$(bash "$C" --list --profile ' opsbom-x , kisa-2026-unix ' | wc -l)" = 72 ] || bad "profiles: white space around profile ids is not trimmed"
 
 # lists
 want="$(printf 'kisa-2026\t1.0.0\tbaseline\tApache-2.0\t67\t%s\nopsbom-x\t1.0.0\tbaseline\tApache-2.0\t5\t%s' "$(digest "$ROOT/packs/kisa-2026")" "$(digest "$ROOT/packs/opsbom-x")")"
@@ -201,6 +264,11 @@ got="$(json "$WORK/off-run/results.json" '[d["tool"]["build"]["official"], [(p["
 bash "$C" -o "$WORK/off-prof" --asset-id off --profile opsbom-x --only X-03 >/dev/null 2>&1
 [ "$(json "$WORK/off-prof/results.json" 'd["profiles"]')" = "['opsbom-x']" ] || bad "official: --profile opsbom-x not recorded in profiles"
 grep -qx 'selection severity= risk= only=X-03 skip= profile=opsbom-x' "$WORK/off-prof/summary.txt" || bad "official: --profile not in the selection line of summary.txt"
+bash "$C" -o "$WORK/off-dup" --asset-id off --profile ' opsbom-x,opsbom-x' --only X-03 >/dev/null 2>&1
+[ "$(json "$WORK/off-dup/results.json" 'd["profiles"]')" = "['opsbom-x']" ] || bad "official: a repeated profile is recorded twice in profiles [$(json "$WORK/off-dup/results.json" 'd["profiles"]')]"
+[ "$(json "$WORK/off-run/results.json" 'd["baseline"]')" = "{'id': 'OPSBOM-KISA-REF-UNIX-2026', 'extension': 'OPSBOM-X-1'}" ] &&
+  [ "$(head -n 1 "$WORK/off-run/summary.txt")" = "opsbom-posture 1.0.0  baseline OPSBOM-KISA-REF-UNIX-2026 + OPSBOM-X-1" ] &&
+  grep -q '^Not issued or endorsed by KISA\. ' "$WORK/off-run/summary.txt" || bad "official: baseline ids or notice of the official build"
 
 # testpack
 copy tp; cp -R "$HERE/packs/tst-example" "$WORK/tp/posture/packs/"
@@ -228,6 +296,41 @@ if build tp --packs tst-example --platform linux --out-dir "$WORK/tp-out" >/dev/
     bad "testpack: report failed: $(cat "$WORK/rlog")"
   fi
   [ -n "$KEEP" ] && mkdir -p "$KEEP/tst-example" && cp "$WORK/tp-run/results.json" "$KEEP/tst-example/"
+  # a build without the official packs carries none of their identifiers and notices
+  bash "$T" -o "$WORK/tp-run2" --asset-id tst-example > "$WORK/tp-run2.log" 2>&1; bash "$T" --help >> "$WORK/tp-run2.log" 2>&1
+  [ "$(json "$WORK/tp-run/results.json" 'd["baseline"]')" = "{'id': ''}" ] && [ "$(head -n 1 "$WORK/tp-run/summary.txt")" = "opsbom-posture 1.0.0  baseline -" ] &&
+    ! grep -l KISA "$WORK/tp-run2/results.json" "$WORK/tp-run2/results.csv" "$WORK/tp-run2/summary.txt" "$WORK/tp-run2.log" ||
+    bad "testpack: a build of tst-example alone has a baseline id or the KISA notice in its output"
+  # the 5x time limit of an fs-scan item: the item records the arguments of the timeout process that runs it
+  copy tl; mkdir -p "$WORK/tl/posture/packs/tst-time"; cp -R "$HERE/packs/tst-example/." "$WORK/tl/posture/packs/tst-time/"
+  TL="$WORK/tl/posture/packs/tst-time"; sed -i 's/^id\ttst-example$/id\ttst-time/' "$TL/pack.tsv"; rm -r "$TL/mappings"
+  mv "$TL/profiles/tst-example.tsv" "$TL/profiles/tst-time.tsv"
+  cp -R "$TL/linux/items/TST-2026-0001" "$TL/linux/items/TST-2026-0002"; echo 'items/TST-2026-0002' >> "$TL/linux/order.txt"
+  sed -i 's/TST-2026-0001/TST-2026-0002/; s/\tfs-scan$/\t-/' "$TL/linux/items/TST-2026-0002/meta.tsv"
+  for i in 0001 0002; do
+    { head -n 2 "$HERE/packs/tst-example/linux/items/TST-2026-0001/check.sh"
+      printf 'c_TST-2026-%s() {\n  ev "$(tr '"'"'\\000'"'"' '"'"' '"'"' < /proc/$PPID/cmdline | cut -d'"'"' '"'"' -f1-4)"\n  res PASS "ran"\n}\n' "$i"; } > "$TL/linux/items/TST-2026-$i/check.sh"
+  done
+  if build tl --packs tst-time --platform linux --out-dir "$WORK/tl-out" >/dev/null 2>&1; then
+    bash "$WORK/tl-out/posture_check.sh" -o "$WORK/tl-run" --asset-id tl --timeout 7 >/dev/null 2>&1
+    got="$(json "$WORK/tl-run/results.json" '[(r["id"], r["evidence"]) for r in d["results"]]')"
+    [ "$got" = "[('TST-2026-0001', ['timeout -k 5 35']), ('TST-2026-0002', ['timeout -k 5 7'])]" ] || bad "testpack: time limits of an fs-scan item and another item [$got]"
+  else
+    bad "testpack: build of the time limit pack failed: $(build tl --packs tst-time --platform linux --out-dir "$WORK/tl-out" 2>&1)"
+  fi
+  # a Windows build without the official packs: no baseline id, no KISA notice and no KISA help text
+  copy tw; cp -R "$HERE/packs/tst-example" "$WORK/tw/posture/packs/"; TW="$WORK/tw/posture/packs/tst-example"
+  mkdir -p "$TW/windows/items/TST-2026-0002"; printf 'items/TST-2026-0002\n' > "$TW/windows/order.txt"; echo TST-2026-0002 >> "$TW/profiles/tst-example.tsv"
+  { head -n 2 "$TW/linux/items/TST-2026-0001/check.sh"; printf 'function c_TST_2026_0002 {\n    res %s %s\n}\n' "'PASS'" "'ran'"; } > "$TW/windows/items/TST-2026-0002/check.ps1"
+  sed 's/^TST-2026-0001/TST-2026-0002/; s/\tfs-scan$/\t-/' "$TW/linux/items/TST-2026-0001/meta.tsv" > "$TW/windows/items/TST-2026-0002/meta.tsv"
+  if build tw --packs tst-example --platform windows --out-dir "$WORK/tw-out" >/dev/null 2>&1; then
+    W="$WORK/tw-out/posture_check.ps1"
+    { sed -n '1,/^# ---- end of help/p' "$W"; grep -v '^ *#' "$W"; } | grep -q KISA && bad "testpack: the Windows build of tst-example has KISA in its help or code"
+    grep -qx "\$BASELINE_IDS = @{ server = ''; pc = '' }" "$W" && [ "$(sed -n '/^\$NOTICE_KO = @/,/^.@$/p' "$W" | wc -l)" = 2 ] ||
+      bad "testpack: the Windows build of tst-example has baseline ids or a Korean notice"
+  else
+    bad "testpack: Windows build of tst-example failed: $(build tw --packs tst-example --platform windows --out-dir "$WORK/tw-out" 2>&1)"
+  fi
 else
   bad "testpack: build of tests/packs/tst-example failed: $(build tp --packs tst-example --platform linux --out-dir "$WORK/tp-out" 2>&1)"
 fi

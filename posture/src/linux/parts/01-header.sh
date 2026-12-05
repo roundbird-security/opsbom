@@ -2,9 +2,7 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
 # opsbom posture check for Linux (posture_check.sh)
-# Read-only Linux configuration check, written with reference to the KISA guide
-# (KISA 상세가이드를 참고한 자동 점검 스크립트). Not issued, reviewed or endorsed by KISA or any
-# authority; a result is not a determination under any law, regulation or evaluation scheme.
+# @help-notice
 #
 # Usage: sudo bash posture_check.sh [options]
 #   -o, --out DIR      output directory, must not exist (default ./posture-<host>-<UTC time>)
@@ -79,8 +77,6 @@ export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH
 
 POSTURE_CHECK_VERSION="1.0.0"
 SCHEMA_ID="opsbom-posture/1"
-BASELINE_ID="OPSBOM-KISA-REF-UNIX-2026"
-EXTENSION_ID="OPSBOM-X-1"
 
 # die MESSAGE [CODE] - message on stderr, exit CODE (default 2, usage error); log - progress line on stderr
 die()  { printf '[-] %s\n' "$1" >&2; exit "${2:-2}"; }

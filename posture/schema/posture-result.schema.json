@@ -36,8 +36,8 @@
     "baseline": {
       "type": "object", "required": ["id"], "additionalProperties": false,
       "properties": {
-        "id": { "type": "string", "description": "opsbom check set written with reference to the KISA guide: OPSBOM-KISA-REF-UNIX-2026 for items U-01..U-67, OPSBOM-KISA-REF-WIN-2026 for W-01..W-64, OPSBOM-KISA-REF-PC-2026 for PC-01..PC-18" },
-        "extension": { "type": "string", "description": "OPSBOM-X-1 for items X-01..X-05" }
+        "id": { "type": "string", "description": "opsbom check set written with reference to the KISA guide: OPSBOM-KISA-REF-UNIX-2026 for items U-01..U-67, OPSBOM-KISA-REF-WIN-2026 for W-01..W-64, OPSBOM-KISA-REF-PC-2026 for PC-01..PC-18; empty when the checker was built without pack kisa-2026" },
+        "extension": { "type": "string", "description": "OPSBOM-X-1 for items X-01..X-05; absent when the checker was built without pack opsbom-x" }
       }
     },
     "host": {

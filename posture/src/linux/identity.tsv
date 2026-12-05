@@ -1,0 +1,16 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# Result identifiers and notices of posture_check.sh that belong to an official pack: tools/build_posture.py writes
+# the value of a row into the checker only when the pack of the row is selected; pack - gives the value when no
+# selected pack has the key (a key without either is empty). \n in a value is a line break.
+#   baseline   results.json baseline.id and the first line of summary.txt
+#   extension  results.json baseline.extension (left out when empty) and the first line of summary.txt
+#   notice     the last lines of summary.txt
+#   help       the lines of --help after the title line
+pack	key	value
+kisa-2026	baseline	OPSBOM-KISA-REF-UNIX-2026
+opsbom-x	extension	OPSBOM-X-1
+kisa-2026	notice	Automated checks written with reference to the KISA guide (KISA 상세가이드를 참고한 자동 점검 스크립트).\nNot issued or endorsed by KISA. A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme.
+-	notice	A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme.
+kisa-2026	help	Read-only Linux configuration check, written with reference to the KISA guide\n(KISA 상세가이드를 참고한 자동 점검 스크립트). Not issued, reviewed or endorsed by KISA or any\nauthority; a result is not a determination under any law, regulation or evaluation scheme.
+-	help	Read-only Linux configuration check. A result is the outcome of an automated check, not a\ndetermination under any law, regulation or evaluation scheme.

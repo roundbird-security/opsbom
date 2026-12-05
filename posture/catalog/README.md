@@ -10,8 +10,12 @@
 | `categories.ko.tsv` | Korean category names for the report |
 
 The rows of the three `kisa-*.tsv` files live in the item metas of the packs
-(`packs/<pack>/<platform>/items/<ID>/meta.tsv`, same columns plus `flags`); the files are aggregates for the
-report and are not edited by hand.
+(`packs/<pack>/<platform>/items/<ID>/meta.tsv`). Each generated file has the head comments of `aggregates.txt`,
+then the column header of `meta.tsv` (`id`, `severity`, `category`, `policy`, `control`, `risk`, `title_en`,
+`title_ko`, `criterion_ko`, `note_ko`, `risk_reason_ko`, `flags`) and one row per item, with `-` for empty flags.
+The files are aggregates for the report and are not edited by hand. The report tool uses their texts only for
+results of the official packs `kisa-2026` and `opsbom-x` from a checker that recorded `tool.build.official: true`,
+and for results of release 1.0.0.
 
 ## Source and attribution
 
@@ -25,8 +29,7 @@ The catalog is not issued, reviewed or endorsed by KISA.
 
 `python3 tools/build_posture.py` (or `tools/build_catalog.py`) writes the `CATALOG` blocks of the checkers and
 these files from the item metas; `--check` (run by the test suites) fails when a generated file is stale, a row is
-malformed or a check function is missing. A later catalog (for example `kisa-network-2026.tsv`
-for N-xx) reuses the same control ids, so its items get the same apply risk rule.
+malformed or a check function is missing.
 
 ## Two independent axes
 

@@ -1,9 +1,7 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
 #
-# opsbom posture check (Windows): read-only Windows configuration check, written with reference to
-# the KISA guide. Not issued, reviewed or endorsed by KISA or any authority; a result is not a
-# determination under any law, regulation or evaluation scheme.
+# @help-notice
 #
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File posture_check.ps1 [options]
 #   (run from an elevated prompt for complete results)
@@ -76,10 +74,6 @@ $script:PreFunctions = @(Get-ChildItem function: | ForEach-Object { $_.Name })
 
 $POSTURE_CHECK_VERSION = '1.0.0'
 $SCHEMA_ID = 'opsbom-posture/1'
-$BASELINE_IDS = @{ server = 'OPSBOM-KISA-REF-WIN-2026'; pc = 'OPSBOM-KISA-REF-PC-2026' }
-$NOTICE_EN = "Automated checks written with reference to the KISA guide.`nNot issued or endorsed by KISA. A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme."
-# the same notice in Korean for summary.txt, kept as escapes so that this file stays ASCII
-$NOTICE_KO = [regex]::Unescape('KISA \uC0C1\uC138\uAC00\uC774\uB4DC\uB97C \uCC38\uACE0\uD55C \uC790\uB3D9 \uC810\uAC80 \uC2A4\uD06C\uB9BD\uD2B8')
 # evidence lines kept per item; ev adds one "more lines omitted" line after them
 $EV_MAX = 200
 
