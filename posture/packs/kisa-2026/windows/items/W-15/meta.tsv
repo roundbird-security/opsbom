@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-15	H	service	0	CRED-PROTECT	M	Prompt for a password when a user private key is used	사용자 개인키 사용 시 암호 입력	컴퓨터에 저장된 사용자 키를 쓸 때마다 비밀번호를 묻도록 설정		TLS·서명용 개인키를 쓰는 자동화·서비스가 암호 입력 대기로 멈출 수 있음	win-server

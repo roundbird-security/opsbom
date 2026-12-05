@@ -24,7 +24,8 @@ import re
 import sys
 
 STATUSES = {"PASS", "FAIL", "MANUAL", "NA", "ERROR"}
-ID_RE = re.compile(r"^(?:[A-Z]|PC)-[0-9]{2}$")
+ID_RE = re.compile(r"^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$")
+PACK_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 TS_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 
 
@@ -53,6 +54,15 @@ def shape_errors(d):
         errs.append("schema is not opsbom-posture/1")
     tool = need(d, "tool", dict, "$") or {}
     need(tool, "name", str, "tool"); need(tool, "version", str, "tool")
+    # fields added after release 1.0.0 are optional; when present they must have their type
+    if "build" in tool:
+        b = tool["build"] if isinstance(tool["build"], dict) else {}
+        if not isinstance(b.get("official"), bool) or not isinstance(b.get("packs"), list) or not all(
+                isinstance(x, dict) and PACK_RE.match(str(x.get("id", ""))) and re.fullmatch(r"[0-9a-f]{64}", str(x.get("sha256", "")))
+                and x.get("kind") in ("baseline", "advisory") and isinstance(x.get("version"), str) for x in b.get("packs", [])):
+            errs.append("tool.build malformed")
+    if "profiles" in d and (not isinstance(d["profiles"], list) or not all(isinstance(p, str) and PACK_RE.match(p) for p in d["profiles"])):
+        errs.append("profiles malformed")
     base = need(d, "baseline", dict, "$") or {}
     need(base, "id", str, "baseline")
     if base.get("id") not in ("OPSBOM-KISA-REF-UNIX-2026", "OPSBOM-KISA-REF-WIN-2026", "OPSBOM-KISA-REF-PC-2026"):
@@ -100,6 +110,11 @@ def shape_errors(d):
             errs.append(f"{w}.evidence has an entry longer than 300 characters")
         if not ID_RE.match(r.get("id", "")):
             errs.append(f"{w}.id malformed")
+        if "pack" in r and not (isinstance(r["pack"], str) and PACK_RE.match(r["pack"])):
+            errs.append(f"{w}.pack malformed")
+        if "refs" in r and not (isinstance(r["refs"], dict) and r["refs"] and all(
+                PACK_RE.match(k) and isinstance(v, list) and v and all(isinstance(x, str) for x in v) for k, v in r["refs"].items())):
+            errs.append(f"{w}.refs malformed")
         if r.get("severity") not in ("H", "M", "L"):
             errs.append(f"{w}.severity not H/M/L")
         if r.get("risk") not in ("L", "M", "H"):

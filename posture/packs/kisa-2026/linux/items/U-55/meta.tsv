@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-55	M	service	0	ACCT-LIFECYCLE	L	FTP account shell	FTP 계정 shell 제한	FTP 계정에 nologin 또는 false 셸 부여		FTP 전용 계정의 셸만 변경	-

@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-38	H	service	0	SVC-LEGACY	L	DoS-prone simple services disabled	DoS 공격에 취약한 서비스 비활성화	echo, discard, daytime, chargen 비활성		현재 실사용 사례가 거의 없는 서비스	-

@@ -1,49 +1,106 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
-# Unit cases for tools/build_posture.py, which assembles the two checkers from src/ and packs/:
-#   tree      --check passes on this tree (fails when a checker or a fragment is edited without a rebuild)
-#   stale     one changed byte in a copy of an item fragment makes --check fail for that checker only, and a
-#             build makes it current again (fails when --check ignores pack fragments or a difference)
-#   packs     the Linux checker built from pack kisa-2026 alone lists every U item and no X item (fails when
-#             the catalog rows of packs that are not selected are kept); such a build without --out-dir, or
-#             into the posture directory, is refused
-#   layout    a function name that does not match its item directory, an unlisted fragment, an entry listed
-#             twice and a missing fragment each end with exit 2 and one line
-# Usage: bash tests/unit-build.sh   (no docker; bash and python3). Cases other than "tree" work on copies of
-# tools/, src/, packs/ and the two checkers in a temporary directory; nothing in this tree is written.
+# Unit cases for tools/build_posture.py (which assembles the two checkers from src/ and packs/ and generates the
+# catalog and expect files) and for the pack features of the checkers (profiles, pack list, flags, result fields):
+#   tree      --check of build_posture.py and build_catalog.py passes on this tree (fails when a checker, catalog or
+#             expect file is edited by hand or not rebuilt after a pack change)
+#   stale     one changed byte in a copy of a Linux item fragment makes --check fail for the Linux checker and,
+#             through the pack digest only, the Windows checker; a changed meta row makes the catalog file and the
+#             checker stale, a changed expect row the expect file, a hand edit the catalog file; a build makes the
+#             copy current again (fails when --check ignores a source or a generated file)
+#   packs     kisa-2026 alone and opsbom-x alone give Linux checkers that list only their items and run (results
+#             valid, tool.build.official false); opsbom-x has no Windows checker; such builds without --out-dir, or
+#             into the posture directory, are refused (fails when rows of unselected packs are kept, when a pack
+#             depends on another, or when a custom build may replace the official files)
+#   layout    a function name that does not match its item directory, an unlisted fragment, an entry listed twice,
+#             a missing fragment, an unknown flag, a Windows variable not in vars.txt, an extra file or a symbolic
+#             link in a pack and a profile with another pack's item each end with exit 2 and one line
+#   profiles  --profile kisa-2026-unix lists the 67 U items and no X item, --profile opsbom-x the 5 X items,
+#             --profile AND --severity is the intersection, an unknown profile exits 2 before the output directory
+#             is created (fails when --profile is ignored, widens the selection or is checked late)
+#   lists     --list-packs and --list-profiles print one line per pack and profile with the item counts, and the
+#             pack digest equals the documented sha256sum pipeline (fails when the digest rule changes)
+#   flags     fs-scan is carried by U-15 U-23 U-25 and W-22 W-43 W-58 only, win-pc by the PC items and win-server
+#             by the W items (fails when a flag is lost or added in a meta)
+#   official  a run of the official checker records tool.build.official true, both packs, the pack of each result,
+#             no refs and an empty profiles list, each after the fields of release 1.0.0 (fails when a field is
+#             missing or moved)
+#   testpack  the throwaway pack tests/packs/tst-example (item TST-2026-0001, flagged fs-scan, mapped in
+#             mappings/example.tsv) built alone with --out-dir: the item id of the general form runs, results carry
+#             pack, refs and tool.build.official false; piped to bash the item is MANUAL without being run (fs-scan);
+#             the report shows pack and refs in report.html, findings.csv and posture.cdx.json
+#   v1.0.0    tests/data/results-1.0.0.json, written by the released 1.0.0 checker (default run as root in the
+#             ubuntu:22.04 test image, --asset-id v100-fixture --mask-hostname), still passes validate_results.py,
+#             and the report over it has none of the added columns or properties (fails when a field that 1.0.0
+#             lacks becomes required, or the report changes for 1.0.0 results)
+# Usage: bash tests/unit-build.sh [--keep DIR]   (no docker; bash, python3 and coreutils). --keep DIR copies the
+# results.json of the test pack and of the 1.0.0 fixture into DIR/tst-example/ and DIR/v1.0.0/ (tests/run-tests.sh
+# validates them against the JSON schema). Cases other than "tree" work on copies of tools/, src/, packs/, catalog/,
+# tests/expect/ and the two checkers in a temporary directory; the checkers run as the current user with output
+# in that directory. Nothing in this tree is written.
 # Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
+KEEP=""; [ "${1:-}" = --keep ] && KEEP="${2:?--keep needs a directory}"
 WORK="$(mktemp -d -t posture-build.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 fail=0
 bad() { echo "FAIL $1"; fail=1; }
 
-# copy NAME - fresh copy of the generator, its inputs and the two checkers in $WORK/NAME/posture
+# copy NAME - fresh copy of the generator, its inputs and the generated files in $WORK/NAME/posture
 copy() {
-  rm -rf "${WORK:?}/$1"; mkdir -p "$WORK/$1/posture"
-  cp -R "$ROOT/tools" "$ROOT/src" "$ROOT/packs" "$ROOT/posture_check.sh" "$ROOT/posture_check.ps1" "$WORK/$1/posture/"
+  rm -rf "${WORK:?}/$1"; mkdir -p "$WORK/$1/posture/tests"
+  cp -R "$ROOT/tools" "$ROOT/src" "$ROOT/packs" "$ROOT/catalog" "$ROOT/posture_check.sh" "$ROOT/posture_check.ps1" "$WORK/$1/posture/"
+  cp -R "$ROOT/tests/expect" "$WORK/$1/posture/tests/"
 }
 # build NAME ARGS... - run the generator of copy NAME
 build() { local t="$1"; shift; python3 -I "$WORK/$t/posture/tools/build_posture.py" "$@"; }
 # flip FILE TEXT - replace the first byte after TEXT in FILE with ';'
 flip() { python3 -I -c 'import sys; p, t = sys.argv[1], sys.argv[2].encode(); b = bytearray(open(p, "rb").read()); b[b.index(t) + len(t)] = 59; open(p, "wb").write(b)' "$1" "$2"; }
+# json FILE EXPR - print the Python expression EXPR over the parsed FILE (d); empty output when FILE is unreadable
+json() { python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1], encoding="utf-8")); print(eval(sys.argv[2]))' "$1" "$2" 2>/dev/null; }
+# validate DIR CHECKER [ARGS...] - validate_results.py on DIR with the catalog that CHECKER --list prints
+validate() { local d="$1" c="$2"; shift 2; bash "$c" --list > "$WORK/cat.tsv"; python3 -I "$HERE/validate_results.py" "$d" --catalog "$WORK/cat.tsv" "$@"; }
+# digest DIR - pack digest by the rule documented in tools/build_posture.py, computed with coreutils
+digest() { (cd "$1" && find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1); }
 
 # tree
-out="$(python3 -I "$ROOT/tools/build_posture.py" --check 2>&1)" || bad "tree: --check failed: $out"
+out="$(python3 -I "$ROOT/tools/build_posture.py" --check 2>&1)" || bad "tree: build_posture --check failed: $out"
+out="$(python3 -I "$ROOT/tools/build_catalog.py" --check 2>&1)"; rc=$?
+[ "$rc" = 0 ] && case "$out" in "catalog ok: "*) true ;; *) false ;; esac || bad "tree: build_catalog --check: exit $rc, output [$out]"
 
 # stale
 copy stale
 flip "$WORK/stale/posture/packs/kisa-2026/linux/items/U-01/check.sh" '# U-01'
 out="$(build stale --check 2>&1)"; rc=$?
-[ "$rc" = 1 ] && [ "$out" = "FAIL posture_check.sh: differs from its fragments (run tools/build_posture.py)" ] ||
-  bad "stale: Linux item byte: exit $rc, output [$out]"
-flip "$WORK/stale/posture/packs/kisa-2026/windows/items/W-01/check.ps1" '# W-01'
-n="$(build stale --check 2>&1 | grep -c '^FAIL ')"; [ "$n" = 2 ] || bad "stale: Linux and Windows item bytes: $n FAIL lines (want 2)"
+# both checkers are stale: the Linux one for the fragment, the Windows one for the digest of pack kisa-2026 only
+[ "$rc" = 1 ] && [ "$out" = "FAIL posture_check.sh: differs from its fragments (run tools/build_posture.py)
+FAIL posture_check.ps1: differs from its fragments (run tools/build_posture.py)" ] || bad "stale: Linux item byte: exit $rc, output [$out]"
+cp "$WORK/stale/posture/posture_check.ps1" "$WORK/old.ps1"
 build stale >/dev/null 2>&1 && build stale --check >/dev/null 2>&1 || bad "stale: a build does not make the copy current"
 grep -q '^# U-01;' "$WORK/stale/posture/posture_check.sh" || bad "stale: the rebuilt checker lacks the changed fragment"
+[ "$(diff "$WORK/old.ps1" "$WORK/stale/posture/posture_check.ps1" | grep -c '^[<>]')" = 2 ] &&
+  diff "$WORK/old.ps1" "$WORK/stale/posture/posture_check.ps1" | grep -q '^> kisa-2026|1.0.0|baseline|Apache-2.0|82|' ||
+  bad "stale: a Linux fragment changed more of the Windows checker than the pack digest"
+flip "$WORK/stale/posture/packs/kisa-2026/windows/items/W-01/check.ps1" '# W-01'
+build stale --check 2>&1 | grep -q '^FAIL posture_check.ps1: ' || bad "stale: a Windows item byte does not make posture_check.ps1 stale"
+build stale >/dev/null 2>&1
+sed -i 's/Restrict direct root login over remote terminals/Restrict direct root login remotely/' "$WORK/stale/posture/packs/kisa-2026/linux/items/U-01/meta.tsv"
+out="$(build stale --check 2>&1)"
+for f in posture_check.sh catalog/kisa-unix-2026.tsv; do
+  printf '%s\n' "$out" | grep -q "^FAIL $f: " || bad "stale: a changed meta row does not make $f stale [$out]"
+done
+printf '%s\n' "$out" | grep -q '^FAIL catalog/kisa-windows-2026.tsv' && bad "stale: a Linux meta change made the Windows catalog stale"
+build stale >/dev/null 2>&1
+sed -i 's/^weak\tFAIL/weak\tPASS/' "$WORK/stale/posture/packs/kisa-2026/linux/items/U-01/expect.tsv"
+out="$(build stale --check 2>&1)"
+printf '%s\n' "$out" | grep -q '^FAIL tests/expect/weak.expect: ' || bad "stale: a changed expect row does not make weak.expect stale [$out]"
+build stale >/dev/null 2>&1
+grep -qx 'U-01 PASS' "$WORK/stale/posture/tests/expect/weak.expect" || bad "stale: the rebuilt weak.expect lacks the changed line"
+echo '# hand edit' >> "$WORK/stale/posture/catalog/kisa-pc-2026.tsv"
+build stale --check 2>&1 | grep -q '^FAIL catalog/kisa-pc-2026.tsv: differs from the item metas' || bad "stale: a hand edit of a catalog file is not found"
 
 # packs
 copy packs
@@ -58,9 +115,25 @@ if build packs --platform linux --packs kisa-2026 --out-dir "$WORK/kisa" >/dev/n
   nu="$(printf '%s\n' "$list" | grep -c '^U-')"; nx="$(printf '%s\n' "$list" | grep -c '^X-')"
   [ "$want" -gt 0 ] && [ "$nu" = "$want" ] && [ "$nx" = 0 ] || bad "packs: kisa-2026 build lists $nu U items (want $want) and $nx X items (want 0)"
   [ -e "$WORK/kisa/posture_check.ps1" ] && bad "packs: --platform linux also wrote the Windows checker"
+  bash "$WORK/kisa/posture_check.sh" -o "$WORK/kisa-run" --asset-id kisa --only U-01,U-05,U-14 >/dev/null 2>&1 || bad "packs: run of the kisa-2026 build failed"
+  v="$(validate "$WORK/kisa-run" "$WORK/kisa/posture_check.sh" --only U-01,U-05,U-14 --family debian,rhel)" || bad "packs: kisa-2026 build result: $v"
+  [ "$(json "$WORK/kisa-run/results.json" '[d["tool"]["build"]["official"]] + [p["id"] for p in d["tool"]["build"]["packs"]]')" = "[False, 'kisa-2026']" ] ||
+    bad "packs: kisa-2026 build: tool.build is not official false with pack kisa-2026"
 else
   bad "packs: build of pack kisa-2026 into --out-dir failed"
 fi
+if build packs --packs opsbom-x --out-dir "$WORK/x" > "$WORK/x.log" 2>&1; then
+  grep -qx 'skipped posture_check.ps1: no selected pack has windows items' "$WORK/x.log" || bad "packs: opsbom-x build did not skip the Windows checker [$(cat "$WORK/x.log")]"
+  [ "$(bash "$WORK/x/posture_check.sh" --list | cut -f1 | paste -sd, -)" = "X-01,X-02,X-03,X-04,X-05" ] || bad "packs: opsbom-x build does not list exactly X-01..X-05"
+  bash "$WORK/x/posture_check.sh" -o "$WORK/x-run" --asset-id x >/dev/null 2>&1 || bad "packs: run of the opsbom-x build failed"
+  v="$(validate "$WORK/x-run" "$WORK/x/posture_check.sh" --family debian,rhel)" || bad "packs: opsbom-x build result: $v"
+  [ "$(json "$WORK/x-run/results.json" 'sorted({r["pack"] for r in d["results"]})')" = "['opsbom-x']" ] || bad "packs: opsbom-x results do not carry pack opsbom-x"
+else
+  bad "packs: build of pack opsbom-x failed: $(cat "$WORK/x.log")"
+fi
+out="$(build packs --platform windows --packs opsbom-x --out-dir "$WORK/xw" 2>&1)"; rc=$?
+[ "$rc" = 2 ] && [ "$out" = "build_posture: no selected pack has windows items" ] && [ ! -e "$WORK/xw/posture_check.ps1" ] ||
+  bad "packs: Windows build of opsbom-x: exit $rc, output [$out] (want exit 2 and no checker)"
 
 # layout CASE WANT - run --check on copy CASE; want exit 2 and one output line that contains WANT
 layout() {
@@ -69,13 +142,110 @@ layout() {
   [ "$rc" = 2 ] && [ "$(printf '%s\n' "$out" | wc -l)" = 1 ] && case "$out" in *"$2"*) true ;; *) false ;; esac ||
     bad "layout $1: exit $rc, output [$out] (want exit 2 and one line with [$2])"
 }
-copy name; sed 's/^c_U-02()/c_U-99()/' "$ROOT/packs/kisa-2026/linux/items/U-02/check.sh" > "$WORK/name/posture/packs/kisa-2026/linux/items/U-02/check.sh"
+P=posture/packs/kisa-2026
+copy name; sed 's/^c_U-02()/c_U-99()/' "$ROOT/packs/kisa-2026/linux/items/U-02/check.sh" > "$WORK/name/$P/linux/items/U-02/check.sh"
 layout name "defines c_U-99, expected c_U-02"
-copy unlisted; cp "$ROOT/packs/kisa-2026/linux/lib/01-tmout-of.sh" "$WORK/unlisted/posture/packs/kisa-2026/linux/lib/99-extra.sh"
+copy unlisted; cp "$ROOT/packs/kisa-2026/linux/lib/01-tmout-of.sh" "$WORK/unlisted/$P/linux/lib/99-extra.sh"
 layout unlisted "lib/99-extra.sh: fragment not listed"
-copy twice; echo 'items/U-01' >> "$WORK/twice/posture/packs/kisa-2026/linux/order.txt"
+copy twice; echo 'items/U-01' >> "$WORK/twice/$P/linux/order.txt"
 layout twice "items/U-01 is listed twice"
 copy missing; rm "$WORK/missing/posture/src/windows/parts/07-json-csv.ps1"
 layout missing "07-json-csv.ps1: fragment not found"
+copy flag; sed -i '2s/\t-$/\twin-pc/' "$WORK/flag/$P/linux/items/U-01/meta.tsv"
+layout flag "U-01/meta.tsv: flags 'win-pc'"
+copy var; sed -i '/^MESSENGERS$/d' "$WORK/var/$P/windows/vars.txt"
+layout var "variable MESSENGERS is assigned in a fragment but not listed in vars.txt"
+copy extra; : > "$WORK/extra/$P/linux/items/U-01/notes.txt"
+layout extra "U-01/notes.txt: file not listed"
+copy link; ln -s ../U-02 "$WORK/link/$P/linux/items/U-01/other"
+layout link "U-01/other: symbolic link in a pack"
+copy foreign; echo 'X-01' >> "$WORK/foreign/$P/profiles/kisa-2026-unix.tsv"
+layout foreign "X-01 is not an item of pack kisa-2026"
+
+# profiles (official checker)
+C="$ROOT/posture_check.sh"
+list="$(bash "$C" --list --profile kisa-2026-unix)"
+[ "$(printf '%s\n' "$list" | grep -c '^U-')" = 67 ] && [ "$(printf '%s\n' "$list" | grep -c '^X-')" = 0 ] ||
+  bad "profiles: --profile kisa-2026-unix lists $(printf '%s\n' "$list" | grep -c '^U-') U and $(printf '%s\n' "$list" | grep -c '^X-') X items (want 67 and 0)"
+[ "$(bash "$C" --list --profile opsbom-x | cut -f1 | paste -sd, -)" = "X-01,X-02,X-03,X-04,X-05" ] || bad "profiles: --profile opsbom-x does not list exactly X-01..X-05"
+want="$(bash "$C" --list --severity H | grep -c '^U-')"
+got="$(bash "$C" --list --profile kisa-2026-unix --severity H | wc -l)"
+[ "$want" -gt 0 ] && [ "$got" = "$want" ] || bad "profiles: --profile kisa-2026-unix --severity H lists $got items (want $want)"
+[ "$(bash "$C" --list --profile opsbom-x,kisa-2026-unix,opsbom-x | wc -l)" = 72 ] || bad "profiles: two profiles (one repeated) do not give 72 items"
+out="$(bash "$C" -o "$WORK/prof-run" --profile kisa-2026-unix,nope 2>&1)"; rc=$?
+[ "$rc" = 2 ] && [ "$out" = "[-] unknown profile: nope (see --list-profiles)" ] && [ ! -e "$WORK/prof-run" ] ||
+  bad "profiles: unknown profile: exit $rc, output [$out], output directory created: $([ -e "$WORK/prof-run" ] && echo yes || echo no)"
+for v in '' ',' 'Kisa-2026-unix' '*'; do
+  bash "$C" --list --profile "$v" >/dev/null 2>&1; rc=$?; [ "$rc" = 2 ] || bad "profiles: --profile [$v] accepted (exit $rc)"
+done
+
+# lists
+want="$(printf 'kisa-2026\t1.0.0\tbaseline\tApache-2.0\t67\t%s\nopsbom-x\t1.0.0\tbaseline\tApache-2.0\t5\t%s' "$(digest "$ROOT/packs/kisa-2026")" "$(digest "$ROOT/packs/opsbom-x")")"
+[ "$(bash "$C" --list-packs)" = "$want" ] || bad "lists: --list-packs [$(bash "$C" --list-packs)] (want [$want])"
+[ "$(bash "$C" --list-profiles)" = "$(printf 'kisa-2026-unix\tkisa-2026\t67\nopsbom-x\topsbom-x\t5')" ] || bad "lists: --list-profiles [$(bash "$C" --list-profiles)]"
+grep -qF "kisa-2026|1.0.0|baseline|Apache-2.0|82|$(digest "$ROOT/packs/kisa-2026")" "$ROOT/posture_check.ps1" || bad "lists: the Windows checker lacks the kisa-2026 pack row with 82 items"
+
+# flags: ids of the CATALOG rows of a checker that carry FLAG (field 8)
+flagged() { awk -v f="$2" '/^# BEGIN CATALOG/ { on = 1; next } /^# END CATALOG/ { on = 0 } on { sub(/^(CATALOG=.|\$CATALOG = @.)/, "") }
+  on && /\|/ { n = split($0, a, "|"); if (n >= 9) { m = split(a[8], fl, ","); for (k = 1; k <= m; k++) if (fl[k] == f) print a[1] } }' "$1" | paste -sd, -; }
+[ "$(flagged "$ROOT/posture_check.sh" fs-scan)" = "U-15,U-23,U-25" ] || bad "flags: fs-scan in posture_check.sh on [$(flagged "$ROOT/posture_check.sh" fs-scan)] (want U-15,U-23,U-25)"
+[ "$(flagged "$ROOT/posture_check.ps1" fs-scan)" = "W-22,W-43,W-58" ] || bad "flags: fs-scan in posture_check.ps1 on [$(flagged "$ROOT/posture_check.ps1" fs-scan)] (want W-22,W-43,W-58)"
+[ "$(flagged "$ROOT/posture_check.ps1" win-pc)" = "$(seq -f 'PC-%02g' 1 18 | paste -sd, -)" ] || bad "flags: win-pc is not exactly on PC-01..PC-18"
+[ "$(flagged "$ROOT/posture_check.ps1" win-server)" = "$(seq -f 'W-%02g' 1 64 | paste -sd, -)" ] || bad "flags: win-server is not exactly on W-01..W-64"
+
+# official: tool.build, pack per result, no refs, empty profiles; the added fields come after the 1.0.0 ones
+bash "$C" -o "$WORK/off-run" --asset-id off --only U-05,X-03 >/dev/null 2>&1 || bad "official: run failed"
+got="$(json "$WORK/off-run/results.json" '[d["tool"]["build"]["official"], [(p["id"], p["kind"]) for p in d["tool"]["build"]["packs"]], [(r["id"], r["pack"], "refs" in r) for r in d["results"]], d["profiles"], list(d)[-1], list(d["tool"])[-1], list(d["results"][0])[-2:]]')"
+[ "$got" = "[True, [('kisa-2026', 'baseline'), ('opsbom-x', 'baseline')], [('U-05', 'kisa-2026', False), ('X-03', 'opsbom-x', False)], [], 'profiles', 'build', ['evidence', 'pack']]" ] ||
+  bad "official: added fields [$got]"
+bash "$C" -o "$WORK/off-prof" --asset-id off --profile opsbom-x --only X-03 >/dev/null 2>&1
+[ "$(json "$WORK/off-prof/results.json" 'd["profiles"]')" = "['opsbom-x']" ] || bad "official: --profile opsbom-x not recorded in profiles"
+grep -qx 'selection severity= risk= only=X-03 skip= profile=opsbom-x' "$WORK/off-prof/summary.txt" || bad "official: --profile not in the selection line of summary.txt"
+
+# testpack
+copy tp; cp -R "$HERE/packs/tst-example" "$WORK/tp/posture/packs/"
+T="$WORK/tp-out/posture_check.sh"
+if build tp --packs tst-example --platform linux --out-dir "$WORK/tp-out" >/dev/null 2>&1; then
+  [ "$(bash "$T" --list | cut -f1)" = TST-2026-0001 ] || bad "testpack: --list does not show TST-2026-0001"
+  [ "$(bash "$T" --list --profile tst-example | cut -f1)" = TST-2026-0001 ] || bad "testpack: --profile tst-example does not select TST-2026-0001"
+  bash "$T" -o "$WORK/tp-run" --asset-id tst-example --only TST-2026-0001 >/dev/null 2>&1 || bad "testpack: run failed"
+  v="$(validate "$WORK/tp-run" "$T" --family debian,rhel)" || bad "testpack: result: $v"
+  got="$(json "$WORK/tp-run/results.json" '[d["tool"]["build"]["official"], [(p["id"], p["version"], p["kind"]) for p in d["tool"]["build"]["packs"]], [(r["id"], r["status"], r["pack"], r["refs"]) for r in d["results"]]]')"
+  [ "$got" = "[False, [('tst-example', '0.1.0', 'advisory')], [('TST-2026-0001', 'PASS', 'tst-example', {'example': ['EX-1', 'EX-2(1)']})]]" ] ||
+    bad "testpack: result fields [$got]"
+  [ "$(json "$WORK/tp-run/results.json" 'd["tool"]["build"]["packs"][0]["sha256"]')" = "$(digest "$HERE/packs/tst-example")" ] || bad "testpack: pack digest differs from the sha256sum pipeline"
+  bash -s -- -o "$WORK/tp-pipe" --asset-id tst-example < "$T" >/dev/null 2>&1
+  [ "$(json "$WORK/tp-pipe/results.json" '[(r["status"], r["summary"][:23], r["evidence"]) for r in d["results"]]')" = "[('MANUAL', 'filesystem scan not run', [])]" ] ||
+    bad "testpack: piped run does not report the fs-scan item MANUAL without running it"
+  if python3 -I "$ROOT/posture_report.py" "$WORK/tp-run" -o "$WORK/tp-rep" --cdx >/dev/null 2>"$WORK/rlog"; then
+    head -n 1 "$WORK/tp-rep/findings.csv" | grep -q ',점검 묶음,참조' || bad "testpack: findings.csv has no pack and reference columns"
+    grep -q ',tst-example,"example: EX-1, EX-2(1)"' "$WORK/tp-rep/findings.csv" || bad "testpack: findings.csv lacks the pack or references of the item"
+    grep -q '점검 묶음 tst-example · 참조 example: EX-1, EX-2(1)' "$WORK/tp-rep/report.html" || bad "testpack: report.html lacks the pack and references line"
+    [ "$(json "$WORK/tp-rep/posture.cdx.json" '[(s["bom-ref"], s.get("version"), [(p["name"], p["value"]) for q in s["requirements"] for p in q["properties"] if p["name"].startswith(("hexamind:posture:pack", "hexamind:posture:ref:"))]) for s in d["definitions"]["standards"] if s["bom-ref"].startswith("std:pack:")]')" = \
+      "[('std:pack:tst-example', '0.1.0', [('hexamind:posture:pack', 'tst-example'), ('hexamind:posture:ref:example', 'EX-1'), ('hexamind:posture:ref:example', 'EX-2(1)')])]" ] ||
+      bad "testpack: posture.cdx.json lacks the pack standard or its properties"
+  else
+    bad "testpack: report failed: $(cat "$WORK/rlog")"
+  fi
+  [ -n "$KEEP" ] && mkdir -p "$KEEP/tst-example" && cp "$WORK/tp-run/results.json" "$KEEP/tst-example/"
+else
+  bad "testpack: build of tests/packs/tst-example failed: $(build tp --packs tst-example --platform linux --out-dir "$WORK/tp-out" 2>&1)"
+fi
+
+# v1.0.0: the released checker's result still passes the validator, and the report over it has none of the additions
+F="$HERE/data/results-1.0.0.json"
+v="$(python3 -I -c 'import json, sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1])
+import validate_results as m; e = m.shape_errors(json.load(open(sys.argv[2], encoding="utf-8"))); print("; ".join(e)); sys.exit(1 if e else 0)' "$HERE" "$F")" ||
+  bad "v1.0.0: validate_results: $v"
+mkdir -p "$WORK/v100/in"; cp "$F" "$WORK/v100/in/results.json"
+if python3 -I "$ROOT/posture_report.py" "$WORK/v100/in" -o "$WORK/v100/rep" --cdx >/dev/null 2>"$WORK/rlog"; then
+  [ "$(head -n 1 "$WORK/v100/rep/findings.csv")" = $'\xef\xbb\xbf서버,항목,중요도,적용 위험,공통 통제,점검 항목,상태,판정 요약,판단 기준,적용 시 유의,적용 위험 근거\r' ] ||
+    bad "v1.0.0: findings.csv header differs from release 1.0.0"
+  grep -q '점검 묶음\|<th>프로필' "$WORK/v100/rep/report.html" && bad "v1.0.0: report.html shows pack or profile parts for a 1.0.0 result"
+  grep -q 'std:pack:\|hexamind:posture:pack\|hexamind:posture:profiles' "$WORK/v100/rep/posture.cdx.json" && bad "v1.0.0: posture.cdx.json has pack parts for a 1.0.0 result"
+else
+  bad "v1.0.0: report failed: $(cat "$WORK/rlog")"
+fi
+[ -n "$KEEP" ] && mkdir -p "$KEEP/v1.0.0" && cp "$F" "$KEEP/v1.0.0/results.json"
 
 exit "$fail"

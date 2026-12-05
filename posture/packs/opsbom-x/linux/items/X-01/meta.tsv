@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+X-01	M	ext	1	PRIV-ADMIN	M	Members of container runtime groups (root equivalent)	컨테이너·가상화 런타임 그룹 구성원	docker·lxd·libvirt 그룹 구성원은 root와 같은 권한을 가지므로 필요한 계정만 포함	GPU 서버의 학습 사용자 docker 그룹 등록 현황과 함께 판단	docker 그룹에서 뺀 사용자의 컨테이너 작업이 막힘	-

@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-31	M	service	0	SVC-SHARED-INFRA	M	SNMP access control	SNMP Access Control 설정	SNMP를 쓰지 않거나 패킷을 받을 관리 호스트를 지정		허용 목록에서 빠진 모니터링 서버의 수집이 멈춤	win-server

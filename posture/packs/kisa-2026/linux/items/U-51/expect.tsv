@@ -1,0 +1,4 @@
+scenario	status	family	note
+harden-user	MANUAL	debian	-
+harden	PASS	debian	-
+weak	PASS	debian	-

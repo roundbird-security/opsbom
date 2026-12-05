@@ -3,9 +3,11 @@
 #
 # opsbom posture tests: unit tests for posture_check.ps1 that need no Windows host (PowerShell 7 anywhere;
 # tests/win/unit.sh runs them in the pinned PowerShell container): parse, encoding, options and exit codes,
-# selection counts against the catalog, address masking, JSON escaping, item logic with stubbed readers, and a
-# static guard that every write is inside an output helper; also the encoding, fixture guard and secret hashing
-# of the Windows test helpers.
+# selection counts against the catalog, profiles and the pack list (-Profile, -ListProfiles, -ListPacks), item
+# flags and the baseline split, the item runspace variables, the result fields added after release 1.0.0 (tool.build,
+# pack, refs, profiles), address masking, JSON escaping, item logic with stubbed readers, and a static guard that
+# every write is inside an output helper; also the encoding, fixture guard and secret hashing of the Windows test
+# helpers.
 # Usage: pwsh -NoProfile -File tests/win/unit.ps1 [-Analyzer]
 #   -Analyzer  also run PSScriptAnalyzer on posture_check.ps1 (the module must be installed)
 # Runs the checker as child processes (pwsh -File) only with options that end before a run, and loads its
@@ -62,6 +64,20 @@ $want = @($w | Where-Object { $_.Risk -in @('L', 'M') }).Count
 $r = Run @('-List', '-Baseline', 'server', '-Risk', 'L,medium')
 $got = @($r.Out -split "`n" | Where-Object { $_ }).Count
 if ($got -eq $want) { Ok "-Risk L,medium selects $want items" } else { Bad 'selection L,medium' "got $got want $want" }
+# profiles: -Profile narrows within -Baseline and combines with -Severity; the lists print one line per profile and pack
+$r = Run @('-List', '-Baseline', 'server', '-Profile', 'kisa-2026-windows')
+$got = @($r.Out -split "`n" | Where-Object { $_ }).Count
+if ($r.Code -eq 0 -and $got -eq $w.Count) { Ok "-Profile kisa-2026-windows selects $got items" } else { Bad '-Profile kisa-2026-windows' "code $($r.Code) got $got want $($w.Count)" }
+$r = Run @('-List', '-Baseline', 'pc', '-Profile', 'kisa-2026-windows')
+if ($r.Code -eq 0 -and -not $r.Out.Trim()) { Ok '-Profile of the other baseline selects nothing' } else { Bad '-Profile other baseline' "code $($r.Code): $($r.Out)" }
+$want = @($pc | Where-Object { $_.Severity -eq 'H' }).Count
+$r = Run @('-List', '-Baseline', 'pc', '-Profile', 'kisa-2026-windows,kisa-2026-pc', '-Severity', 'H')
+$got = @($r.Out -split "`n" | Where-Object { $_ }).Count
+if ($r.Code -eq 0 -and $got -eq $want -and $want -gt 0) { Ok "-Profile AND -Severity H selects $want items" } else { Bad '-Profile AND -Severity' "got $got want $want" }
+$r = Run @('-ListProfiles')
+if ($r.Code -eq 0 -and $r.Out.Trim() -eq "kisa-2026-pc`tkisa-2026`t18`nkisa-2026-windows`tkisa-2026`t64") { Ok '-ListProfiles' } else { Bad '-ListProfiles' "code $($r.Code): $($r.Out)" }
+$r = Run @('-ListPacks')
+if ($r.Code -eq 0 -and $r.Out.Trim() -match "^kisa-2026`t1\.0\.0`tbaseline`tApache-2\.0`t82`t[0-9a-f]{64}$") { Ok '-ListPacks' } else { Bad '-ListPacks' "code $($r.Code): $($r.Out)" }
 $r = Run @('-List', '-Baseline', 'server', '-Only', 'W-01,W-18', '-Skip', 'W-18')
 if ($r.Code -eq 0 -and $r.Out.Trim() -match "^W-01`t") { Ok '-Only minus -Skip' } else { Bad '-Only/-Skip' $r.Out }
 foreach ($case in @(
@@ -71,6 +87,11 @@ foreach ($case in @(
         @('long timeout', @('-Baseline', 'server', '-Timeout', '86401')), @('huge timeout', @('-Baseline', 'server', '-Timeout', '99999999999')),
         @('bad baseline', @('-Baseline', 'desktop')), @('id of the other baseline', @('-List', '-Baseline', 'server', '-Only', 'PC-01')),
         @('unknown id', @('-List', '-Baseline', 'pc', '-Only', 'PC-99')),
+        @('unknown profile', @('-List', '-Baseline', 'server', '-Profile', 'kisa-2026-windows,nope')),
+        @('profile of the other platform', @('-List', '-Baseline', 'server', '-Profile', 'kisa-2026-unix')),
+        @('empty profile list', @('-List', '-Baseline', 'server', '-Profile', ',')),
+        @('profile without a value', @('-List', '-Baseline', 'server', '-Profile')),
+        @('profile selection empty', @('-Baseline', 'pc', '-Profile', 'kisa-2026-windows')),
         @('empty selection', @('-Baseline', 'server', '-Only', 'W-26', '-Skip', 'W-26')),
         @('positional argument', @('somewhere')))) {
     $r = Run $case[1]
@@ -124,9 +145,39 @@ $srcLines = Get-Content -LiteralPath $check
 $from = [array]::FindIndex($srcLines, [Predicate[string]] { param($l) $l -like '$LIFECYCLE =*' })
 $to = [array]::FindIndex($srcLines, [Predicate[string]] { param($l) $l -like '*-- item runner*' })
 $dataVars = @($srcLines[$from..$to] | Where-Object { $_ -match '^\$([A-Z][A-Z0-9_]+) ?=' } | ForEach-Object { $Matches[1] } | Select-Object -Unique)
-$rsList = (($srcLines | Where-Object { $_ -match "'FACTS', 'KEEP_ADDR'" }) + ($srcLines | Where-Object { $_ -match "'UNNEEDED_SERVICES', " })) -join ' '
+$rsList = (@($srcLines | Where-Object { $_ -match "'FACTS', 'KEEP_ADDR'" }) + @($PACK_VARIABLES | ForEach-Object { "'$_'" })) -join ' '
 $notPassed = @($dataVars | Where-Object { $rsList -notmatch "'$_'" })
 if ($from -ge 0 -and $to -gt $from -and $dataVars.Count -gt 0 -and $notPassed.Count -eq 0) { Ok "item data variables passed to the item runspace ($($dataVars.Count))" } else { Bad 'item runspace variables' "not passed: $($notPassed -join ',') (from=$from to=$to)" }
+# the generated PACK_VARIABLES list reaches a real item runspace with its values
+$FACTS = @{}; $FULL = $false; $MASK_HOST_RE = ''
+$irs = New-ItemRunspace
+$ips = [powershell]::Create(); $ips.Runspace = $irs
+[void]$ips.AddScript('@($UNNEEDED_SERVICES).Count, $MESSENGERS.Length, @($AUDIT_REQUIRED).Count, $EV_MAX')
+$iv = @($ips.Invoke()); $ips.Dispose(); $irs.Dispose()
+if (($PACK_VARIABLES -join ',') -eq 'UNNEEDED_SERVICES,CONDITIONAL_SERVICES,AUDIT_REQUIRED,MESSENGERS,MESSENGER_PUBLISHERS' -and
+    $iv.Count -eq 4 -and $iv[0] -eq @($UNNEEDED_SERVICES).Count -and $iv[0] -gt 0 -and $iv[1] -eq $MESSENGERS.Length -and $iv[2] -eq 6 -and $iv[3] -eq $EV_MAX) {
+    Ok 'PACK_VARIABLES of the packs are set in the item runspace'
+} else { Bad 'PACK_VARIABLES in the item runspace' "list=$($PACK_VARIABLES -join ',') values=$($iv -join ',')" }
+
+# ---- packs, flags and the result fields added after release 1.0.0
+$fsScan = @($rows | Where-Object { Test-Flag $_ 'fs-scan' } | ForEach-Object Id) -join ','
+$pcOnly = @($rows | Where-Object { Test-Flag $_ 'win-pc' }).Count; $srvOnly = @($rows | Where-Object { Test-Flag $_ 'win-server' }).Count
+if ($fsScan -eq 'W-22,W-43,W-58' -and $pcOnly -eq $pc.Count -and $srvOnly -eq $w.Count -and @($rows | Where-Object { $_.Pack -ne 'kisa-2026' }).Count -eq 0) { Ok 'flags: fs-scan on W-22 W-43 W-58, win-pc and win-server split the baselines; every row in pack kisa-2026' } else { Bad 'flags' "fs-scan=$fsScan win-pc=$pcOnly win-server=$srvOnly" }
+if ($srcText -match "if \(Test-Flag \`$row 'fs-scan'\) \{ \`$t = \`$TIMEOUT_S \* 5 \}" -and $srcText -notmatch "-in @\('W-22'") { Ok 'the 5x time limit follows the fs-scan flag' } else { Bad 'fs-scan time limit' 'not driven by the flag' }
+$bj = BuildJson | ConvertFrom-Json
+if ($bj.official -eq $true -and @($bj.packs).Count -eq 1 -and $bj.packs[0].id -eq 'kisa-2026' -and $bj.packs[0].kind -eq 'baseline' -and $bj.packs[0].sha256 -match '^[0-9a-f]{64}$') { Ok 'tool.build: official, pack kisa-2026 with its digest' } else { Bad 'tool.build' (BuildJson) }
+$row1 = $rows | Where-Object { $_.Id -eq 'W-01' }
+$x1 = ItemExtraJson $row1
+$prevMappings = $MAPPINGS; $MAPPINGS = "W-02|nist|AC-2`nW-01|example|EX-1,EX-2(1)`nW-01|zeta|Z-9"
+$x2 = ItemExtraJson $row1
+$MAPPINGS = $prevMappings
+$p0 = ProfilesJson ''; $p2 = ProfilesJson 'kisa-2026-windows,kisa-2026-pc'
+if ($x1 -eq ', "pack": "kisa-2026"' -and $x2 -eq ', "pack": "kisa-2026", "refs": {"example": ["EX-1", "EX-2(1)"], "zeta": ["Z-9"]}' -and $p0 -eq '' -and $p2 -eq '"kisa-2026-windows", "kisa-2026-pc"') { Ok 'result fields: pack, refs only with a mapping, profiles' } else { Bad 'result fields' "[$x1] [$x2] [$p0] [$p2]" }
+$prevCatalog = $CATALOG; $CATALOG = 'TST-2026-0001|L|ext|0|FILE-SYSCONF|L|tst-example|fs-scan|Test item'
+$one = @(Get-CatalogRows); $CATALOG = $prevCatalog
+if ($one.Count -eq 1 -and $one[0].Id -eq 'TST-2026-0001' -and $one[0].Pack -eq 'tst-example' -and $one[0].Title -eq 'Test item' -and (Test-Flag $one[0] 'fs-scan') -and (Get-Command 'c_TST_2026_0001' -ErrorAction SilentlyContinue) -eq $null) { Ok 'a catalog of one row (an id of the general form) is read as one item' } else { Bad 'one-row catalog' "count=$($one.Count) id=$($one[0].Id)" }
+$jsonOut = $srcText.Substring($srcText.IndexOf('# ---------------------------------------------------------------- output'))
+if ($jsonOut -match '"version`": `"\$POSTURE_CHECK_VERSION`", `"build`": \$\(BuildJson\)' -and $jsonOut -match '"evidence": \[\{10\}\]\{11\}\}\}' -and $jsonOut -match '"profiles`": \[\$\(ProfilesJson \$PROFILE_LIST\)\]`n\}') { Ok 'results.json carries tool.build, pack and refs, profiles after the 1.0.0 fields' } else { Bad 'results.json added fields' 'not found in the output section' }
 
 # user rights: an absent right is "held by nobody" only when the export had the [Privilege Rights] section
 $FACTS = @{ SecPolOk = $true; Elevated = $true; DomainJoined = $false; SecPol = @{}; SecPolRights = $false }

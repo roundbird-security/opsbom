@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-36	H	service	0	SVC-LEGACY	M	r-services disabled	r 계열 서비스 비활성화	rlogin, rsh, rexec 비활성		백업·클러스터 용도로 쓰는 경우가 있어 사용 여부 확인 필요	-

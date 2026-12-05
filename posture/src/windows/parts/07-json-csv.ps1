@@ -26,6 +26,21 @@ function J([string]$s) {
     return $sb.ToString()
 }
 function JB($b) { if ($b) { return 'true' } else { return 'false' } }
+# BuildJson - tool.build from BUILD_OFFICIAL and PACKS: {"official": BOOL, "packs": [{"id", "version", "kind", "sha256"}]}
+function BuildJson {
+    $p = @(Get-BlockRows $PACKS 6 | ForEach-Object { '{{"id": {0}, "version": {1}, "kind": {2}, "sha256": {3}}}' -f (J $_[0]), (J $_[1]), (J $_[2]), (J $_[5]) })
+    return '{{"official": {0}, "packs": [{1}]}}' -f (JB $BUILD_OFFICIAL), ($p -join ', ')
+}
+# ItemExtraJson ROW - the fields added after evidence in a result: ', "pack": "..."' and, for an item with mapped
+# references, ', "refs": {"FRAMEWORK": ["REF", ...], ...}' (MAPPINGS rows of the item, in block order)
+function ItemExtraJson($Row) {
+    $refs = @(Get-BlockRows $MAPPINGS 3 | Where-Object { $_[0] -eq $Row.Id } | ForEach-Object { '{0}: [{1}]' -f (J $_[1]), ((@($_[2] -split ',') | ForEach-Object { J $_ }) -join ', ') })
+    $s = ', "pack": ' + (J $Row.Pack)
+    if ($refs.Count -gt 0) { $s += ', "refs": {' + ($refs -join ', ') + '}' }
+    return $s
+}
+# ProfilesJson LIST - the comma separated profile ids as JSON strings, comma separated ('' for none)
+function ProfilesJson([string]$List) { return ((@($List -split ',') | Where-Object { $_ } | ForEach-Object { J $_ }) -join ', ') }
 # CsvQ TEXT - CSV field, always quoted, inner quotes doubled
 function CsvQ([string]$s) { return '"' + ([string]$s).Replace('"', '""') + '"' }
 

@@ -1,0 +1,3 @@
+scenario	status	family	note
+win-harden	MANUAL	-	-
+win-weak	FAIL	-	-

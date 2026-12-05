@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-58	M	service	0	SVC-SHARED-INFRA	H	SNMP service not running	불필요한 SNMP 서비스 구동 점검	SNMP 서비스 미사용	모니터링에 SNMP가 필요하면 U-59~U-61 기준으로 운영	SNMP로 수집하는 모니터링이 멈춤	-

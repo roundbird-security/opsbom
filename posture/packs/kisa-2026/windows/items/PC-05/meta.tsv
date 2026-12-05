@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+PC-05	H	service	1	SVC-LEGACY	M	Remove unneeded services	항목의 불필요한 서비스 제거	점검기에 내장된 불필요 서비스 목록의 서비스가 실행 중이 아님	목록의 서비스가 실행 중이면 용도 확인 필요. Windows Update, DHCP Client, DNS Client는 가이드가 조건부로 든 서비스라 증거로만 기록. Cryptographic Services는 가이드 목록에 있으나 업데이트 설치·서명 확인에 필요한 서비스라 증거로만 기록(실행 중이어도 취약으로 판정하지 않음)	사용 중인 곳이 남아 있을 수 있어 중지 전 사용 여부 확인 필요	win-pc

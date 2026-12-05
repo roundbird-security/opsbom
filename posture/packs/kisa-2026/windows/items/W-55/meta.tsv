@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-55	M	security	0	PRIV-EXEC	M	Prevent users from installing printer drivers	사용자가 프린터 드라이버를 설치할 수 없게 함	프린터 드라이버 설치를 관리자만 할 수 있도록 설정		일반 사용자의 프린터 추가가 막힘	win-server

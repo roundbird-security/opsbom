@@ -45,7 +45,9 @@ PLATFORM="$(detect_platform)"
 STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 log "opsbom-posture $POSTURE_CHECK_VERSION on $OS_NAME (platform $PLATFORM, root=$IS_ROOT, mode $([ "$FULL" = 1 ] && echo full || echo quick))"
 [ "$IS_ROOT" = 1 ] || log "not running as root: items that need root are reported as MANUAL"
-[ "$CAN_FORK" = 1 ] || log "no time limit can be enforced (timeout missing or not started from a file): U-15, U-23 and U-25 are reported as MANUAL"
+# items flagged fs-scan in the catalog walk the filesystem: they get 5x the time limit, and are not run without one
+FS_SCAN_TEXT="$(flagged_text fs-scan)"; _verb=are; case "$FS_SCAN_TEXT" in *" "*) ;; *) _verb=is ;; esac
+[ "$CAN_FORK" = 1 ] || log "no time limit can be enforced (timeout missing or not started from a file)${FS_SCAN_TEXT:+: $FS_SCAN_TEXT $_verb reported as MANUAL}"
 export PC_FULL="$FULL" PC_KEEP_ADDR="$KEEP_ADDR" PC_MASK_HOST_RE="$MASK_HOST_RE"
 # one snapshot for every item; listen_ports reads ports.txt once it exists, so it is written under another name
 build_proc_snapshot > "$WORK_DIR/procs.tsv"
@@ -55,7 +57,8 @@ build_socket_owners > "$WORK_DIR/sockowners.txt"
 # each selected item in catalog order: timeout sends TERM at the limit and KILL 5 seconds later (exit 124 or
 # 137, recorded as MANUAL); a child that leaves no status file is ERROR; durations in milliseconds
 for id in $(selected_catalog | cut -d'|' -f1); do
-  t="$TIMEOUT"; case "$id" in U-15|U-23|U-25) t=$((TIMEOUT * 5)) ;; esac
+  fs_scan=0; has_flag "$id" fs-scan && fs_scan=1
+  t="$TIMEOUT"; [ "$fs_scan" = 1 ] && t=$((TIMEOUT * 5))
   s0="$(date +%s%N)"
   if [ "$CAN_FORK" = 1 ]; then
     child=(--run-one "$id" --work "$WORK_DIR"); [ "$FULL" = 1 ] && child+=(--full); [ "$KEEP_ADDR" = 1 ] && child+=(--keep-addresses); [ "$MASK_HOST" = 1 ] && child+=(--mask-hostname)
@@ -63,11 +66,12 @@ for id in $(selected_catalog | cut -d'|' -f1); do
     rc=$?
     if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then echo MANUAL > "$WORK_DIR/$id.status"; echo "time limit of ${t}s reached; check manually or rerun with a larger --timeout" > "$WORK_DIR/$id.summary"; fi
   else
-    case "$id" in
-      U-15|U-23|U-25) : > "$WORK_DIR/$id.evidence"; echo MANUAL > "$WORK_DIR/$id.status"
-        echo "filesystem scan not run: no time limit can be enforced (timeout command missing or the script was not started from a file)" > "$WORK_DIR/$id.summary" ;;
-      *) ( run_item "$id" ) </dev/null 2>>"$WORK_DIR/stderr.log" ;;
-    esac
+    if [ "$fs_scan" = 1 ]; then
+      : > "$WORK_DIR/$id.evidence"; echo MANUAL > "$WORK_DIR/$id.status"
+      echo "filesystem scan not run: no time limit can be enforced (timeout command missing or the script was not started from a file)" > "$WORK_DIR/$id.summary"
+    else
+      ( run_item "$id" ) </dev/null 2>>"$WORK_DIR/stderr.log"
+    fi
   fi
   s1="$(date +%s%N)"
   echo $(( (s1 - s0) / 1000000 )) > "$WORK_DIR/$id.ms"

@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-16	H	file	0	FILE-SYSCONF	L	/etc/passwd owner and permissions	/etc/passwd 파일 소유자 및 권한 설정	/etc/passwd 소유자 root, 권한 644 이하		설정 파일 권한만 변경	-

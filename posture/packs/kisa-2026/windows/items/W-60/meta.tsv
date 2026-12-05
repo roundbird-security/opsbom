@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-60	M	security	0	NET-CRYPTO	H	Secure channel encryption and signing	보안 채널 데이터 디지털 암호화 또는 서명	도메인 구성원 보안 채널의 서명·암호화 정책 세 가지가 모두 켜져 있음		보안 채널 서명을 지원하지 않는 구형 도메인 컨트롤러와의 통신이 실패	win-server

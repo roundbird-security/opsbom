@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-42	H	service	0	SVC-LEGACY	M	Unnecessary RPC services disabled	불필요한 RPC 서비스 비활성화	불필요한 RPC 서비스(rpc.statd 포함) 비활성	rpcbind·rpc.statd는 NFS 사용 시 필요하므로 NFS 사용 중이면 수동 확인	rpcbind는 NFS가 사용. 레거시 RPC 데몬은 영향 적음	-

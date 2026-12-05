@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-29	L	file	0	FILE-SYSCONF	L	hosts.lpd owner and permissions	hosts.lpd 파일 소유자 및 권한 설정	/etc/hosts.lpd가 없거나 소유자 root, 권한 600 이하		설정 파일 권한만 변경	-

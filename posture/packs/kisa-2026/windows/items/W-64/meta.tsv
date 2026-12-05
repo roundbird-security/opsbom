@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-64	M	security	0	NET-ACCESS	H	Windows Firewall	윈도우 방화벽 설정	Windows 방화벽이 도메인·개인·공용 프로필 모두에서 켜져 있음		허용 규칙에서 빠진 통신이 즉시 차단됨	win-server

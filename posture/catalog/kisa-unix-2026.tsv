@@ -1,77 +1,78 @@
 # Unix server items (U-xx): automated checks written with reference to the 2026 edition of the KISA critical information
 # infrastructure technical vulnerability analysis and evaluation guide (Ministry of Science and ICT, KISA), and opsbom extension
 # items (X-xx). Item codes, title_ko and severity of U-xx are the guide's; every other column is written by RoundBird.
-# risk: operational impact of applying the fix (L/M/H); control: catalog/controls.tsv. Source of the CATALOG block in the scripts.
-id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko
-U-01	H	account	0	AUTH-REMOTE-ADMIN	M	Restrict direct root login over remote terminals	root 계정 원격 접속 제한	원격 터미널(SSH, Telnet)로 root가 직접 로그인할 수 없음	PermitRootLogin no 적용 전 관리자 일반 계정과 sudo 권한을 먼저 확인	root 원격 로그인을 쓰는 자동화·스크립트가 멈춤. 관리자 일반 계정과 sudo 준비 필요
-U-02	H	account	0	AUTH-PW	L	Password policy (complexity, age, history)	비밀번호 관리정책 설정	복잡도(8자 이상, 숫자·대문자·소문자·특수문자 각 1자 이상, root에도 적용), 복잡도 모듈이 pam_unix보다 앞, 최대 90일, 최소 1일, 최근 4개 재사용 금지	login.defs 사용 기간은 새 계정에만 적용되므로 기존 계정은 chage로 별도 반영	다음 비밀번호 변경부터 적용. 기존 계정에 사용 기간을 일괄 적용하면 서비스 계정이 만료될 수 있음(별도 판단)
-U-03	H	account	0	AUTH-LOCKOUT	M	Account lockout threshold	계정 잠금 임계값 설정	로그인 실패 10회 이하에서 계정 잠금	PAM 모듈 경로 오류 시 전 계정 로그인 불가. 콘솔 접속을 확보한 뒤 변경	비밀번호가 틀린 자동화·서비스 계정이 잠길 수 있음. PAM 설정 오류 시 전체 로그인 불가(콘솔 확보 후 적용)
-U-04	H	account	0	AUTH-PW	L	Protect password file (shadow passwords)	비밀번호 파일 보호	비밀번호를 /etc/shadow에 분리 저장하고 /etc/passwd 비밀번호 필드가 비어 있지 않음		대부분 기본 적용 상태
-U-05	H	account	0	ACCT-UNIQUE	M	No UID 0 account other than root	root 이외의 UID가 ‘0’ 금지	root 외에 UID 0 계정이 없음		UID 0 계정을 쓰는 작업이 있으면 권한이 사라짐
-U-06	H	account	0	PRIV-ADMIN	M	Restrict su to a designated group	사용자 계정 su 기능 제한	su 사용을 지정 그룹(wheel 등)으로 제한	su를 쓰는 운영 계정을 그룹에 먼저 등록	su로 전환하던 사용자의 작업 방식이 바뀜
-U-07	L	account	1	ACCT-LIFECYCLE	M	Remove unnecessary accounts	불필요한 계정 제거	업무에 쓰지 않는 계정이 없음(퇴사자, 기본 계정 등)	계정 목록을 인사·서비스 담당자와 대조하는 확인이 필요	제거한 계정을 쓰던 작업·서비스가 멈춤
-U-08	M	account	1	PRIV-ADMIN	M	Minimal members in administrator groups	관리자 그룹에 최소한의 계정 포함	관리자 그룹(root, sudo, wheel 등)에 필요한 계정만 포함	docker 그룹도 사실상 관리자 권한이므로 함께 검토	관리자 그룹에서 뺀 계정의 운영 작업이 막힘
-U-09	L	account	1	ACCT-LIFECYCLE	L	No unnecessary groups	계정이 존재하지 않는 GID 금지	구성원이 없고 쓰이지 않는 그룹이 없음	일반 그룹(GID_MIN 이상)만 자동 확인하고 시스템 그룹·gshadow는 대상이 아님	구성원 없는 그룹 정리
-U-10	M	account	0	ACCT-UNIQUE	M	No duplicate UIDs	동일한 UID 금지	같은 UID를 쓰는 계정이 없음		UID 변경 시 파일 소유권 재정리 필요
-U-11	L	account	0	ACCT-LIFECYCLE	M	Non-login shell for accounts that do not log in	사용자 shell 점검	가이드 지정 시스템 계정(daemon, bin, sys, adm, listen, nobody, operator, games, gopher 등)에 nologin 또는 false 셸 부여	가이드 지정 계정은 취약, 그 밖의 시스템 계정에 로그인 셸이 있으면 수동 확인. 서비스가 셸을 요구하는지 확인 후 변경	셸로 전환해 동작하는 서비스 계정이 있으면 실패
-U-12	L	account	0	AUTH-SESSION	L	Session timeout	세션 종료 시간 설정	유휴 세션 600초 이하에서 자동 종료(시스템 설정 파일의 TMOUT, csh 사용 시 autologout 10분 이하)	root 개인 파일의 TMOUT은 근거로만 기록. 장시간 작업 세션(학습 작업 등)은 tmux·screen 사용 안내를 함께 제공	입력 대기 중인 유휴 셸만 종료. 실행 중인 작업은 영향 없음
-U-13	M	account	0	AUTH-PW	L	Secure password hashing algorithm	안전한 비밀번호 암호화 알고리즘 사용	SHA-256, SHA-512, yescrypt 등 SHA-2 이상으로 비밀번호 저장	알고리즘 변경 후 기존 계정은 다음 비밀번호 변경 때 반영	다음 비밀번호 변경부터 적용
-U-14	H	file	0	FILE-SYSCONF	L	root PATH does not include the current directory	root 홈, 패스 디렉터리 권한 및 패스 설정	root와 사용자 PATH(sh·bash·csh·ksh 환경 파일)의 맨 앞이나 중간에 현재 디렉터리(.)나 빈 항목이 없음		현재 디렉터리 실행에 기대는 스크립트는 드묾
-U-15	H	file	0	FILE-HYGIENE	M	No files without an owner	파일 및 디렉터리 소유자 설정	소유자나 그룹이 없는 파일이 없음	기본은 시스템 디렉터리만 탐색하고 --full이면 전체 로컬 파일시스템. 컨테이너·NAS 데이터는 UID 매핑 차이로 다수 검출될 수 있어 범위를 구분해 판단	소유자 없는 파일 삭제·소유자 변경이 데이터(컨테이너·공유 볼륨)에 영향
-U-16	H	file	0	FILE-SYSCONF	L	/etc/passwd owner and permissions	/etc/passwd 파일 소유자 및 권한 설정	/etc/passwd 소유자 root, 권한 644 이하		설정 파일 권한만 변경
-U-17	H	file	0	FILE-SYSCONF	L	System start-up script owner and permissions	시스템 시작 스크립트 권한 설정	시작 스크립트(init.d, systemd 유닛) 소유자 root, 일반 사용자 쓰기 권한 없음		시작 스크립트 쓰기 권한 제거
-U-18	H	file	0	FILE-SYSCONF	M	/etc/shadow owner and permissions	/etc/shadow 파일 소유자 및 권한 설정	/etc/shadow 소유자 root, 권한 400 이하	Ubuntu 기본값은 640(root:shadow). 400 적용 시 shadow 그룹을 쓰는 도구 영향 확인	shadow 그룹으로 비밀번호를 확인하는 도구(화면 잠금 해제 등)가 실패할 수 있음
-U-19	H	file	0	FILE-SYSCONF	L	/etc/hosts owner and permissions	/etc/hosts 파일 소유자 및 권한 설정	/etc/hosts 소유자 root, 권한 644 이하		설정 파일 권한만 변경
-U-20	H	file	0	FILE-SYSCONF	L	(x)inetd and systemd configuration owner and permissions	/etc/(x)inetd.conf 파일 소유자 및 권한 설정	inetd·xinetd·systemd 설정 파일 소유자 root, 권한 600 이하	systemd는 /etc/systemd/system.conf 파일만 확인. 가이드의 디렉터리 일괄 600 적용은 서비스 기동을 막으므로 파일 단위로만 적용	파일 단위 권한만(디렉터리 일괄 적용 금지)
-U-21	H	file	0	LOG-PROTECT	L	(r)syslog configuration owner and permissions	/etc/(r)syslog.conf 파일 소유자 및 권한 설정	syslog 설정 파일 소유자 root(bin, sys), 권한 640 이하	가이드 대상(rsyslog.conf, syslog.conf)에 더해 /etc/rsyslog.d/*.conf와 syslog-ng.conf에도 같은 기준을 적용	설정 파일 권한만 변경
-U-22	H	file	0	FILE-SYSCONF	L	/etc/services owner and permissions	/etc/services 파일 소유자 및 권한 설정	/etc/services 소유자 root(bin, sys), 권한 644 이하		설정 파일 권한만 변경
-U-23	H	file	0	PRIV-EXEC	M	SUID and SGID files	SUID, SGID, Sticky bit 설정 파일 점검	SUID·SGID 파일 목록을 검토하고, 패키지에 속하지 않거나 출처가 확인되지 않는 파일이 없음	2026판 가이드는 대상 파일을 지정하지 않음. 패키지 미소속 파일은 수동 확인, 그 밖은 검토 목록으로 제공. SUID·SGID 제거 시 해당 명령 기능이 멈춤	SUID·SGID를 제거한 명령(예: newgrp, at, unix_chkpwd)의 기능이 멈춤
-U-24	H	file	0	FILE-SYSCONF	L	User environment file owner and permissions	사용자, 시스템 환경변수 파일 소유자 및 권한 설정	홈 디렉터리 환경 파일의 소유자가 root나 그 계정이며 다른 사용자가 쓸 수 없음		환경 파일 쓰기 권한 제거
-U-25	H	file	1	FILE-HYGIENE	M	World-writable files	world writable 파일 점검	모든 사용자가 쓸 수 있는 파일이 없거나 사유가 확인됨	기본은 시스템 디렉터리만 탐색(--full이면 전체). 검출 파일은 용도 확인이 필요해 수동 확인	여러 계정이 함께 쓰는 파일이면 쓰기 실패
-U-26	H	file	0	FILE-HYGIENE	L	Non-device files in /dev	/dev에 존재하지 않는 device 파일 점검	/dev에 장치가 아닌 일반 파일이 없음	검출 시 정상 파일 여부 판단이 필요해 수동 확인. mqueue·shm·hugepages·pts는 제외	장치가 아닌 일반 파일 정리
-U-27	H	file	0	CRED-PROTECT	L	.rhosts and hosts.equiv	$HOME/.rhosts, hosts.equiv 사용 금지	r 계열 서비스 미사용, 사용 시 hosts.equiv·.rhosts 권한 600 이하이고 + 설정(줄 시작 또는 필드)이 없음		r 계열 서비스를 쓰지 않으면 영향 없음(사용 중이면 U-36과 함께 판단)
-U-28	H	file	0	NET-ACCESS	H	Host access restriction by address and port	접속 IP 및 포트 제한	호스트 방화벽 또는 TCP Wrapper로 접속을 허용할 출발지 IP 주소와 포트를 제한	방화벽이 있어도 출발지 주소 제한이 없으면 수동 확인. TCP Wrapper는 libwrap을 쓰는 서비스에만 적용(최근 OpenSSH 미지원). EC2는 보안 그룹 점검 결과와 함께 판단	접속 허용 범위가 바뀌어 누락된 경로가 즉시 차단됨
-U-29	L	file	0	FILE-SYSCONF	L	hosts.lpd owner and permissions	hosts.lpd 파일 소유자 및 권한 설정	/etc/hosts.lpd가 없거나 소유자 root, 권한 600 이하		설정 파일 권한만 변경
-U-30	M	file	0	FILE-DEFAULT-PERM	M	UMASK	UMASK 설정 관리	UMASK 022 이상	RHEL 계열은 사용자 개인 그룹에 002를 주는 조건문이 기본 포함	그룹 공유 디렉터리·배포 도구가 만드는 파일 권한이 바뀜
-U-31	M	file	0	FILE-SYSCONF	L	Home directory owner and permissions	홈디렉토리 소유자 및 권한 설정	홈 디렉터리 소유자가 해당 계정이고 다른 사용자 쓰기 권한 없음		홈 디렉터리 타인 쓰기 권한 제거
-U-32	M	file	0	ACCT-LIFECYCLE	L	Home directories exist	홈 디렉토리로 지정한 디렉토리의 존재 관리	로그인 계정의 홈 디렉터리가 존재		홈 디렉터리 생성 또는 계정 정리
-U-33	L	file	1	FILE-HYGIENE	M	Hidden files and directories	숨겨진 파일 및 디렉토리 검색 및 제거	시스템 경로에 의심스러운 숨김 파일·디렉터리가 없음	지정 시스템 디렉터리의 최상위만 확인(하위 탐색·/home 제외)하고 알려진 정상 항목은 제외. 검출 항목마다 출처 확인 필요	숨김 파일 삭제는 내용 확인 후
-U-34	H	service	0	SVC-LEGACY	L	Finger service disabled	Finger 서비스 비활성화	Finger 서비스를 쓰지 않음		현재 실사용 사례가 거의 없는 서비스
-U-35	H	service	0	SVC-SHARED-INFRA	H	No anonymous access to shared services	공유 서비스에 대한 익명 접근 제한 설정	FTP, Samba, NFS 공유에 익명 접근 없음(기본 FTP는 ftp·anonymous 계정 없음)	NAS 공유 설정은 업무 영향이 크므로 사용 현황 확인 후 변경	게스트·익명으로 공유를 쓰던 사용자·장비가 즉시 접근 불가
-U-36	H	service	0	SVC-LEGACY	M	r-services disabled	r 계열 서비스 비활성화	rlogin, rsh, rexec 비활성		백업·클러스터 용도로 쓰는 경우가 있어 사용 여부 확인 필요
-U-37	H	service	0	PRIV-EXEC	M	cron and at permissions	crontab 설정파일 권한 설정 미흡	crontab·at 명령 소유자 root·권한 750 이하(SUID·SGID 없음), cron·at 설정 파일 소유자 root·권한 640 이하	명령의 SUID·SGID를 제거하면 일반 사용자의 예약 작업 등록이 막힘. 사용자 crontab 파일은 root 또는 해당 사용자 소유를 허용. cron.daily 등 실행 스크립트에는 640을 적용하지 않음	일반 사용자의 예약 작업 등록·실행이 막힘
-U-38	H	service	0	SVC-LEGACY	L	DoS-prone simple services disabled	DoS 공격에 취약한 서비스 비활성화	echo, discard, daytime, chargen 비활성		현재 실사용 사례가 거의 없는 서비스
-U-39	H	service	1	SVC-SHARED-INFRA	H	Unnecessary NFS services disabled	불필요한 NFS 서비스 비활성화	업무에 필요하지 않은 NFS 서버 비활성	NAS(NFS 서버)는 업무 필요 여부를 확인해 판단	NFS 공유를 쓰는 클라이언트 전체에 영향
-U-40	H	service	0	SVC-SHARED-INFRA	H	NFS access control	NFS 접근 통제	NFS 공유를 지정 호스트로 제한하고 /etc/exports 권한 644 이하	no_root_squash가 있으면 취약으로 판정	허용 목록에 없는 클라이언트의 마운트가 끊김
-U-41	H	service	0	SVC-LEGACY	M	automount disabled	불필요한 automountd 제거	automount(autofs) 비활성		자동 마운트로 홈·공유를 쓰는 사용자에 영향
-U-42	H	service	0	SVC-LEGACY	M	Unnecessary RPC services disabled	불필요한 RPC 서비스 비활성화	불필요한 RPC 서비스(rpc.statd 포함) 비활성	rpcbind·rpc.statd는 NFS 사용 시 필요하므로 NFS 사용 중이면 수동 확인	rpcbind는 NFS가 사용. 레거시 RPC 데몬은 영향 적음
-U-43	H	service	0	SVC-SHARED-INFRA	H	NIS disabled	NIS, NIS+ 점검	NIS 비활성		NIS가 동작 중이면 사용자 로그인 확인에 쓰이는 중일 가능성이 큼
-U-44	H	service	0	SVC-LEGACY	M	tftp and talk disabled	tftp, talk 서비스 비활성화	tftp, talk, ntalk 비활성		tftp는 네트워크 장비 설정 백업·PXE 부팅에 쓰일 수 있음
-U-45	H	service	1	PATCH	M	Mail service version	메일 서비스 버전 점검	메일 서비스가 보안 패치가 적용된 버전	Debian 계열은 보안 업데이트 대기 여부로 판정. 메일 서비스 패키지를 특정하지 못하면 수동 확인	메일 서비스 패키지 갱신과 재시작
-U-46	H	service	0	PRIV-ADMIN	L	Prevent normal users from running the mail queue	일반 사용자의 메일 서비스 실행 방지	일반 사용자의 메일 큐 조작 제한(postsuper 등)		관리 명령 실행 권한만 축소
-U-47	H	service	0	SVC-CONFIG	H	Mail relay restriction	스팸 메일 릴레이 제한	허가하지 않은 발신자의 메일 릴레이 차단		메일을 릴레이로 보내던 앱·장비의 발송이 실패할 수 있음
-U-48	M	service	0	SVC-CONFIG	L	EXPN and VRFY restriction	expn, vrfy 명령어 제한	SMTP EXPN·VRFY 명령 제한		정상 메일 송수신과 무관
-U-49	H	service	1	PATCH	M	DNS service patch level	DNS 보안 버전 패치	DNS(BIND)가 보안 패치가 적용된 버전		DNS 서비스 패키지 갱신과 재시작
-U-50	H	service	0	SVC-CONFIG	M	DNS zone transfer restriction	DNS ZoneTransfer 설정	영역 전송(zone transfer)을 지정 서버로만 허용	include로 참조하는 설정 파일까지 확인	목록에 없는 보조 DNS의 영역 동기화가 멈춤
-U-51	M	service	0	SVC-CONFIG	M	DNS dynamic update restriction	DNS 서비스의 취약한 동적 업데이트 설정 금지	DNS 동적 업데이트 비활성 또는 지정 주소로 제한		DHCP 연동 동적 등록이 멈출 수 있음
-U-52	M	service	0	SVC-LEGACY	M	Telnet disabled	Telnet 서비스 비활성화	Telnet을 쓰지 않음		Telnet으로 접속하던 장비·관리자 경로 전환 필요
-U-53	L	service	0	SVC-CONFIG	L	FTP banner information	FTP 서비스 정보 노출 제한	FTP 접속 배너에 서비스 이름·버전 미노출	vsftpd 배너에 서비스 이름이나 버전이 들어 있으면 취약	배너 문구만 변경
-U-54	M	service	0	NET-CRYPTO	H	Unencrypted FTP disabled	암호화되지 않는 FTP 서비스 비활성화	암호화되지 않은 FTP 비활성(FTPS·SFTP 사용)		모든 FTP 사용자·연동 시스템이 FTPS/SFTP로 전환해야 함
-U-55	M	service	0	ACCT-LIFECYCLE	L	FTP account shell	FTP 계정 shell 제한	FTP 계정에 nologin 또는 false 셸 부여		FTP 전용 계정의 셸만 변경
-U-56	L	service	0	SVC-CONFIG	M	FTP access control	FTP 서비스 접근 제어 설정	FTP 접속을 지정 주소·사용자로 제한하고 ftpusers·user_list 파일 소유자 root·권한 640 이하		허용 목록 밖 사용자의 FTP 접속이 막힘
-U-57	M	service	0	PRIV-ADMIN	L	FTP root login blocked	Ftpusers 파일 설정	FTP root 로그인 차단		root FTP 로그인만 차단
-U-58	M	service	0	SVC-SHARED-INFRA	H	SNMP service not running	불필요한 SNMP 서비스 구동 점검	SNMP 서비스 미사용	모니터링에 SNMP가 필요하면 U-59~U-61 기준으로 운영	SNMP로 수집하는 모니터링이 멈춤
-U-59	H	service	0	SVC-SHARED-INFRA	H	SNMP version 3	안전한 SNMP 버전 사용	SNMP는 v3만 사용		모니터링 시스템도 v3 사용자 방식으로 함께 바꿔야 함
-U-60	M	service	0	SVC-SHARED-INFRA	M	SNMP community string strength	SNMP Community String 복잡성 설정	SNMP 커뮤니티 문자열이 기본값이 아니고 영문·숫자 10자 이상이거나 특수문자를 넣어 8자 이상	SNMP v3만 쓰면 비밀번호를 수집하지 않으므로 복잡도는 수동 확인	모니터링 시스템의 커뮤니티 값을 함께 변경
-U-61	H	service	0	SVC-SHARED-INFRA	M	SNMP access control	SNMP Access Control 설정	SNMP 접근을 지정 주소로 제한		허용 목록 밖 모니터링 서버의 수집이 멈춤
-U-62	L	service	0	NOTICE	L	Login warning banners	로그인 시 경고 메시지 설정	서버와 사용 중인 서비스(SSH, Telnet, FTP, SMTP, DNS) 로그인 시 경고 문구 표시		경고 문구 표시만 추가
-U-63	M	service	0	PRIV-ADMIN	L	sudoers owner and permissions	sudo 명령어 접근 관리	/etc/sudoers 소유자 root, 권한 640 이하	NOPASSWD 항목 수도 함께 검토	sudoers 파일 권한만 변경
-U-64	H	patch	1	PATCH	H	Security patches and supported OS	주기적 보안 패치 및 벤더 권고사항 적용	지원 중인 OS이며 보안 업데이트 대기 없음, 패치 정책에 따라 적용	지원 종료 기준은 유료 구독 없이 보안 업데이트를 받을 수 있는 마지막 날(Ubuntu 표준 지원, Debian LTS, RHEL 계열 유지보수 지원). 지원 종료 OS는 업그레이드 계획이 필요. 커널 갱신은 재부팅 후 반영	커널 갱신·재부팅·OS 업그레이드 포함(일반 보안 패키지만이면 중간)
-U-65	M	log	0	LOG-TIME	L	Time synchronization	NTP 및 시각 동기화 설정	NTP·chrony 등으로 시각 동기화(동기화 상태 또는 동기화 서버 설정 확인)	데몬이 활성화만 되어 있고 동기화 상태나 서버 설정을 확인할 수 없으면 수동 확인	시각 차이가 크면 동기화 시 시각이 한 번에 이동할 수 있음
-U-66	M	log	1	LOG-POLICY	L	System logging	정책에 따른 시스템 로깅 설정	로그 정책에 따라 시스템 로그와 로그인 기록을 남김	rsyslog·syslog-ng 설정의 auth 로그 규칙을 확인. syslog 데몬 없이 journald 영구 저장이면 양호로 보되 로그 정책 확인 필요	기록 항목 추가(저장 용량 확인)
-U-67	M	log	0	LOG-PROTECT	M	Log file owner and permissions	로그 디렉터리 소유자 및 권한 설정	/var/log 로그 파일 소유자 root, 권한 644 이하	Ubuntu는 rsyslog가 syslog 계정으로 기록하므로 소유자 변경 시 기록이 멈출 수 있음. 권한 기준부터 적용	권한만 바꾸면 낮음. 소유자를 바꾸면 로그 기록이 멈출 수 있음
-X-01	M	ext	1	PRIV-ADMIN	M	Members of container runtime groups (root equivalent)	컨테이너·가상화 런타임 그룹 구성원	docker·lxd·libvirt 그룹 구성원은 root와 같은 권한을 가지므로 필요한 계정만 포함	GPU 서버의 학습 사용자 docker 그룹 등록 현황과 함께 판단	docker 그룹에서 뺀 사용자의 컨테이너 작업이 막힘
-X-02	H	ext	0	NET-ACCESS	H	Container runtime API not exposed without TLS	컨테이너 API 원격 노출	Docker API를 TLS 검증 없이 TCP(2375 등)로 열지 않음		원격으로 Docker API를 쓰던 CI·도구 연결이 끊김
-X-03	M	ext	0	AUTH-REMOTE-METHOD	H	SSH password and empty-password authentication	SSH 비밀번호 로그인	SSH는 키 방식 로그인을 사용하고 빈 비밀번호 로그인 금지	키 배포를 마친 뒤 비밀번호 로그인을 끔	키를 등록하지 않은 사용자의 SSH 접속이 막힘
-X-04	H	ext	0	CRED-PROTECT	L	Private keys and credential files not readable by others	개인 키·자격증명 파일 권한	SSH 개인 키, AWS·Docker·Git 자격증명 파일을 소유자만 읽을 수 있음	파일 내용은 수집하지 않고 경로·권한만 기록	파일 권한만 600으로(대부분 도구가 이미 요구)
-X-05	M	ext	1	NET-ACCESS	H	Services listening on all interfaces	모든 인터페이스에서 대기 중인 서비스	외부에서 닿을 필요가 없는 서비스는 로컬 또는 내부 주소로만 대기	네트워크 분리 설계의 입력 자료로 사용	서비스 대기 주소를 바꾸면 기존 접속 경로가 끊김
+# risk: operational impact of applying the fix (L/M/H); control: catalog/controls.tsv; flags: tools/build_posture.py.
+# Generated by tools/build_posture.py from the item metas (packs/<pack>/<platform>/items/<ID>/meta.tsv); do not edit.
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-01	H	account	0	AUTH-REMOTE-ADMIN	M	Restrict direct root login over remote terminals	root 계정 원격 접속 제한	원격 터미널(SSH, Telnet)로 root가 직접 로그인할 수 없음	PermitRootLogin no 적용 전 관리자 일반 계정과 sudo 권한을 먼저 확인	root 원격 로그인을 쓰는 자동화·스크립트가 멈춤. 관리자 일반 계정과 sudo 준비 필요	-
+U-02	H	account	0	AUTH-PW	L	Password policy (complexity, age, history)	비밀번호 관리정책 설정	복잡도(8자 이상, 숫자·대문자·소문자·특수문자 각 1자 이상, root에도 적용), 복잡도 모듈이 pam_unix보다 앞, 최대 90일, 최소 1일, 최근 4개 재사용 금지	login.defs 사용 기간은 새 계정에만 적용되므로 기존 계정은 chage로 별도 반영	다음 비밀번호 변경부터 적용. 기존 계정에 사용 기간을 일괄 적용하면 서비스 계정이 만료될 수 있음(별도 판단)	-
+U-03	H	account	0	AUTH-LOCKOUT	M	Account lockout threshold	계정 잠금 임계값 설정	로그인 실패 10회 이하에서 계정 잠금	PAM 모듈 경로 오류 시 전 계정 로그인 불가. 콘솔 접속을 확보한 뒤 변경	비밀번호가 틀린 자동화·서비스 계정이 잠길 수 있음. PAM 설정 오류 시 전체 로그인 불가(콘솔 확보 후 적용)	-
+U-04	H	account	0	AUTH-PW	L	Protect password file (shadow passwords)	비밀번호 파일 보호	비밀번호를 /etc/shadow에 분리 저장하고 /etc/passwd 비밀번호 필드가 비어 있지 않음		대부분 기본 적용 상태	-
+U-05	H	account	0	ACCT-UNIQUE	M	No UID 0 account other than root	root 이외의 UID가 ‘0’ 금지	root 외에 UID 0 계정이 없음		UID 0 계정을 쓰는 작업이 있으면 권한이 사라짐	-
+U-06	H	account	0	PRIV-ADMIN	M	Restrict su to a designated group	사용자 계정 su 기능 제한	su 사용을 지정 그룹(wheel 등)으로 제한	su를 쓰는 운영 계정을 그룹에 먼저 등록	su로 전환하던 사용자의 작업 방식이 바뀜	-
+U-07	L	account	1	ACCT-LIFECYCLE	M	Remove unnecessary accounts	불필요한 계정 제거	업무에 쓰지 않는 계정이 없음(퇴사자, 기본 계정 등)	계정 목록을 인사·서비스 담당자와 대조하는 확인이 필요	제거한 계정을 쓰던 작업·서비스가 멈춤	-
+U-08	M	account	1	PRIV-ADMIN	M	Minimal members in administrator groups	관리자 그룹에 최소한의 계정 포함	관리자 그룹(root, sudo, wheel 등)에 필요한 계정만 포함	docker 그룹도 사실상 관리자 권한이므로 함께 검토	관리자 그룹에서 뺀 계정의 운영 작업이 막힘	-
+U-09	L	account	1	ACCT-LIFECYCLE	L	No unnecessary groups	계정이 존재하지 않는 GID 금지	구성원이 없고 쓰이지 않는 그룹이 없음	일반 그룹(GID_MIN 이상)만 자동 확인하고 시스템 그룹·gshadow는 대상이 아님	구성원 없는 그룹 정리	-
+U-10	M	account	0	ACCT-UNIQUE	M	No duplicate UIDs	동일한 UID 금지	같은 UID를 쓰는 계정이 없음		UID 변경 시 파일 소유권 재정리 필요	-
+U-11	L	account	0	ACCT-LIFECYCLE	M	Non-login shell for accounts that do not log in	사용자 shell 점검	가이드 지정 시스템 계정(daemon, bin, sys, adm, listen, nobody, operator, games, gopher 등)에 nologin 또는 false 셸 부여	가이드 지정 계정은 취약, 그 밖의 시스템 계정에 로그인 셸이 있으면 수동 확인. 서비스가 셸을 요구하는지 확인 후 변경	셸로 전환해 동작하는 서비스 계정이 있으면 실패	-
+U-12	L	account	0	AUTH-SESSION	L	Session timeout	세션 종료 시간 설정	유휴 세션 600초 이하에서 자동 종료(시스템 설정 파일의 TMOUT, csh 사용 시 autologout 10분 이하)	root 개인 파일의 TMOUT은 근거로만 기록. 장시간 작업 세션(학습 작업 등)은 tmux·screen 사용 안내를 함께 제공	입력 대기 중인 유휴 셸만 종료. 실행 중인 작업은 영향 없음	-
+U-13	M	account	0	AUTH-PW	L	Secure password hashing algorithm	안전한 비밀번호 암호화 알고리즘 사용	SHA-256, SHA-512, yescrypt 등 SHA-2 이상으로 비밀번호 저장	알고리즘 변경 후 기존 계정은 다음 비밀번호 변경 때 반영	다음 비밀번호 변경부터 적용	-
+U-14	H	file	0	FILE-SYSCONF	L	root PATH does not include the current directory	root 홈, 패스 디렉터리 권한 및 패스 설정	root와 사용자 PATH(sh·bash·csh·ksh 환경 파일)의 맨 앞이나 중간에 현재 디렉터리(.)나 빈 항목이 없음		현재 디렉터리 실행에 기대는 스크립트는 드묾	-
+U-15	H	file	0	FILE-HYGIENE	M	No files without an owner	파일 및 디렉터리 소유자 설정	소유자나 그룹이 없는 파일이 없음	기본은 시스템 디렉터리만 탐색하고 --full이면 전체 로컬 파일시스템. 컨테이너·NAS 데이터는 UID 매핑 차이로 다수 검출될 수 있어 범위를 구분해 판단	소유자 없는 파일 삭제·소유자 변경이 데이터(컨테이너·공유 볼륨)에 영향	fs-scan
+U-16	H	file	0	FILE-SYSCONF	L	/etc/passwd owner and permissions	/etc/passwd 파일 소유자 및 권한 설정	/etc/passwd 소유자 root, 권한 644 이하		설정 파일 권한만 변경	-
+U-17	H	file	0	FILE-SYSCONF	L	System start-up script owner and permissions	시스템 시작 스크립트 권한 설정	시작 스크립트(init.d, systemd 유닛) 소유자 root, 일반 사용자 쓰기 권한 없음		시작 스크립트 쓰기 권한 제거	-
+U-18	H	file	0	FILE-SYSCONF	M	/etc/shadow owner and permissions	/etc/shadow 파일 소유자 및 권한 설정	/etc/shadow 소유자 root, 권한 400 이하	Ubuntu 기본값은 640(root:shadow). 400 적용 시 shadow 그룹을 쓰는 도구 영향 확인	shadow 그룹으로 비밀번호를 확인하는 도구(화면 잠금 해제 등)가 실패할 수 있음	-
+U-19	H	file	0	FILE-SYSCONF	L	/etc/hosts owner and permissions	/etc/hosts 파일 소유자 및 권한 설정	/etc/hosts 소유자 root, 권한 644 이하		설정 파일 권한만 변경	-
+U-20	H	file	0	FILE-SYSCONF	L	(x)inetd and systemd configuration owner and permissions	/etc/(x)inetd.conf 파일 소유자 및 권한 설정	inetd·xinetd·systemd 설정 파일 소유자 root, 권한 600 이하	systemd는 /etc/systemd/system.conf 파일만 확인. 가이드의 디렉터리 일괄 600 적용은 서비스 기동을 막으므로 파일 단위로만 적용	파일 단위 권한만(디렉터리 일괄 적용 금지)	-
+U-21	H	file	0	LOG-PROTECT	L	(r)syslog configuration owner and permissions	/etc/(r)syslog.conf 파일 소유자 및 권한 설정	syslog 설정 파일 소유자 root(bin, sys), 권한 640 이하	가이드 대상(rsyslog.conf, syslog.conf)에 더해 /etc/rsyslog.d/*.conf와 syslog-ng.conf에도 같은 기준을 적용	설정 파일 권한만 변경	-
+U-22	H	file	0	FILE-SYSCONF	L	/etc/services owner and permissions	/etc/services 파일 소유자 및 권한 설정	/etc/services 소유자 root(bin, sys), 권한 644 이하		설정 파일 권한만 변경	-
+U-23	H	file	0	PRIV-EXEC	M	SUID and SGID files	SUID, SGID, Sticky bit 설정 파일 점검	SUID·SGID 파일 목록을 검토하고, 패키지에 속하지 않거나 출처가 확인되지 않는 파일이 없음	2026판 가이드는 대상 파일을 지정하지 않음. 패키지 미소속 파일은 수동 확인, 그 밖은 검토 목록으로 제공. SUID·SGID 제거 시 해당 명령 기능이 멈춤	SUID·SGID를 제거한 명령(예: newgrp, at, unix_chkpwd)의 기능이 멈춤	fs-scan
+U-24	H	file	0	FILE-SYSCONF	L	User environment file owner and permissions	사용자, 시스템 환경변수 파일 소유자 및 권한 설정	홈 디렉터리 환경 파일의 소유자가 root나 그 계정이며 다른 사용자가 쓸 수 없음		환경 파일 쓰기 권한 제거	-
+U-25	H	file	1	FILE-HYGIENE	M	World-writable files	world writable 파일 점검	모든 사용자가 쓸 수 있는 파일이 없거나 사유가 확인됨	기본은 시스템 디렉터리만 탐색(--full이면 전체). 검출 파일은 용도 확인이 필요해 수동 확인	여러 계정이 함께 쓰는 파일이면 쓰기 실패	fs-scan
+U-26	H	file	0	FILE-HYGIENE	L	Non-device files in /dev	/dev에 존재하지 않는 device 파일 점검	/dev에 장치가 아닌 일반 파일이 없음	검출 시 정상 파일 여부 판단이 필요해 수동 확인. mqueue·shm·hugepages·pts는 제외	장치가 아닌 일반 파일 정리	-
+U-27	H	file	0	CRED-PROTECT	L	.rhosts and hosts.equiv	$HOME/.rhosts, hosts.equiv 사용 금지	r 계열 서비스 미사용, 사용 시 hosts.equiv·.rhosts 권한 600 이하이고 + 설정(줄 시작 또는 필드)이 없음		r 계열 서비스를 쓰지 않으면 영향 없음(사용 중이면 U-36과 함께 판단)	-
+U-28	H	file	0	NET-ACCESS	H	Host access restriction by address and port	접속 IP 및 포트 제한	호스트 방화벽 또는 TCP Wrapper로 접속을 허용할 출발지 IP 주소와 포트를 제한	방화벽이 있어도 출발지 주소 제한이 없으면 수동 확인. TCP Wrapper는 libwrap을 쓰는 서비스에만 적용(최근 OpenSSH 미지원). EC2는 보안 그룹 점검 결과와 함께 판단	접속 허용 범위가 바뀌어 누락된 경로가 즉시 차단됨	-
+U-29	L	file	0	FILE-SYSCONF	L	hosts.lpd owner and permissions	hosts.lpd 파일 소유자 및 권한 설정	/etc/hosts.lpd가 없거나 소유자 root, 권한 600 이하		설정 파일 권한만 변경	-
+U-30	M	file	0	FILE-DEFAULT-PERM	M	UMASK	UMASK 설정 관리	UMASK 022 이상	RHEL 계열은 사용자 개인 그룹에 002를 주는 조건문이 기본 포함	그룹 공유 디렉터리·배포 도구가 만드는 파일 권한이 바뀜	-
+U-31	M	file	0	FILE-SYSCONF	L	Home directory owner and permissions	홈디렉토리 소유자 및 권한 설정	홈 디렉터리 소유자가 해당 계정이고 다른 사용자 쓰기 권한 없음		홈 디렉터리 타인 쓰기 권한 제거	-
+U-32	M	file	0	ACCT-LIFECYCLE	L	Home directories exist	홈 디렉토리로 지정한 디렉토리의 존재 관리	로그인 계정의 홈 디렉터리가 존재		홈 디렉터리 생성 또는 계정 정리	-
+U-33	L	file	1	FILE-HYGIENE	M	Hidden files and directories	숨겨진 파일 및 디렉토리 검색 및 제거	시스템 경로에 의심스러운 숨김 파일·디렉터리가 없음	지정 시스템 디렉터리의 최상위만 확인(하위 탐색·/home 제외)하고 알려진 정상 항목은 제외. 검출 항목마다 출처 확인 필요	숨김 파일 삭제는 내용 확인 후	-
+U-34	H	service	0	SVC-LEGACY	L	Finger service disabled	Finger 서비스 비활성화	Finger 서비스를 쓰지 않음		현재 실사용 사례가 거의 없는 서비스	-
+U-35	H	service	0	SVC-SHARED-INFRA	H	No anonymous access to shared services	공유 서비스에 대한 익명 접근 제한 설정	FTP, Samba, NFS 공유에 익명 접근 없음(기본 FTP는 ftp·anonymous 계정 없음)	NAS 공유 설정은 업무 영향이 크므로 사용 현황 확인 후 변경	게스트·익명으로 공유를 쓰던 사용자·장비가 즉시 접근 불가	-
+U-36	H	service	0	SVC-LEGACY	M	r-services disabled	r 계열 서비스 비활성화	rlogin, rsh, rexec 비활성		백업·클러스터 용도로 쓰는 경우가 있어 사용 여부 확인 필요	-
+U-37	H	service	0	PRIV-EXEC	M	cron and at permissions	crontab 설정파일 권한 설정 미흡	crontab·at 명령 소유자 root·권한 750 이하(SUID·SGID 없음), cron·at 설정 파일 소유자 root·권한 640 이하	명령의 SUID·SGID를 제거하면 일반 사용자의 예약 작업 등록이 막힘. 사용자 crontab 파일은 root 또는 해당 사용자 소유를 허용. cron.daily 등 실행 스크립트에는 640을 적용하지 않음	일반 사용자의 예약 작업 등록·실행이 막힘	-
+U-38	H	service	0	SVC-LEGACY	L	DoS-prone simple services disabled	DoS 공격에 취약한 서비스 비활성화	echo, discard, daytime, chargen 비활성		현재 실사용 사례가 거의 없는 서비스	-
+U-39	H	service	1	SVC-SHARED-INFRA	H	Unnecessary NFS services disabled	불필요한 NFS 서비스 비활성화	업무에 필요하지 않은 NFS 서버 비활성	NAS(NFS 서버)는 업무 필요 여부를 확인해 판단	NFS 공유를 쓰는 클라이언트 전체에 영향	-
+U-40	H	service	0	SVC-SHARED-INFRA	H	NFS access control	NFS 접근 통제	NFS 공유를 지정 호스트로 제한하고 /etc/exports 권한 644 이하	no_root_squash가 있으면 취약으로 판정	허용 목록에 없는 클라이언트의 마운트가 끊김	-
+U-41	H	service	0	SVC-LEGACY	M	automount disabled	불필요한 automountd 제거	automount(autofs) 비활성		자동 마운트로 홈·공유를 쓰는 사용자에 영향	-
+U-42	H	service	0	SVC-LEGACY	M	Unnecessary RPC services disabled	불필요한 RPC 서비스 비활성화	불필요한 RPC 서비스(rpc.statd 포함) 비활성	rpcbind·rpc.statd는 NFS 사용 시 필요하므로 NFS 사용 중이면 수동 확인	rpcbind는 NFS가 사용. 레거시 RPC 데몬은 영향 적음	-
+U-43	H	service	0	SVC-SHARED-INFRA	H	NIS disabled	NIS, NIS+ 점검	NIS 비활성		NIS가 동작 중이면 사용자 로그인 확인에 쓰이는 중일 가능성이 큼	-
+U-44	H	service	0	SVC-LEGACY	M	tftp and talk disabled	tftp, talk 서비스 비활성화	tftp, talk, ntalk 비활성		tftp는 네트워크 장비 설정 백업·PXE 부팅에 쓰일 수 있음	-
+U-45	H	service	1	PATCH	M	Mail service version	메일 서비스 버전 점검	메일 서비스가 보안 패치가 적용된 버전	Debian 계열은 보안 업데이트 대기 여부로 판정. 메일 서비스 패키지를 특정하지 못하면 수동 확인	메일 서비스 패키지 갱신과 재시작	-
+U-46	H	service	0	PRIV-ADMIN	L	Prevent normal users from running the mail queue	일반 사용자의 메일 서비스 실행 방지	일반 사용자의 메일 큐 조작 제한(postsuper 등)		관리 명령 실행 권한만 축소	-
+U-47	H	service	0	SVC-CONFIG	H	Mail relay restriction	스팸 메일 릴레이 제한	허가하지 않은 발신자의 메일 릴레이 차단		메일을 릴레이로 보내던 앱·장비의 발송이 실패할 수 있음	-
+U-48	M	service	0	SVC-CONFIG	L	EXPN and VRFY restriction	expn, vrfy 명령어 제한	SMTP EXPN·VRFY 명령 제한		정상 메일 송수신과 무관	-
+U-49	H	service	1	PATCH	M	DNS service patch level	DNS 보안 버전 패치	DNS(BIND)가 보안 패치가 적용된 버전		DNS 서비스 패키지 갱신과 재시작	-
+U-50	H	service	0	SVC-CONFIG	M	DNS zone transfer restriction	DNS ZoneTransfer 설정	영역 전송(zone transfer)을 지정 서버로만 허용	include로 참조하는 설정 파일까지 확인	목록에 없는 보조 DNS의 영역 동기화가 멈춤	-
+U-51	M	service	0	SVC-CONFIG	M	DNS dynamic update restriction	DNS 서비스의 취약한 동적 업데이트 설정 금지	DNS 동적 업데이트 비활성 또는 지정 주소로 제한		DHCP 연동 동적 등록이 멈출 수 있음	-
+U-52	M	service	0	SVC-LEGACY	M	Telnet disabled	Telnet 서비스 비활성화	Telnet을 쓰지 않음		Telnet으로 접속하던 장비·관리자 경로 전환 필요	-
+U-53	L	service	0	SVC-CONFIG	L	FTP banner information	FTP 서비스 정보 노출 제한	FTP 접속 배너에 서비스 이름·버전 미노출	vsftpd 배너에 서비스 이름이나 버전이 들어 있으면 취약	배너 문구만 변경	-
+U-54	M	service	0	NET-CRYPTO	H	Unencrypted FTP disabled	암호화되지 않는 FTP 서비스 비활성화	암호화되지 않은 FTP 비활성(FTPS·SFTP 사용)		모든 FTP 사용자·연동 시스템이 FTPS/SFTP로 전환해야 함	-
+U-55	M	service	0	ACCT-LIFECYCLE	L	FTP account shell	FTP 계정 shell 제한	FTP 계정에 nologin 또는 false 셸 부여		FTP 전용 계정의 셸만 변경	-
+U-56	L	service	0	SVC-CONFIG	M	FTP access control	FTP 서비스 접근 제어 설정	FTP 접속을 지정 주소·사용자로 제한하고 ftpusers·user_list 파일 소유자 root·권한 640 이하		허용 목록 밖 사용자의 FTP 접속이 막힘	-
+U-57	M	service	0	PRIV-ADMIN	L	FTP root login blocked	Ftpusers 파일 설정	FTP root 로그인 차단		root FTP 로그인만 차단	-
+U-58	M	service	0	SVC-SHARED-INFRA	H	SNMP service not running	불필요한 SNMP 서비스 구동 점검	SNMP 서비스 미사용	모니터링에 SNMP가 필요하면 U-59~U-61 기준으로 운영	SNMP로 수집하는 모니터링이 멈춤	-
+U-59	H	service	0	SVC-SHARED-INFRA	H	SNMP version 3	안전한 SNMP 버전 사용	SNMP는 v3만 사용		모니터링 시스템도 v3 사용자 방식으로 함께 바꿔야 함	-
+U-60	M	service	0	SVC-SHARED-INFRA	M	SNMP community string strength	SNMP Community String 복잡성 설정	SNMP 커뮤니티 문자열이 기본값이 아니고 영문·숫자 10자 이상이거나 특수문자를 넣어 8자 이상	SNMP v3만 쓰면 비밀번호를 수집하지 않으므로 복잡도는 수동 확인	모니터링 시스템의 커뮤니티 값을 함께 변경	-
+U-61	H	service	0	SVC-SHARED-INFRA	M	SNMP access control	SNMP Access Control 설정	SNMP 접근을 지정 주소로 제한		허용 목록 밖 모니터링 서버의 수집이 멈춤	-
+U-62	L	service	0	NOTICE	L	Login warning banners	로그인 시 경고 메시지 설정	서버와 사용 중인 서비스(SSH, Telnet, FTP, SMTP, DNS) 로그인 시 경고 문구 표시		경고 문구 표시만 추가	-
+U-63	M	service	0	PRIV-ADMIN	L	sudoers owner and permissions	sudo 명령어 접근 관리	/etc/sudoers 소유자 root, 권한 640 이하	NOPASSWD 항목 수도 함께 검토	sudoers 파일 권한만 변경	-
+U-64	H	patch	1	PATCH	H	Security patches and supported OS	주기적 보안 패치 및 벤더 권고사항 적용	지원 중인 OS이며 보안 업데이트 대기 없음, 패치 정책에 따라 적용	지원 종료 기준은 유료 구독 없이 보안 업데이트를 받을 수 있는 마지막 날(Ubuntu 표준 지원, Debian LTS, RHEL 계열 유지보수 지원). 지원 종료 OS는 업그레이드 계획이 필요. 커널 갱신은 재부팅 후 반영	커널 갱신·재부팅·OS 업그레이드 포함(일반 보안 패키지만이면 중간)	-
+U-65	M	log	0	LOG-TIME	L	Time synchronization	NTP 및 시각 동기화 설정	NTP·chrony 등으로 시각 동기화(동기화 상태 또는 동기화 서버 설정 확인)	데몬이 활성화만 되어 있고 동기화 상태나 서버 설정을 확인할 수 없으면 수동 확인	시각 차이가 크면 동기화 시 시각이 한 번에 이동할 수 있음	-
+U-66	M	log	1	LOG-POLICY	L	System logging	정책에 따른 시스템 로깅 설정	로그 정책에 따라 시스템 로그와 로그인 기록을 남김	rsyslog·syslog-ng 설정의 auth 로그 규칙을 확인. syslog 데몬 없이 journald 영구 저장이면 양호로 보되 로그 정책 확인 필요	기록 항목 추가(저장 용량 확인)	-
+U-67	M	log	0	LOG-PROTECT	M	Log file owner and permissions	로그 디렉터리 소유자 및 권한 설정	/var/log 로그 파일 소유자 root, 권한 644 이하	Ubuntu는 rsyslog가 syslog 계정으로 기록하므로 소유자 변경 시 기록이 멈출 수 있음. 권한 기준부터 적용	권한만 바꾸면 낮음. 소유자를 바꾸면 로그 기록이 멈출 수 있음	-
+X-01	M	ext	1	PRIV-ADMIN	M	Members of container runtime groups (root equivalent)	컨테이너·가상화 런타임 그룹 구성원	docker·lxd·libvirt 그룹 구성원은 root와 같은 권한을 가지므로 필요한 계정만 포함	GPU 서버의 학습 사용자 docker 그룹 등록 현황과 함께 판단	docker 그룹에서 뺀 사용자의 컨테이너 작업이 막힘	-
+X-02	H	ext	0	NET-ACCESS	H	Container runtime API not exposed without TLS	컨테이너 API 원격 노출	Docker API를 TLS 검증 없이 TCP(2375 등)로 열지 않음		원격으로 Docker API를 쓰던 CI·도구 연결이 끊김	-
+X-03	M	ext	0	AUTH-REMOTE-METHOD	H	SSH password and empty-password authentication	SSH 비밀번호 로그인	SSH는 키 방식 로그인을 사용하고 빈 비밀번호 로그인 금지	키 배포를 마친 뒤 비밀번호 로그인을 끔	키를 등록하지 않은 사용자의 SSH 접속이 막힘	-
+X-04	H	ext	0	CRED-PROTECT	L	Private keys and credential files not readable by others	개인 키·자격증명 파일 권한	SSH 개인 키, AWS·Docker·Git 자격증명 파일을 소유자만 읽을 수 있음	파일 내용은 수집하지 않고 경로·권한만 기록	파일 권한만 600으로(대부분 도구가 이미 요구)	-
+X-05	M	ext	1	NET-ACCESS	H	Services listening on all interfaces	모든 인터페이스에서 대기 중인 서비스	외부에서 닿을 필요가 없는 서비스는 로컬 또는 내부 주소로만 대기	네트워크 분리 설계의 입력 자료로 사용	서비스 대기 주소를 바꾸면 기존 접속 경로가 끊김	-

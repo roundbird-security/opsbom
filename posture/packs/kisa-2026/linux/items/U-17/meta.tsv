@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-17	H	file	0	FILE-SYSCONF	L	System start-up script owner and permissions	시스템 시작 스크립트 권한 설정	시작 스크립트(init.d, systemd 유닛) 소유자 root, 일반 사용자 쓰기 권한 없음		시작 스크립트 쓰기 권한 제거	-

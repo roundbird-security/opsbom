@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-14	M	account	1	AUTH-REMOTE-ADMIN	M	Restrict the Remote Desktop users group	원격터미널 접속 가능한 사용자 그룹 제한	원격 접속은 관리자 계정이 아닌 전용 계정으로 하고, Remote Desktop Users 그룹에는 필요한 계정만 둠	Remote Desktop Users 그룹이 비어 있으면 관리자 계정만 원격 접속하므로 취약, 구성원이 있으면 담당자 확인. 원격 데스크톱 미사용이면 해당 없음	원격 접속 사용자를 바꾸면 그 계정의 원격 작업이 멈춤	win-server

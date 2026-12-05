@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-13	M	account	0	AUTH-PW	M	Limit local use of blank passwords to console logon only	콘솔 로그온 시 로컬 계정에서 빈 암호 사용 제한	비밀번호가 없는 로컬 계정은 콘솔에서만 로그인하도록 제한(LimitBlankPasswordUse 1)		빈 비밀번호 로컬 계정의 네트워크 로그온이 막혀 그 계정으로 공유·원격 접속하던 작업이 멈춤	win-server

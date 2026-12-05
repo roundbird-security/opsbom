@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-49	H	service	1	PATCH	M	DNS service patch level	DNS 보안 버전 패치	DNS(BIND)가 보안 패치가 적용된 버전		DNS 서비스 패키지 갱신과 재시작	-

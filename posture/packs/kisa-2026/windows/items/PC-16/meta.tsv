@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+PC-16	H	security	0	AUTH-SESSION	L	Screen saver timeout and password	화면보호기 대기 시간 설정 및 재시작 시 암호 보호 설정	화면 보호기가 10분 이내에 시작하고 복귀할 때 비밀번호를 요구	컴퓨터 비활성 한도(InactivityTimeoutSecs) 600초 이하면 양호. 아니면 로그온 중인 사용자의 화면 보호기 설정(정책 값 우선)으로 판정	입력 대기 중인 유휴 화면에만 적용	win-pc

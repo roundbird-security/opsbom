@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-46	H	service	0	PRIV-ADMIN	L	Prevent normal users from running the mail queue	일반 사용자의 메일 서비스 실행 방지	일반 사용자의 메일 큐 조작 제한(postsuper 등)		관리 명령 실행 권한만 축소	-

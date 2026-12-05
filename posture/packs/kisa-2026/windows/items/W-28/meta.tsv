@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-28	M	service	0	NET-CRYPTO	M	Remote Desktop encryption level	터미널 서비스 암호화 수준 설정	원격 데스크톱을 쓰지 않거나 연결 암호화 수준이 중간(클라이언트 호환) 이상		현행 클라이언트는 모두 지원하며 아주 오래된 원격 데스크톱 클라이언트만 접속이 막힘	win-server

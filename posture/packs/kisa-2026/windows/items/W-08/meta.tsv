@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-08	M	account	0	AUTH-LOCKOUT	M	Account lockout duration	계정 잠금 기간 설정	잠금 유지 시간과 실패 횟수 초기화 시간이 각각 60분 이상	잠금 임계값이 0이면 두 값이 없으므로 취약	잠긴 계정이 풀릴 때까지 오래 기다려야 함	win-server

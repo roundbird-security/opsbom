@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-59	M	security	0	AUTH-REMOTE-METHOD	H	LAN Manager authentication level	LAN Manager 인증 수준	LAN Manager 호환 수준이 NTLMv2 응답만 보내는 단계 이상	값이 없으면 OS 기본값 3(NTLMv2 응답만 보냄)으로 양호	LM·NTLMv1만 지원하는 구형 장비·응용프로그램의 로그인이 즉시 실패	win-server

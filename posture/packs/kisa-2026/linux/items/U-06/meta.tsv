@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-06	H	account	0	PRIV-ADMIN	M	Restrict su to a designated group	사용자 계정 su 기능 제한	su 사용을 지정 그룹(wheel 등)으로 제한	su를 쓰는 운영 계정을 그룹에 먼저 등록	su로 전환하던 사용자의 작업 방식이 바뀜	-

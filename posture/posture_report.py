@@ -15,6 +15,10 @@ spreadsheet programs open them directly). Standard library only; runs on Linux, 
 Evidence is copied as recorded; nothing is sent anywhere.
 
 The newest run per host key wins. Item texts in Korean come from catalog/ next to this file.
+Fields that the checkers write since the first release (profiles, the pack and refs of each result, tool.build)
+are shown when present: a profile column for the hosts, pack and reference columns in findings.csv, a line per
+item in report.html and hexamind:posture: properties in posture.cdx.json. Without them the output is that of
+release 1.0.0.
 The output directory is created with mode 700 and the files are owner-only (umask 077): they hold
 host evidence. Text from result files is HTML-escaped, and CSV cells that a spreadsheet would read
 as a formula are prefixed with an apostrophe.
@@ -79,7 +83,9 @@ NOTICE_KO = ("이 보고서는 KISA 상세가이드를 참고한 자동 점검 �
 CONFORMANCE_NOTE = "automated check result, not a determination under any law, regulation or evaluation scheme"
 # item id prefixes in report order
 ID_ORDER = ["U-", "X-", "W-", "PC-"]
-ID_RE = re.compile(r"(?:[A-Z]|PC)-[0-9]{2}")  # item ids are written into HTML attributes
+ID_RE = re.compile(r"[A-Z][A-Z0-9]*(-[A-Z0-9]+)+")  # item ids are written into HTML attributes
+# packs that the BASELINES above describe; items of any other pack get a standard of their own in posture.cdx.json
+OFFICIAL_PACKS = ("kisa-2026", "opsbom-x")
 
 
 def tsv_rows(path):
@@ -147,9 +153,18 @@ def check_run(d, f):
         bad("results")
     for x in results:
         if not isinstance(x, dict) or not all(isinstance(x.get(k), str) for k in ("id", "severity", "category", "title", "status", "summary")) \
-                or not all(isinstance(x.get(k, ""), str) for k in ("risk", "control")) \
-                or not isinstance(x.get("evidence", []), list) or not all(isinstance(e, str) for e in x.get("evidence", [])):
+                or not all(isinstance(x.get(k, ""), str) for k in ("risk", "control", "pack")) \
+                or not isinstance(x.get("evidence", []), list) or not all(isinstance(e, str) for e in x.get("evidence", [])) \
+                or not isinstance(x.get("refs", {}), dict) \
+                or not all(isinstance(v, list) and all(isinstance(r, str) for r in v) for v in x.get("refs", {}).values()):
             bad("results")
+    prof = d.get("profiles", [])
+    if not isinstance(prof, list) or not all(isinstance(v, str) for v in prof):
+        bad("profiles")
+    build = d["tool"].get("build", {}) if isinstance(d.get("tool"), dict) else {}
+    if not isinstance(build, dict) or not isinstance(build.get("packs", []), list) \
+            or not all(isinstance(b, dict) and all(isinstance(b.get(k, ""), str) for k in ("id", "version")) for b in build.get("packs", [])):
+        bad("tool")
 
 
 def load_runs(files):
@@ -193,6 +208,11 @@ def item_rows(runs, items):
     return [meta[i] for i in sorted(meta, key=order)]
 
 
+def refs_text(x):
+    """References of a result as "framework: REF, REF; framework: REF" ('' when it has none)."""
+    return "; ".join(f"{fw}: {', '.join(v)}" for fw, v in sorted(x.get("refs", {}).items()))
+
+
 def cell(v):
     """CSV cell: text that a spreadsheet would read as a formula is prefixed with an apostrophe."""
     v = "" if v is None else str(v)
@@ -210,19 +230,23 @@ def write_csv(out, runs, rows, items):
             title = items.get(m["id"], {}).get("title") or m["title"]
             w.writerow([cell(m["id"]), cell(SEVERITY_KO.get(m["severity"], m["severity"])), RISK_KO.get(m["risk"], ""), cell(title)]
                        + [STATUS_KO.get(idx.get((h, m["id"]), {}).get("status"), "-") for h in hosts])
+    # columns for fields added after release 1.0.0, only when some result has them
+    extra = [("profiles", "프로필")] if any(r.get("profiles") for r in runs) else []
+    extra += [(k, h) for k, h in (("pack", "점검 묶음"), ("refs", "참조")) if any(k in x for r in runs for x in r["results"])]
     with open(out / "findings.csv", "w", encoding="utf-8-sig", errors="replace", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["서버", "항목", "중요도", "적용 위험", "공통 통제", "점검 항목", "상태", "판정 요약", "판단 기준",
-                    "적용 시 유의", "적용 위험 근거"])
+                    "적용 시 유의", "적용 위험 근거"] + [h for _, h in extra])
         for r in runs:
             for x in r["results"]:
                 c = items.get(x["id"], {})
                 risk = x.get("risk") or c.get("risk", "")
+                more = {"profiles": ", ".join(r.get("profiles", [])), "pack": x.get("pack", ""), "refs": refs_text(x)}
                 w.writerow([cell(v) for v in (
                     r["host"]["key"], x["id"], SEVERITY_KO.get(x["severity"], x["severity"]), RISK_KO.get(risk, ""),
                     x.get("control") or c.get("control", ""), c.get("title") or x["title"],
                     STATUS_KO.get(x["status"], x["status"]), x["summary"], c.get("criterion", ""), c.get("note", ""),
-                    c.get("risk_reason", ""))])
+                    c.get("risk_reason", ""))] + [cell(more[k]) for k, _ in extra])
 
 
 CSS = """
@@ -302,13 +326,16 @@ def write_html(out, runs, rows, items, cats, title):
         p.append('</table>')
 
     # hosts
+    # the profile column appears only when some run was restricted with --profile
+    show_prof = any(r.get("profiles") for r in runs)
     p.append('<h2>점검 대상</h2><div class="scroll"><table><tr><th>서버</th><th>운영체제</th><th>환경</th><th>권한</th><th>범위</th><th>점검 시각(UTC)</th>'
-             + "".join(f"<th>{STATUS_KO[s]}</th>" for s in STATUS_ORDER) + '</tr>')
+             + ('<th>프로필</th>' if show_prof else '') + "".join(f"<th>{STATUS_KO[s]}</th>" for s in STATUS_ORDER) + '</tr>')
     for r in runs:
         h, run = r["host"], r["run"]
         p.append(f'<tr><td>{e(h["key"])}</td><td>{e(h["osName"])}</td><td>{e(h["platform"])}</td>'
                  f'<td>{("관리자" if h["osFamily"] == "windows" else "root") if h["root"] else "일반 사용자"}</td><td>{"전체" if run["mode"] == "full" else "시스템 디렉터리"}</td>'
-                 f'<td>{e(run["finished"])}</td>' + "".join(f'<td class="num">{r["summary"].get(s, 0)}</td>' for s in STATUS_ORDER) + '</tr>')
+                 f'<td>{e(run["finished"])}</td>' + (f'<td>{e(", ".join(r.get("profiles", [])) or "-")}</td>' if show_prof else '')
+                 + "".join(f'<td class="num">{r["summary"].get(s, 0)}</td>' for s in STATUS_ORDER) + '</tr>')
     p.append('</table></div>')
     if any(not r["host"]["root"] for r in runs):
         p.append('<p class="muted">일반 사용자 권한으로 점검한 서버는 root(Windows는 관리자) 권한이 필요한 항목이 수동 확인으로 표시됩니다.</p>')
@@ -343,6 +370,9 @@ def write_html(out, runs, rows, items, cats, title):
             p.append(f'<div class="muted">적용 시 영향: {e(c["risk_reason"])}</div>')
         if m.get("policy"):
             p.append('<div class="muted">기술 점검 결과와 함께 운영 정책 확인(인터뷰)이 필요한 항목입니다.</div>')
+        if m.get("pack") or m.get("refs"):
+            p.append('<div class="muted">' + " · ".join(([f'점검 묶음 {e(m["pack"])}'] if m.get("pack") else [])
+                                                        + ([f'참조 {e(refs_text(m))}'] if m.get("refs") else [])) + '</div>')
         for h in hosts:
             x = idx.get((h, m["id"]))
             if not x:
@@ -365,19 +395,40 @@ def write_cdx(out, runs, rows, items, controls):
     """CycloneDX 1.7: baseline and common controls as definitions.standards, host results as declarations."""
     used = {x.get("baseline", {}).get("id") for x in runs} | {x.get("baseline", {}).get("extension") for x in runs}
     standards = []
+
+    def req(m):
+        """Requirement of one item; pack and references (fields added after release 1.0.0) as properties when present."""
+        props = [{"name": "hexamind:posture:control", "value": m["control"]},
+                 {"name": "hexamind:posture:applyRisk", "value": m["risk"]}]
+        if m.get("pack"):
+            props.append({"name": "hexamind:posture:pack", "value": m["pack"]})
+        for fw, refs in sorted(m.get("refs", {}).items()):
+            props += [{"name": f"hexamind:posture:ref:{fw}", "value": ref} for ref in refs]
+        return {"bom-ref": f"req:{m['id']}", "identifier": m["id"], "title": items.get(m["id"], {}).get("title") or m["title"],
+                **({"text": items[m["id"]]["criterion"]} if items.get(m["id"], {}).get("criterion") else {}), "properties": props}
+
+    covered = set()
     for sid, b in BASELINES.items():
         if sid not in used:
             continue
-        reqs = [{"bom-ref": f"req:{m['id']}", "identifier": m["id"],
-                 "title": items.get(m["id"], {}).get("title") or m["title"],
-                 **({"text": items[m["id"]]["criterion"]} if items.get(m["id"], {}).get("criterion") else {}),
-                 "properties": [{"name": "hexamind:posture:control", "value": m["control"]},
-                                {"name": "hexamind:posture:applyRisk", "value": m["risk"]}]}
-                for m in rows if m["id"].startswith(b["prefix"])]
-        std = {"bom-ref": f"std:{sid}", "name": b["name"], "version": b["version"], "owner": b["owner"], "requirements": reqs}
+        mine = [m for m in rows if m["id"].startswith(b["prefix"]) and m.get("pack", OFFICIAL_PACKS[0]) in OFFICIAL_PACKS]
+        covered |= {m["id"] for m in mine}
+        std = {"bom-ref": f"std:{sid}", "name": b["name"], "version": b["version"], "owner": b["owner"], "requirements": [req(m) for m in mine]}
         if b["guide"]:
             std["description"] = GUIDE_NOTE
             std["externalReferences"] = [GUIDE_REF]
+        standards.append(std)
+    # items that no baseline above covers (other packs): one standard per pack, version from tool.build when known
+    versions = {b.get("id"): b.get("version") for r in runs if isinstance(r.get("tool"), dict)
+                for b in r["tool"].get("build", {}).get("packs", [])}
+    others = {}
+    for m in rows:
+        if m["id"] not in covered:
+            others.setdefault(m.get("pack", "unknown"), []).append(m)
+    for pack, ms in sorted(others.items()):
+        std = {"bom-ref": f"std:pack:{pack}", "name": f"opsbom-posture 점검 묶음 {pack}", "requirements": [req(m) for m in ms]}
+        if versions.get(pack):
+            std["version"] = versions[pack]
         standards.append(std)
     used_ctl = sorted({m["control"] for m in rows if m["control"] in controls})
     if used_ctl:
@@ -396,7 +447,8 @@ def write_cdx(out, runs, rows, items, controls):
                            "properties": [{"name": "hexamind:posture:hostKey", "value": h["key"]},
                                           {"name": "hexamind:posture:platform", "value": h["platform"]},
                                           {"name": "hexamind:posture:checkedAsRoot", "value": str(h["root"]).lower()},
-                                          {"name": "hexamind:posture:scanMode", "value": r["run"]["mode"]}]})
+                                          {"name": "hexamind:posture:scanMode", "value": r["run"]["mode"]}]
+                           + ([{"name": "hexamind:posture:profiles", "value": ",".join(r["profiles"])}] if r.get("profiles") else [])})
         amap = []
         for x in r["results"]:
             cref, eref = f"claim:{h['key']}:{x['id']}", f"evidence:{h['key']}:{x['id']}"

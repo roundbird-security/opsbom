@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-45	H	service	1	PATCH	M	Mail service version	메일 서비스 버전 점검	메일 서비스가 보안 패치가 적용된 버전	Debian 계열은 보안 업데이트 대기 여부로 판정. 메일 서비스 패키지를 특정하지 못하면 수동 확인	메일 서비스 패키지 갱신과 재시작	-

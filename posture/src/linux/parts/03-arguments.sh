@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # ---------------------------------------------------------------- arguments
 OUT_DIR=""; ASSET_ID=""; ONLY=""; SKIP=""; FULL=0; KEEP_ADDR=0; MASK_HOST=0; TIMEOUT=120; SEVERITY=""; RISK=""; LIST=0
-RUN_ONE=""; WORK_DIR=""; SEV_SET=0; RISK_SET=0
+RUN_ONE=""; WORK_DIR=""; SEV_SET=0; RISK_SET=0; PROFILE=""; PROFILE_SET=0; LIST_PROFILES=0; LIST_PACKS=0
 while [ $# -gt 0 ]; do
   # an option that takes a value must not be the last argument (shift 2 would fail and loop forever)
-  case "$1" in -o|--out|--asset-id|--only|--skip|--severity|--risk|--timeout|--run-one|--work) [ $# -ge 2 ] || die "$1 needs a value" ;; esac
+  case "$1" in -o|--out|--asset-id|--only|--skip|--severity|--risk|--profile|--timeout|--run-one|--work) [ $# -ge 2 ] || die "$1 needs a value" ;; esac
   case "$1" in
     -o|--out) OUT_DIR="${2:-}"; shift 2 ;;
     --asset-id) ASSET_ID="${2:-}"; shift 2 ;;
@@ -13,11 +13,14 @@ while [ $# -gt 0 ]; do
     --skip) SKIP="${2:-}"; shift 2 ;;
     --severity) SEVERITY="${2:-}"; SEV_SET=1; shift 2 ;;
     --risk) RISK="${2:-}"; RISK_SET=1; shift 2 ;;
+    --profile) PROFILE="${2:-}"; PROFILE_SET=1; shift 2 ;;
     --full) FULL=1; shift ;;
     --keep-addresses) KEEP_ADDR=1; shift ;;
     --mask-hostname) MASK_HOST=1; shift ;;
     --timeout) TIMEOUT="${2:-}"; shift 2 ;;
     --list) LIST=1; shift ;;
+    --list-profiles) LIST_PROFILES=1; shift ;;
+    --list-packs) LIST_PACKS=1; shift ;;
     --version) printf 'opsbom-posture %s\n' "$POSTURE_CHECK_VERSION"; exit 0 ;;
     --run-one) RUN_ONE="${2:-}"; shift 2 ;;          # internal: run one item in a child
     --work) WORK_DIR="${2:-}"; shift 2 ;;            # internal: shared work directory
@@ -68,9 +71,25 @@ for _l in "$ONLY" "$SKIP"; do
     catalog_ids | grep -qxF -- "$_i" || die "unknown item id: $_i"
   done
 done
+# --profile: known profile ids only (checked before anything runs); PROFILE_LIST is the list without repeats
+# for results.json, PROFILE_IDS the items of those profiles in ",ID,ID," form for selected()
+PROFILE_LIST=""; PROFILE_IDS=""
+if [ "$PROFILE_SET" = 1 ]; then
+  set -f
+  for _p in $(printf '%s' "$PROFILE" | tr ',' ' '); do
+    case "$_p" in *[!a-z0-9._-]*) die "unknown profile: $_p (see --list-profiles)" ;; esac
+    _items="$(profile_items "$_p")" || die "unknown profile: $_p (see --list-profiles)"
+    case ",$PROFILE_LIST," in *",$_p,"*) continue ;; esac
+    PROFILE_LIST="${PROFILE_LIST:+$PROFILE_LIST,}$_p"; PROFILE_IDS="${PROFILE_IDS:-,}$_items,"
+  done
+  set +f
+  [ -n "$PROFILE_LIST" ] || die "--profile needs a comma separated list of profile ids"
+fi
 SEV_SEL=""; RISK_SEL=""
 if [ "$SEV_SET" = 1 ]; then SEV_SEL="$(norm_list severity "$SEVERITY")" && [ -n "$SEV_SEL" ] || die "--severity: use H,M,L"; fi
 if [ "$RISK_SET" = 1 ]; then RISK_SEL="$(norm_list risk "$RISK")" && [ -n "$RISK_SEL" ] || die "--risk: use low,medium,high or L,M,H"; fi
+if [ "$LIST_PACKS" = 1 ]; then list_packs; exit 0; fi
+if [ "$LIST_PROFILES" = 1 ]; then list_profiles; exit 0; fi
 if [ "$LIST" = 1 ]; then selected_catalog | tr '|' '\t'; exit 0; fi
 if [ -z "$RUN_ONE" ] && [ -z "$(selected_catalog)" ]; then die "the selection contains no item"; fi
 

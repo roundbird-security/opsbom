@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-33	L	file	1	FILE-HYGIENE	M	Hidden files and directories	숨겨진 파일 및 디렉토리 검색 및 제거	시스템 경로에 의심스러운 숨김 파일·디렉터리가 없음	지정 시스템 디렉터리의 최상위만 확인(하위 탐색·/home 제외)하고 알려진 정상 항목은 제외. 검출 항목마다 출처 확인 필요	숨김 파일 삭제는 내용 확인 후	-

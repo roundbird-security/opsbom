@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-56	M	security	0	AUTH-SESSION	L	SMB session idle disconnect	SMB 세션 중단 관리 설정	로그온 허용 시간이 끝난 SMB 연결을 끊고(EnableForcedLogOff 1), 유휴 세션은 15분 이내에 끊음		유휴 SMB 세션에만 적용되며 다시 연결됨	win-server

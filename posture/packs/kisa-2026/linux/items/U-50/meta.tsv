@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-50	H	service	0	SVC-CONFIG	M	DNS zone transfer restriction	DNS ZoneTransfer 설정	영역 전송(zone transfer)을 지정 서버로만 허용	include로 참조하는 설정 파일까지 확인	목록에 없는 보조 DNS의 영역 동기화가 멈춤	-

@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+PC-08	M	service	0	FILE-HYGIENE	H	No multi-boot to other operating systems	대상 시스템이 Windows 서버를 제외한 다른 OS로 멀티 부팅이 가능하지 않도록 설정	Windows 부팅 메뉴의 항목이 하나뿐	Windows 부팅 관리자 메뉴의 항목 수로 판정하며 다른 디스크의 펌웨어 부팅 항목은 보이지 않음. 관리자 권한 필요	다른 OS 제거는 데이터 삭제와 부팅 설정 변경을 동반	win-pc

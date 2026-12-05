@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-20	H	file	0	FILE-SYSCONF	L	(x)inetd and systemd configuration owner and permissions	/etc/(x)inetd.conf 파일 소유자 및 권한 설정	inetd·xinetd·systemd 설정 파일 소유자 root, 권한 600 이하	systemd는 /etc/systemd/system.conf 파일만 확인. 가이드의 디렉터리 일괄 600 적용은 서비스 기동을 막으므로 파일 단위로만 적용	파일 단위 권한만(디렉터리 일괄 적용 금지)	-

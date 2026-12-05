@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-45	H	security	1	MALWARE	M	Antivirus installed	백신 프로그램 설치	백신 제품이 설치되어 동작	Microsoft Defender 외 백신은 서버에서 자동 확인이 어려워 수동 확인	백신 설치는 제품 배포와 성능 영향 확인이 필요	win-server

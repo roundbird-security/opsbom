@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-31	M	file	0	FILE-SYSCONF	L	Home directory owner and permissions	홈디렉토리 소유자 및 권한 설정	홈 디렉터리 소유자가 해당 계정이고 다른 사용자 쓰기 권한 없음		홈 디렉터리 타인 쓰기 권한 제거	-

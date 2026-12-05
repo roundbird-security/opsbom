@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-12	M	account	0	ANON-ACCESS	M	Do not allow anonymous SID/name translation	익명 SID/이름 변환 허용 해제	익명 사용자의 SID와 이름 상호 조회가 꺼져 있음		익명 조회에 기대던 구형 시스템 연동이 끊길 수 있음	win-server

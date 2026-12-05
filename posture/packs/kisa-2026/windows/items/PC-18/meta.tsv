@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+PC-18	M	security	0	AUTH-REMOTE-ADMIN	M	Disallow Remote Assistance	원격 지원을 금지하도록 정책이 설정	원격 지원 요청과 원격 지원 제공이 모두 꺼져 있음		원격 지원으로 처리하던 지원 업무에 다른 수단이 필요	win-pc

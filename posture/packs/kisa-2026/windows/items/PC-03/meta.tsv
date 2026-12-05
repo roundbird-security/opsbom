@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+PC-03	M	account	0	CRED-PROTECT	L	Disallow automatic administrative logon in the recovery console	복구 콘솔에서 자동 로그온을 금지하도록 설정	복구 콘솔에서 관리자 자동 로그온을 허용하지 않음		복구 콘솔 진입 시 관리자 암호를 입력해야 함	win-pc

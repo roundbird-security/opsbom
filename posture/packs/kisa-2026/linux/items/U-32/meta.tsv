@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-32	M	file	0	ACCT-LIFECYCLE	L	Home directories exist	홈 디렉토리로 지정한 디렉토리의 존재 관리	로그인 계정의 홈 디렉터리가 존재		홈 디렉터리 생성 또는 계정 정리	-

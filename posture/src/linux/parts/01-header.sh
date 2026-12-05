@@ -13,11 +13,15 @@
 #   --skip IDS         skip these items
 #   --severity LIST    run only items of these severities: H,M,L
 #   --risk LIST        run only items whose fix has this operational risk: low,medium,high
-#   --full             scan every local filesystem for U-15 U-23 U-25 (default: system directories)
+#   --profile LIST     run only items of these profiles, comma separated (see --list-profiles)
+#   --full             filesystem scans (such as U-15 U-23 U-25) walk every local filesystem
+#                      (default: system directories)
 #   --keep-addresses   keep IP addresses in evidence (masked by default)
 #   --mask-hostname    replace this host's name with <host> in evidence; needs --asset-id
 #   --timeout SEC      time limit per item (default 120)
 #   --list             print the selected items and exit
+#   --list-profiles    print the profiles (id, pack, number of items) and exit
+#   --list-packs       print the built-in packs (id, version, kind, license, items, sha256) and exit
 #   --version          print the version and exit
 #
 # Changes nothing on the host. Writes results.json, results.csv and summary.txt to the output directory.
@@ -26,12 +30,13 @@
 # ---- end of help
 # --help does not print lines 1 to 4; keep the license header and the title line above at four lines.
 #
-# Built-in items:
-#   U-01..U-67  automated checks written with reference to the Unix server section of the KISA
-#               critical information infrastructure technical vulnerability analysis and
+# Items come from packs built into this file (--list-packs; tools/build_posture.py). The official build has:
+#   U-01..U-67  pack kisa-2026: automated checks written with reference to the Unix server section of
+#               the KISA critical information infrastructure technical vulnerability analysis and
 #               evaluation guide, 2026 edition (item codes, titles and grades follow the guide)
-#   X-01..X-05  opsbom extension items (container runtime, SSH, credentials, exposure)
-# The selection is --severity AND --risk AND --only, minus --skip. --risk also accepts L,M,H.
+#   X-01..X-05  pack opsbom-x: opsbom extension items (container runtime, SSH, credentials, exposure)
+# The selection is --profile AND --severity AND --risk AND --only, minus --skip. --risk also accepts L,M,H.
+# An unknown profile is a usage error, found before anything is checked.
 #
 # Needs bash 4.2 or later, coreutils, grep, sed, awk and find. awk programs stay within what mawk
 # supports (no gawk extensions). Optional: timeout (time limit per item), setpriv (rpm queries as
@@ -42,9 +47,10 @@
 # re-executing this file under timeout with the internal options --run-one ID --work DIR. The child
 # writes ID.status, ID.summary and ID.evidence into the work directory; the main process assembles
 # results.json, results.csv and summary.txt from them and removes the work directory. Filesystem scans
-# (U-15 U-23 U-25) get 5x the time limit. Without the timeout command, or when the script is not run
-# from a file, items run in a subshell without a time limit and the three filesystem scans are not run
-# (MANUAL). Keep this file in a directory that only root can write to: each item re-executes it.
+# (items flagged fs-scan in the catalog: U-15 U-23 U-25) get 5x the time limit. Without the timeout command,
+# or when the script is not run from a file, items run in a subshell without a time limit and the
+# filesystem scans are not run (MANUAL). Keep this file in a directory that only root can write to: each
+# item re-executes it.
 #
 # Behaviour: writes only inside the output directory, whose parent must exist; runs no command
 # that installs, starts, stops or reloads a package or service; package managers run only in

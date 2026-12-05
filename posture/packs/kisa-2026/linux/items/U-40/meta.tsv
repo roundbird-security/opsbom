@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-40	H	service	0	SVC-SHARED-INFRA	H	NFS access control	NFS 접근 통제	NFS 공유를 지정 호스트로 제한하고 /etc/exports 권한 644 이하	no_root_squash가 있으면 취약으로 판정	허용 목록에 없는 클라이언트의 마운트가 끊김	-

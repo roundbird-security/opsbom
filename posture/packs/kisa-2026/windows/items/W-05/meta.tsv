@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-05	H	account	0	AUTH-PW	L	Do not store passwords using reversible encryption	해독 가능한 암호화를 사용하여 암호 저장 해제	비밀번호를 되돌릴 수 있는 형태로 저장하는 정책 값(ClearTextPassword)이 0		다음 비밀번호 변경부터 적용	win-server

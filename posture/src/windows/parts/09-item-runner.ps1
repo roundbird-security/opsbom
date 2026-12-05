@@ -2,16 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # ---------------------------------------------------------------- item runner
 # New-ItemRunspace - runspace with the library functions (LibFunctions) and the script-level variables that items
-# read. A variable missing from this list is $null in the item runspace; tests/win/unit.ps1 checks that every
-# data variable defined between LIFECYCLE and this section is listed.
+# read: the core ones listed here and PACK_VARIABLES (the vars.txt names of the packs, generated). A variable missing
+# from both is $null in the item runspace; tools/build_posture.py checks the pack lists and tests/win/unit.ps1
+# checks that every data variable defined between LIFECYCLE and this section is passed.
 function New-ItemRunspace {
     $iss = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
     foreach ($n in $script:LibFunctions) {
         $def = (Get-Item "function:$n").Definition
         $iss.Commands.Add((New-Object System.Management.Automation.Runspaces.SessionStateFunctionEntry($n, $def)))
     }
-    foreach ($v in @('FACTS', 'KEEP_ADDR', 'MASK_HOST_RE', 'FULL', 'EV_MAX', 'LIFECYCLE', 'SID_EVERYONE', 'SID_ADMINS', 'SID_SYSTEM', 'SID_IUSR', 'SID_RDU',
-            'UNNEEDED_SERVICES', 'CONDITIONAL_SERVICES', 'AUDIT_REQUIRED', 'MESSENGERS', 'MESSENGER_PUBLISHERS')) {
+    foreach ($v in (@('FACTS', 'KEEP_ADDR', 'MASK_HOST_RE', 'FULL', 'EV_MAX', 'LIFECYCLE', 'SID_EVERYONE', 'SID_ADMINS', 'SID_SYSTEM', 'SID_IUSR', 'SID_RDU') + $PACK_VARIABLES)) {
         $iss.Variables.Add((New-Object System.Management.Automation.Runspaces.SessionStateVariableEntry($v, (Get-Variable -Name $v -ValueOnly), '')))
     }
     $rs = [runspacefactory]::CreateRunspace($iss)

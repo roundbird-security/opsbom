@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-40	M	log	0	LOG-POLICY	L	Audit policy	정책에 따른 시스템 로깅 설정	감사 정책이 가이드 권고 항목(계정 관리, 로그온, 권한 사용, 정책 변경 등)의 성공·실패를 기록	고급 감사 정책(하위 범주)이 설정되어 있으면 그 값으로 판정	기록 항목 추가(저장 용량 확인)	win-server

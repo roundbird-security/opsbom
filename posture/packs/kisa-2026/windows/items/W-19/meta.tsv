@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-19	H	service	1	SVC-LEGACY	M	Unneeded IIS service	불필요한 IIS 서비스 구동 점검	IIS를 쓰지 않음. 쓰는 경우 업무상 필요한지 확인	IIS가 실행 중이면 용도 확인 필요	중지하면 그 서버의 웹 서비스가 멈춤	win-server

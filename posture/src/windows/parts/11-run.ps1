@@ -34,7 +34,7 @@ try {
     $rs = New-ItemRunspace
     foreach ($row in $SELECTED) {
         $t = $TIMEOUT_S
-        if ($row.Id -in @('W-22', 'W-43', 'W-58')) { $t = $TIMEOUT_S * 5 }
+        if (Test-Flag $row 'fs-scan') { $t = $TIMEOUT_S * 5 }
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         $r = Invoke-PostureItem $rs $row.Id $t
         $sw.Stop()
@@ -55,7 +55,9 @@ try {
     foreach ($r in $RESULTS.Values) { $counts[$r.Status]++ }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append("{`n  `"schema`": `"$SCHEMA_ID`",`n")
-    [void]$sb.Append("  `"tool`": {`"name`": `"opsbom-posture`", `"version`": `"$POSTURE_CHECK_VERSION`"},`n")
+    # tool.build, the pack and refs of each result and the top-level profiles are added after the fields of the first
+    # release, which keep their place
+    [void]$sb.Append("  `"tool`": {`"name`": `"opsbom-posture`", `"version`": `"$POSTURE_CHECK_VERSION`", `"build`": $(BuildJson)},`n")
     [void]$sb.Append("  `"baseline`": {`"id`": `"$($BASELINE_IDS[$BASELINE])`"},`n")
     [void]$sb.Append(("  `"host`": {{`"key`": {0}, `"keyIsAssetId`": {1}, `"osId`": {2}, `"osVersion`": {3}, `"osName`": {4}, `"osFamily`": `"windows`", `"kernel`": {5}, `"arch`": {6}, `"platform`": `"{7}`", `"root`": {8}, `"domainJoined`": {9}}},`n" -f `
                 (J $HOST_KEY), (JB ([bool]$ASSET_ID)), (J $FACTS.OsId), (J $FACTS.OsVersion), (J $FACTS.OsName), (J $FACTS.Kernel), (J $FACTS.Arch), $FACTS.Platform, (JB $FACTS.Elevated), (JB $FACTS.DomainJoined)))
@@ -68,10 +70,10 @@ try {
         $r = $RESULTS[$row.Id]
         if (-not $first) { [void]$sb.Append(",`n") }; $first = $false
         $evs = ($r.Evidence | ForEach-Object { J $_ }) -join ', '
-        [void]$sb.Append(('    {{"id": "{0}", "severity": "{1}", "category": "{2}", "policy": {3}, "control": "{4}", "risk": "{5}", "title": {6}, "status": "{7}", "summary": {8}, "durationMs": {9}, "evidence": [{10}]}}' -f `
-                    $row.Id, $row.Severity, $row.Category, (JB ($row.Policy -eq '1')), $row.Control, $row.Risk, (J $row.Title), $r.Status, (J $r.Summary), $r.Ms, $evs))
+        [void]$sb.Append(('    {{"id": "{0}", "severity": "{1}", "category": "{2}", "policy": {3}, "control": "{4}", "risk": "{5}", "title": {6}, "status": "{7}", "summary": {8}, "durationMs": {9}, "evidence": [{10}]{11}}}' -f `
+                    $row.Id, $row.Severity, $row.Category, (JB ($row.Policy -eq '1')), $row.Control, $row.Risk, (J $row.Title), $r.Status, (J $r.Summary), $r.Ms, $evs, (ItemExtraJson $row)))
     }
-    [void]$sb.Append("`n  ]`n}`n")
+    [void]$sb.Append("`n  ],`n  `"profiles`": [$(ProfilesJson $PROFILE_LIST)]`n}`n")
     try { Write-OutFile (Join-Path $OUT_DIR 'results.json') $sb.ToString() } catch { Stop-Posture 'cannot write results.json' 3 }
 
     $csv = New-Object System.Text.StringBuilder
@@ -87,7 +89,7 @@ try {
     [void]$sm.Append("opsbom-posture $POSTURE_CHECK_VERSION  baseline $($BASELINE_IDS[$BASELINE])`n")
     [void]$sm.Append("host $HOST_KEY  $($FACTS.OsName)  platform $($FACTS.Platform)  root $([int]$FACTS.Elevated)  mode $MODE`n")
     [void]$sm.Append("started $STARTED  finished $FINISHED`n")
-    if ($SEV_SEL -or $RISK_SEL -or $ONLY -or $SKIP) { [void]$sm.Append("selection severity=$(SelStr $SEV_SEL) risk=$(SelStr $RISK_SEL) only=$ONLY skip=$SKIP`n") }
+    if ($SEV_SEL -or $RISK_SEL -or $ONLY -or $SKIP -or $PROFILE_LIST) { [void]$sm.Append("selection severity=$(SelStr $SEV_SEL) risk=$(SelStr $RISK_SEL) only=$ONLY skip=$SKIP$(if ($PROFILE_LIST) { " profile=$PROFILE_LIST" })`n") }
     [void]$sm.Append("`n")
     foreach ($st in @('FAIL', 'MANUAL', 'ERROR', 'PASS', 'NA')) { [void]$sm.Append(('{0,-6} {1}' -f $st, $counts[$st]) + "`n") }
     [void]$sm.Append("`nFAIL items (severity H first; risk = operational impact of the fix)`n")

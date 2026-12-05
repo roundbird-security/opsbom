@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-02	H	account	0	AUTH-PW	L	Password policy (complexity, age, history)	비밀번호 관리정책 설정	복잡도(8자 이상, 숫자·대문자·소문자·특수문자 각 1자 이상, root에도 적용), 복잡도 모듈이 pam_unix보다 앞, 최대 90일, 최소 1일, 최근 4개 재사용 금지	login.defs 사용 기간은 새 계정에만 적용되므로 기존 계정은 chage로 별도 반영	다음 비밀번호 변경부터 적용. 기존 계정에 사용 기간을 일괄 적용하면 서비스 계정이 만료될 수 있음(별도 판단)	-

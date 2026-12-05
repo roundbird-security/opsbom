@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-61	M	security	0	FILE-SYSCONF	H	File and directory protection (NTFS)	파일 및 디렉토리 보호	로컬 고정 디스크가 전부 NTFS 또는 ReFS		파일 시스템 변환은 데이터 작업이며 재부팅이 필요	win-server

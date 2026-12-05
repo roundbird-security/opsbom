@@ -1,0 +1,5 @@
+scenario	status	family	note
+guards/exim	MANUAL	-	-
+harden-user	MANUAL	-	-
+harden	PASS	-	-
+weak	FAIL	-	-

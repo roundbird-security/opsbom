@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-53	L	service	0	SVC-CONFIG	L	FTP banner information	FTP 서비스 정보 노출 제한	FTP 접속 배너에 서비스 이름·버전 미노출	vsftpd 배너에 서비스 이름이나 버전이 들어 있으면 취약	배너 문구만 변경	-

@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-54	M	service	0	NET-CRYPTO	H	Unencrypted FTP disabled	암호화되지 않는 FTP 서비스 비활성화	암호화되지 않은 FTP 비활성(FTPS·SFTP 사용)		모든 FTP 사용자·연동 시스템이 FTPS/SFTP로 전환해야 함	-

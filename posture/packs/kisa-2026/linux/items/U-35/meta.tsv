@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-35	H	service	0	SVC-SHARED-INFRA	H	No anonymous access to shared services	공유 서비스에 대한 익명 접근 제한 설정	FTP, Samba, NFS 공유에 익명 접근 없음(기본 FTP는 ftp·anonymous 계정 없음)	NAS 공유 설정은 업무 영향이 크므로 사용 현황 확인 후 변경	게스트·익명으로 공유를 쓰던 사용자·장비가 즉시 접근 불가	-

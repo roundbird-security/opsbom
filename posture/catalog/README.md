@@ -2,11 +2,16 @@
 
 | File | Content |
 |---|---|
-| `kisa-unix-2026.tsv` | Unix items U-01..U-67 and extension items X-01..X-05. Source of the `CATALOG` block in `posture_check.sh` |
-| `kisa-windows-2026.tsv` | Windows server items W-01..W-64 (guide target up to Windows Server 2022; 2025 is checked with the same criteria) |
-| `kisa-pc-2026.tsv` | Windows PC items PC-01..PC-18 (guide target Windows 10 and 11). With the Windows server items, source of the `CATALOG` block in `posture_check.ps1` |
+| `kisa-unix-2026.tsv` | Unix items U-01..U-67 and extension items X-01..X-05 (generated) |
+| `kisa-windows-2026.tsv` | Windows server items W-01..W-64 (guide target up to Windows Server 2022; 2025 is checked with the same criteria; generated) |
+| `kisa-pc-2026.tsv` | Windows PC items PC-01..PC-18 (guide target Windows 10 and 11; generated) |
+| `aggregates.txt` | Which profiles go into which of the three files above, and their head comments |
 | `controls.tsv` | Platform-neutral controls with a default apply risk and NIST SP 800-53 Rev.5 references, shared by all catalogs |
 | `categories.ko.tsv` | Korean category names for the report |
+
+The rows of the three `kisa-*.tsv` files live in the item metas of the packs
+(`packs/<pack>/<platform>/items/<ID>/meta.tsv`, same columns plus `flags`); the files are aggregates for the
+report and are not edited by hand.
 
 ## Source and attribution
 
@@ -18,8 +23,9 @@ Every other column (`title_en`, `criterion_ko`, `note_ko`, `risk`, `risk_reason_
 by RoundBird and describes what the script checks; it is not the guide's wording and does not replace it.
 The catalog is not issued, reviewed or endorsed by KISA.
 
-`python3 tools/build_catalog.py` writes the blocks; `--check` (run by the test suites) fails when a block is
-stale, a row is malformed or a check function is missing. A later catalog (for example `kisa-network-2026.tsv`
+`python3 tools/build_posture.py` (or `tools/build_catalog.py`) writes the `CATALOG` blocks of the checkers and
+these files from the item metas; `--check` (run by the test suites) fails when a generated file is stale, a row is
+malformed or a check function is missing. A later catalog (for example `kisa-network-2026.tsv`
 for N-xx) reuses the same control ids, so its items get the same apply risk rule.
 
 ## Two independent axes
@@ -54,8 +60,8 @@ The checker only reports the tier (`risk` in each result, `--risk` to select); i
 ## How to cite it
 
 No primary standard defines a three-tier operational-impact classification, so this is our own
-classification. Cite it as "an operational-impact classification defined with reference to the CIS
-Benchmarks Level 1/Level 2 profile concept and per-recommendation impact statements, NIST SP 800-128
-§3.2.2, and NIST SP 800-53 Rev.5 CM-3(2), CM-4 and SI-2". Do not write "CIS Level 1 = low", "NIST high"
+classification. Cite it as "an operational-impact classification defined with reference to the common practice
+of grouping hardening settings into tiers by their expected impact on operations, NIST SP 800-128 §3.2.2, and
+NIST SP 800-53 Rev.5 CM-3(2), CM-4 and SI-2". Do not write "CIS Level 1 = low", "NIST high"
 or "based on STIG CAT" (STIG CAT I..III rate the severity of a weakness, not the impact of its fix).
 NIST SP 800-70 Rev.4 was withdrawn on 2026-05-08; cite Rev.5.

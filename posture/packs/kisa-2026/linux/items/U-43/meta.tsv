@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-43	H	service	0	SVC-SHARED-INFRA	H	NIS disabled	NIS, NIS+ 점검	NIS 비활성		NIS가 동작 중이면 사용자 로그인 확인에 쓰이는 중일 가능성이 큼	-

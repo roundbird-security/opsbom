@@ -21,8 +21,8 @@
 #                   replaced by a symbolic link during the run still receives the results (nothing written through the link)
 #   mask-hostname   --mask-hostname makes no name lookup (hostname -f is not called) and masks names from /etc/hosts
 # Unit: address masking, helper functions (tests/unit-helpers.sh), catalog consistency, checkers built from
-# their fragments (tests/unit-build.sh), selection and option parsing, report escaping and file modes, wording
-# sweep (tests/wording_sweep.py).
+# their fragments and packs, profiles, pack list, flags and the added result fields (tests/unit-build.sh),
+# selection and option parsing, report escaping and file modes, wording sweep (tests/wording_sweep.py).
 # Host isolation (skipped with SKIP_HOST=1): the checker runs on this machine as the current user (read-only,
 # output in a temporary directory) to show that a service process inside a container is not a host service.
 # Last, the report over every host collected above.
@@ -141,7 +141,7 @@ echo "== unit"
 v="$(bash "$HERE/unit-mask.sh")"; record "address masking" $? "$v"
 v="$(POSTURE_CHECK_SH="$CHECK" bash "$HERE/unit-helpers.sh")"; record "helper functions (cgroups, port owners, sshd Include, redaction, conf, firewall rules, evidence limit)" $? "$v"
 v="$(python3 -I "$ROOT/tools/build_catalog.py" --check)"; record "catalog consistency (TSV, controls, generated blocks)" $? "$v"
-v="$(bash "$HERE/unit-build.sh")"; record "checkers built from fragments (tools/build_posture.py)" $? "$v"
+v="$(bash "$HERE/unit-build.sh" --keep "$WORK/unit-results")"; record "checkers built from packs (tools/build_posture.py), profiles, pack list, flags, result fields" $? "$v"
 v=""; rc=0
 n="$(bash "$CHECK" --list --severity H --risk low | wc -l)"; [ "$n" = 16 ] || { rc=1; v="$v severity H + risk low: $n items (want 16);"; }
 n="$(bash "$CHECK" --list --risk low,medium | wc -l)"; [ "$n" = 59 ] || { rc=1; v="$v risk low,medium: $n (want 59);"; }
@@ -337,7 +337,8 @@ if [ -d "$WORK/collected" ]; then
   record "report html/csv" "$rc" "$det"
   if [ -n "${POSTURE_NODE_MODULES:-}" ] && command -v node >/dev/null 2>&1; then
     v="$(node "$HERE/validate-cdx.cjs" "$rep/posture.cdx.json" "$POSTURE_NODE_MODULES")"; record "report cyclonedx 1.7 schema" $? "$v"
-    v="$(node "$HERE/validate-result-schema.cjs" "$POSTURE_NODE_MODULES" "$WORK"/collected/*/results.json)"; record "results.json schema" $? "$v"
+    # also the result of the test pack (refs, pack, unofficial build) and the result of release 1.0.0 (unit-build.sh)
+    v="$(node "$HERE/validate-result-schema.cjs" "$POSTURE_NODE_MODULES" "$WORK"/collected/*/results.json "$WORK"/unit-results/*/results.json)"; record "results.json schema (with the test pack and 1.0.0 results)" $? "$v"
   else
     SKIPPED=$((SKIPPED+2))
     echo "  SKIPPED report cyclonedx 1.7 schema, results.json schema: NOT VERIFIED IN THIS RUN"

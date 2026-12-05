@@ -1,0 +1,11 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# Pack description, one key<TAB>value line per key (tools/build_posture.py).
+id	kisa-2026
+name	Automated checks written with reference to the KISA guide, 2026 edition
+version	1.0.0
+kind	baseline
+license	Apache-2.0
+publisher	RoundBird Inc.
+source	「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」, published 2025-12-24 by the Korea Internet & Security Agency (KISA, 한국인터넷진흥원) and the Ministry of Science and ICT (과학기술정보통신부), https://www.kisa.or.kr/2060204/form?postSeq=22
+description	KISA 상세가이드를 참고한 자동 점검 스크립트: Unix server items U-01..U-67, Windows server items W-01..W-64 and Windows PC items PC-01..PC-18. Item codes, Korean item names and importance grades follow the guide; the check logic, the English titles and every criterion text are written by RoundBird. Not issued, reviewed or endorsed by KISA.

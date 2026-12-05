@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+X-03	M	ext	0	AUTH-REMOTE-METHOD	H	SSH password and empty-password authentication	SSH 비밀번호 로그인	SSH는 키 방식 로그인을 사용하고 빈 비밀번호 로그인 금지	키 배포를 마친 뒤 비밀번호 로그인을 끔	키를 등록하지 않은 사용자의 SSH 접속이 막힘	-

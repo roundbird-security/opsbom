@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-37	H	service	0	PRIV-EXEC	M	cron and at permissions	crontab 설정파일 권한 설정 미흡	crontab·at 명령 소유자 root·권한 750 이하(SUID·SGID 없음), cron·at 설정 파일 소유자 root·권한 640 이하	명령의 SUID·SGID를 제거하면 일반 사용자의 예약 작업 등록이 막힘. 사용자 crontab 파일은 root 또는 해당 사용자 소유를 허용. cron.daily 등 실행 스크립트에는 640을 적용하지 않음	일반 사용자의 예약 작업 등록·실행이 막힘	-

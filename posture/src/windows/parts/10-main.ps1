@@ -3,6 +3,7 @@
 # ================================================================ main
 $OUT_DIR = ''; $ASSET_ID = ''; $ONLY = ''; $SKIP = ''; $SEVERITY = ''; $RISK = ''; $BASELINE = 'auto'
 $FULL = $false; $KEEP_ADDR = $false; $MASK_HOST = $false; $MASK_HOST_RE = ''; $TIMEOUT = '120'; $LIST = $false
+$PROFILE_ARG = $null; $LIST_PROFILES = $false; $LIST_PACKS = $false
 # Options are parsed from $args (no param() block), so that every usage error goes through Stop-Posture (exit 2).
 $argv = @($args)
 $i = 0
@@ -32,12 +33,15 @@ while ($i -lt $argv.Count) {
         '^-Skip$' { $SKIP = NextValue $a }
         '^-Severity$' { $SEVERITY = NextValue $a }
         '^-Risk$' { $RISK = NextValue $a }
+        '^-Profile$' { $PROFILE_ARG = NextValue $a }
         '^-Baseline$' { $BASELINE = (NextValue $a).ToLowerInvariant() }
         '^-Full$' { $FULL = $flag }
         '^-KeepAddresses$' { $KEEP_ADDR = $flag }
         '^-MaskHostname$' { $MASK_HOST = $flag }
         '^-Timeout$' { $TIMEOUT = NextValue $a }
         '^-List$' { $LIST = $flag }
+        '^-ListProfiles$' { $LIST_PROFILES = $flag }
+        '^-ListPacks$' { $LIST_PACKS = $flag }
         '^-Version$' { [Console]::Out.WriteLine("opsbom-posture $POSTURE_CHECK_VERSION"); exit 0 }
         '^-(h|Help|\?)$' {
             # prints the header of this file from its second line up to the end-of-help marker
@@ -73,10 +77,32 @@ if ($MASK_HOST) {
     $MASK_HOST_RE = (@($hostNames | ForEach-Object { [regex]::Escape($_) }) -join '|')
     if (-not $MASK_HOST_RE) { Stop-Posture '-MaskHostname: the host name is too short to mask' }
 }
+# -Profile: known profile ids only (checked before anything runs); PROFILE_LIST is the list without repeats for
+# results.json, $profileSet the items of those profiles
+$PROFILE_LIST = ''; $profileSet = @()
+if ($null -ne $PROFILE_ARG) {
+    $seen = @()
+    foreach ($p in @($PROFILE_ARG -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+        $row = Get-BlockRows $PROFILES 3 | Where-Object { $_[0] -ceq $p } | Select-Object -First 1
+        if (-not $row) { Stop-Posture "unknown profile: $p (see -ListProfiles)" }
+        if ($seen -contains $p) { continue }
+        $seen += $p; $profileSet += @($row[2] -split ',')
+    }
+    if ($seen.Count -eq 0) { Stop-Posture '-Profile needs a comma separated list of profile ids' }
+    $PROFILE_LIST = $seen -join ','
+}
 $SEV_SEL = ''; $RISK_SEL = ''
 if ($SEVERITY) { $SEV_SEL = NormList 'severity' $SEVERITY; if (-not $SEV_SEL) { Stop-Posture '-Severity: use H,M,L' } }
 if ($RISK) { $RISK_SEL = NormList 'risk' $RISK; if (-not $RISK_SEL) { Stop-Posture '-Risk: use low,medium,high or L,M,H' } }
 
+if ($LIST_PACKS) {
+    Get-BlockRows $PACKS 6 | ForEach-Object { [Console]::Out.WriteLine(($_ -join "`t")) }
+    exit 0
+}
+if ($LIST_PROFILES) {
+    Get-BlockRows $PROFILES 3 | ForEach-Object { [Console]::Out.WriteLine(($_[0], $_[1], @($_[2] -split ',').Count) -join "`t") }
+    exit 0
+}
 if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
     Stop-Posture 'Run this script from 64-bit PowerShell (32-bit PowerShell on 64-bit Windows reads redirected registry and system folders).'
 }
@@ -85,8 +111,9 @@ if ($BASELINE -eq 'auto') {
     if ($pt -eq 0) { Stop-Posture 'cannot read the OS product type; pass -Baseline server or pc' }
     $BASELINE = if ($pt -eq 1) { 'pc' } else { 'server' }
 }
-$PREFIX = if ($BASELINE -eq 'pc') { 'PC-' } else { 'W-' }
-$ALL = @(Get-CatalogRows | Where-Object { $_.Id.StartsWith($PREFIX) })
+# items flagged win-server run only with the server baseline, items flagged win-pc only with the pc baseline
+$OTHER_FLAG = if ($BASELINE -eq 'pc') { 'win-server' } else { 'win-pc' }
+$ALL = @(Get-CatalogRows | Where-Object { -not (Test-Flag $_ $OTHER_FLAG) })
 $ONLY = (($ONLY -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join ','
 $SKIP = (($SKIP -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join ','
 foreach ($x in @(($ONLY -split ',') + ($SKIP -split ',')) | Where-Object { $_ }) {
@@ -94,6 +121,7 @@ foreach ($x in @(($ONLY -split ',') + ($SKIP -split ',')) | Where-Object { $_ })
 }
 $onlySet = @($ONLY -split ',' | Where-Object { $_ }); $skipSet = @($SKIP -split ',' | Where-Object { $_ })
 $SELECTED = @($ALL | Where-Object {
+        ((-not $PROFILE_LIST) -or $profileSet -contains $_.Id) -and
         ((-not $SEV_SEL) -or $SEV_SEL -like "*,$($_.Severity),*") -and ((-not $RISK_SEL) -or $RISK_SEL -like "*,$($_.Risk),*") -and
         ($onlySet.Count -eq 0 -or $onlySet -contains $_.Id) -and ($skipSet -notcontains $_.Id) })
 if ($LIST) {

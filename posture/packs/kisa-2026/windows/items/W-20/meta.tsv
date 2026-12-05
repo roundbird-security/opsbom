@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-20	H	service	0	NET-ACCESS	H	NetBIOS over TCP/IP binding	NetBIOS 바인딩 서비스 구동 점검	사용 중인 모든 네트워크 어댑터에서 NetBIOS over TCP/IP가 꺼져 있음		NetBIOS 이름 해석·구형 파일 공유에 기대는 통신이 즉시 끊김	win-server

@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-13	M	account	0	AUTH-PW	L	Secure password hashing algorithm	안전한 비밀번호 암호화 알고리즘 사용	SHA-256, SHA-512, yescrypt 등 SHA-2 이상으로 비밀번호 저장	알고리즘 변경 후 기존 계정은 다음 비밀번호 변경 때 반영	다음 비밀번호 변경부터 적용	-

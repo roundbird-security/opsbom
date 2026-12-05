@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-09	L	account	1	ACCT-LIFECYCLE	L	No unnecessary groups	계정이 존재하지 않는 GID 금지	구성원이 없고 쓰이지 않는 그룹이 없음	일반 그룹(GID_MIN 이상)만 자동 확인하고 시스템 그룹·gshadow는 대상이 아님	구성원 없는 그룹 정리	-

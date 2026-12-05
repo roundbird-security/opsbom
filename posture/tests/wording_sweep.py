@@ -5,8 +5,9 @@
 
 Usage: python3 tests/wording_sweep.py [ROOT]
 The words are built from code points and pieces so that this file does not match itself. One exception: the title_ko
-column of the U-, W- and PC- rows in catalog/kisa-*.tsv holds the item names of the guide the checks
-refer to, kept as published; that column is not swept (W-59 uses one of the words in its other sense).
+column of the U-, W- and PC- rows in catalog/kisa-*.tsv and in the item metas (packs/*/*/items/*/meta.tsv, same
+columns) holds the item names of the guide the checks refer to, kept as published; that column is not swept (W-59
+uses one of the words in its other sense).
 Every file below ROOT (default: the posture directory) is read as UTF-8; a file that is not UTF-8 counts
 as a hit. Prints "file:line: text" per hit; exit 1 when there is any, 0 otherwise.
 """
@@ -26,7 +27,7 @@ for p in sorted(ROOT.rglob("*")):
         text = p.read_text(encoding="utf-8")
     except UnicodeDecodeError:
         print(f"{p.relative_to(ROOT)}: not UTF-8 text"); hits += 1; continue
-    guide_titles = p.parent.name == "catalog" and re.fullmatch(r"kisa-.*\.tsv", p.name)
+    guide_titles = (p.parent.name == "catalog" and re.fullmatch(r"kisa-.*\.tsv", p.name)) or (p.name == "meta.tsv" and "packs" in p.parts)
     for n, line in enumerate(text.splitlines(), 1):
         if guide_titles and re.match(r"(U|W|PC)-\d\d\t", line):
             f = line.split("\t"); f[7:8] = [""]; line = "\t".join(f)

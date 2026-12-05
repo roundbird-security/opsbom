@@ -1,0 +1,11 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# Pack description, one key<TAB>value line per key (tools/build_posture.py).
+id	opsbom-x
+name	opsbom extension items
+version	1.0.0
+kind	baseline
+license	Apache-2.0
+publisher	RoundBird Inc.
+source	Written by RoundBird; no external reference material
+description	Linux extension items X-01..X-05: container runtime groups and API, SSH password login, credential file permissions, services listening on all interfaces.

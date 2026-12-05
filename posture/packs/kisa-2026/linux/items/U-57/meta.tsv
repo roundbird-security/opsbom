@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-57	M	service	0	PRIV-ADMIN	L	FTP root login blocked	Ftpusers 파일 설정	FTP root 로그인 차단		root FTP 로그인만 차단	-

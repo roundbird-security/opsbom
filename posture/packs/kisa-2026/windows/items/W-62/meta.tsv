@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-62	M	security	1	FILE-HYGIENE	M	Startup program list	시작 프로그램 목록 분석	시작할 때 자동 실행되는 프로그램을 주기적으로 살피고 필요 없는 항목을 끔	Run 키와 시작 폴더 목록을 근거로 담당자 확인	비활성화한 프로그램이 맡던 기능이 멈출 수 있음	win-server

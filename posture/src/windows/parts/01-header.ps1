@@ -13,12 +13,15 @@
 #   -Skip IDS          skip these items
 #   -Severity LIST     run only items of these severities: H,M,L
 #   -Risk LIST         run only items whose fix has this operational risk: low,medium,high
+#   -Profile LIST      run only items of these profiles, comma separated (see -ListProfiles)
 #   -Baseline B        auto (default), server (W-xx) or pc (PC-xx)
 #   -Full              also check files below the log, FTP and home directories (W-22, W-43, W-58)
 #   -KeepAddresses     keep IP addresses in evidence (masked by default)
 #   -MaskHostname      replace this host's name with <host> in evidence; needs -AssetId
 #   -Timeout SEC       time limit per item (default 120, at most 86400)
 #   -List              print the selected items and exit
+#   -ListProfiles      print the profiles (id, pack, number of items) and exit
+#   -ListPacks         print the built-in packs (id, version, kind, license, items, sha256) and exit
 #   -Version           print the version and exit
 #
 # Changes nothing on the host. Writes results.json, results.csv and summary.txt to the output directory.
@@ -26,18 +29,20 @@
 # More: https://github.com/roundbird-security/opsbom/blob/main/posture/README.md
 # ---- end of help
 #
-# Built-in items:
-#   W-01..W-64    automated checks written with reference to the Windows server section of the KISA
-#                 critical information infrastructure technical vulnerability analysis and
-#                 evaluation guide, 2026 edition (item codes, titles and grades follow the guide)
-#   PC-01..PC-18  the same, PC section (Windows 10 and Windows 11)
+# Items come from packs built into this file (-ListPacks; tools/build_posture.py). The official build has:
+#   W-01..W-64    pack kisa-2026: automated checks written with reference to the Windows server
+#                 section of the KISA critical information infrastructure technical vulnerability
+#                 analysis and evaluation guide, 2026 edition (item codes, titles and grades follow the guide)
+#   PC-01..PC-18  pack kisa-2026, the same for the PC section (Windows 10 and Windows 11)
 #
 # Notice: automated checks written with reference to the KISA guide. Not issued, reviewed or
 # endorsed by KISA or any authority. A result is the outcome of an automated check, not a
 # determination under any law, regulation or evaluation scheme.
 #
-# The selection is -Severity AND -Risk AND -Only, minus -Skip. -Risk also accepts L,M,H.
-# -Baseline auto uses the OS product type. Directory walks get 5x the time limit.
+# The selection is the -Baseline items, then -Profile AND -Severity AND -Risk AND -Only, minus -Skip. -Risk also
+# accepts L,M,H. An unknown profile is a usage error, found before anything is checked. -Baseline auto uses the OS
+# product type; items flagged win-server or win-pc in the catalog belong to that baseline only. Directory walks
+# (items flagged fs-scan) get 5x the time limit.
 #
 # Behaviour: the script writes only inside the output directory, whose parent must exist. The
 # security policy and audit policy exports, and the temporary files of this process (TEMP and TMP

@@ -1,0 +1,4 @@
+scenario	status	family	note
+guards/services	MANUAL	-	-
+harden	PASS	-	-
+weak	FAIL	-	-

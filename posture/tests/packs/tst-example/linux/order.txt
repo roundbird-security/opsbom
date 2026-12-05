@@ -1,0 +1,4 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# Fragments of pack tst-example for posture_check.sh in output order.
+items/TST-2026-0001

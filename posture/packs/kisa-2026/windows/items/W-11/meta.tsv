@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-11	M	account	0	PRIV-ADMIN	M	Allow log on locally	로컬 로그온 허용	콘솔 로그인 권한 보유자가 Administrators와 IIS 익명 계정(IUSR)뿐		콘솔에 로그온하던 다른 계정·그룹이 로그온할 수 없게 됨	win-server
