@@ -84,7 +84,11 @@ if ($null -ne $PROFILE_ARG) {
     $seen = @()
     foreach ($p in @($PROFILE_ARG -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
         $row = Get-BlockRows $PROFILES 3 | Where-Object { $_[0] -ceq $p } | Select-Object -First 1
-        if (-not $row) { Stop-Posture "unknown profile: $p (see -ListProfiles)" }
+        if (-not $row) {
+            # control characters of the argument (C0, DEL and C1) are printed as \xHH, so that they cannot reach the console
+            $shown = -join @($p.ToCharArray() | ForEach-Object { if ([int]$_ -lt 32 -or ([int]$_ -ge 127 -and [int]$_ -le 159)) { '\x{0:x2}' -f [int]$_ } else { [string]$_ } })
+            Stop-Posture "unknown profile: $shown (see -ListProfiles)"
+        }
         if ($seen -contains $p) { continue }
         $seen += $p; $profileSet += @($row[2] -split ',')
     }

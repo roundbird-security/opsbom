@@ -12,7 +12,10 @@ Usage: python3 posture_report.py RESULTS... [-o OUT_DIR] [--title TEXT] [--cdx]
 
 Writes report.html (Korean, self-contained), matrix.csv and findings.csv (UTF-8 with BOM so
 spreadsheet programs open them directly). Standard library only; runs on Linux, macOS and Windows.
-Evidence is copied as recorded; nothing is sent anywhere. Needs catalog/ and schema/ next to this file.
+Evidence is copied as recorded; nothing is sent anywhere. Needs schema/posture-result.schema.json next to this file.
+catalog/ next to this file is optional: without it the report shows the item titles recorded in the results and no
+Korean item names, check criteria, notes or apply risk reasons, the category ids instead of their Korean names, and
+posture.cdx.json has no standard of the common controls.
 
 The newest run per host key wins. Item texts in Korean come from catalog/ next to this file and are used, together
 with the KISA check sets of BASELINES, only for results of a catalog run (see catalog_run): a result of release

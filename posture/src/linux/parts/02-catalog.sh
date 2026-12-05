@@ -3,7 +3,7 @@
 # ---------------------------------------------------------------- catalog
 # CATALOG: id|severity(H/M/L)|category|policy(1 = needs interview beyond the technical check)|control|risk(L/M/H)|
 #          pack|flags|title
-# severity: importance grade given by the pack (KISA guide for kisa-2026). risk: operational impact of applying the fix
+# severity: importance grade given by the pack. risk: operational impact of applying the fix
 # (catalog/README.md). flags: comma separated; fs-scan = filesystem walk (5x the time limit, MANUAL without one).
 # PACKS: id|version|kind|license|items|sha256   PROFILES: profile|pack|ID,ID,...   MAPPINGS: ID|framework|REF,REF,...
 # BUILD_OFFICIAL: 1 when built from packs/official.txt in place. BASELINE_ID, EXTENSION_ID, NOTICE: the baseline ids

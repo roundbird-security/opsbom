@@ -7,13 +7,13 @@
 #   (run from an elevated prompt for complete results)
 #   -OutputDir DIR, -o DIR  output directory, must not exist (default .\posture-<host>-<UTC time>)
 #   -AssetId ID        record this key instead of the hostname ([A-Za-z0-9._-], up to 64)
-#   -Only IDS          run only these items, comma separated (e.g. W-01,W-18)
+#   -Only IDS          run only these items, comma separated {{help-only}}
 #   -Skip IDS          skip these items
 #   -Severity LIST     run only items of these severities: H,M,L
 #   -Risk LIST         run only items whose fix has this operational risk: low,medium,high
 #   -Profile LIST      run only items of these profiles, comma separated (see -ListProfiles)
-#   -Baseline B        auto (default), server (W-xx) or pc (PC-xx)
-#   -Full              also check files below the log, FTP and home directories (W-22, W-43, W-58)
+#   -Baseline B        {{help-baseline}}
+#   -Full              {{help-full}}
 #   -KeepAddresses     keep IP addresses in evidence (masked by default)
 #   -MaskHostname      replace this host's name with <host> in evidence; needs -AssetId
 #   -Timeout SEC       time limit per item (default 120, at most 86400)
@@ -27,15 +27,8 @@
 # More: https://github.com/roundbird-security/opsbom/blob/main/posture/README.md
 # ---- end of help
 #
-# Items come from packs built into this file (-ListPacks; tools/build_posture.py). The official build has:
-#   W-01..W-64    pack kisa-2026: automated checks written with reference to the Windows server
-#                 section of the KISA critical information infrastructure technical vulnerability
-#                 analysis and evaluation guide, 2026 edition (item codes, titles and grades follow the guide)
-#   PC-01..PC-18  pack kisa-2026, the same for the PC section (Windows 10 and Windows 11)
-#
-# Notice: automated checks written with reference to the KISA guide. Not issued, reviewed or
-# endorsed by KISA or any authority. A result is the outcome of an automated check, not a
-# determination under any law, regulation or evaluation scheme.
+# Items come from packs built into this file (tools/build_posture.py): -ListPacks prints the packs, -ListProfiles
+# their profiles and -List their items.
 #
 # The selection is the -Baseline items, then -Profile AND -Severity AND -Risk AND -Only, minus -Skip. -Risk also
 # accepts L,M,H. An unknown profile is a usage error, found before anything is checked. -Baseline auto uses the OS

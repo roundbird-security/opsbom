@@ -28,7 +28,14 @@
 #             (also: reserved id prefixes, here-document delimiters, substitutions in array literals, arithmetic and
 #             ${...}, read / printf -v / declare -n / for targets, mapfile -C, openssl -out, top-level values, the
 #             PowerShell comment start, quoted and run-time member names, scope prefixes, top-level statements, and
-#             pack-clash: a function or top-level variable that another pack below packs/ also has)
+#             pack-clash: a function or top-level variable that another pack below packs/ also has; and what the
+#             generator refuses: a bash function body that is not a brace group, a top-level subscript that is not
+#             an integer literal, reserved variables of bash and PowerShell, a lower-case top-level variable of the
+#             core, the arithmetic of a subscript inside a function, 'a'#{ before top-level code, a # whose meaning
+#             the reader does not follow; $C = 1#c is accepted)
+#   ps-comments  the PowerShell reader's comment decisions match tests/data/ps-comments.json, and with pwsh (or
+#             docker and the PowerShell image of tests/win/unit.sh) the table matches the PowerShell tokenizer (fails
+#             when the reader takes code for a comment or a comment for code)
 #   exempt    the exemptions stay narrow: the W-54 call operator form in another pack, a work file with a core file
 #             name (also one with a work file extension, such as ports.tmp), a swept word in title_ko of a pack other
 #             than kisa-2026 are each refused
@@ -40,11 +47,16 @@
 #   ids       pack ids that name a file of packs/ (also by case), pack remove of such a file, new item with a pack.tsv
 #             that is not UTF-8 or a title that starts with =, build into a regular file: one line, exit 2, no change
 #   git-more  --path through a symbolic link of the repository, a full commit id that is also a tag name, an
-#             abbreviated commit id and user information in a URL are refused (the URL is not echoed); an ssh user
-#             name is left out of the recorded URL; a filter of the user's git configuration does not run
+#             abbreviated commit id (with its message), user information and a ? or # part in a URL are refused (the
+#             URL is not echoed); an ssh user name is left out of the recorded URL; a filter of the user's git
+#             configuration does not run; a git error is reported by its first fatal: line
+#   git-limits  the limits per file, per pack and of the file count are applied to the listing before any file of
+#             the repository is read (fails when a blob is read before a limit stops the add)
 #   copy      copy_tree refuses a symbolic link or FIFO that a check by name did not see (descriptor checks)
-# Usage: bash tests/unit-posturectl.sh   (no docker; bash, python3, git and coreutils). Works on copies in a
-# temporary directory; nothing in this tree is written and no git command runs in this repository.
+# Usage: bash tests/unit-posturectl.sh   (bash, python3, git and coreutils; pwsh, or docker with the PowerShell
+# image already present, only for the tokenizer part of ps-comments, which no image download or network use starts).
+# Works on copies in a temporary directory; nothing in this tree is written and no git command runs in this
+# repository.
 # Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -343,6 +355,73 @@ LINT_EDIT='sed -i "s/^function c_TST_2026_0002 {/\$p = \$env:USERPROFILE + \"x\"
 LINT_EDIT='sed -i "s/^c_TST-2026-0001() {/  EOS_TABLE=x\nc_TST-2026-0001() {/" '"$L"; lint_case pack-clash - ''
 LINT_EDIT='printf "MESSENGERS\n" > windows/vars.txt && sed -i "s/^function c_TST_2026_0002 {/  \$MESSENGERS = '"'x'"'\nfunction c_TST_2026_0002 {/" '"$W"; lint_case pack-clash - ''
 LINT_EDIT='sed -i "s/^c_TST-2026-0001() {/tmout_of() { :; }\nc_TST-2026-0001() {/" '"$L"; lint_case pack-clash - ''
+# what the generator refuses (load-time), each appended to the fragment at its top level: a function body that is not
+# a brace group (the brace group after it was once read as that body), a subscript that is not an integer literal
+# (bash evaluates it as arithmetic), reserved variables of the shell; a lower-case top-level variable of the core
+# (core-state, as the generator refuses it); inside a function, the arithmetic of a subscript assigns a core variable
+printf 'acme_f() case x in *) ;; esac\n{ uname -a; }\n' > "$WORK/fnbody.ins"
+printf 'ACME_Z[ACME_Y]=1\n' > "$WORK/sub.ins"; printf 'ACME_A=( [ACME_Y]=1 )\n' > "$WORK/arrsub.ins"; printf 'TMOUT=1\n' > "$WORK/tmout.ins"
+printf 'child=x\n' > "$WORK/corelow.ins"
+for f in fnbody sub arrsub tmout; do LINT_EDIT="cat '$WORK/$f.ins' >> $L"; lint_case load-time - ''; done
+LINT_EDIT="cat '$WORK/corelow.ins' >> $L"; lint_case core-state - ''
+lint_case core-state "$L" '  local -a z; z[KEEP_ADDR=1]=x'
+# PowerShell: a # right after a string starts a comment (here the # of 'a'#{ and 'b'#} once made the function body
+# swallow the Get-Date after it); an automatic or preference variable in vars.txt; a # whose meaning depends on more
+# of the grammar than the reader follows (parse)
+printf 'function XHelper {\n    $a = %s#{\n}\nGet-Date\nWrite-Output %s#}\n' "'a'" "'b'" > "$WORK/pshash.ins"
+LINT_EDIT="cat '$WORK/pshash.ins' >> $W"; lint_case load-time - ''
+printf '$OFS = %s\n' "','" > "$WORK/ofs.ins"
+LINT_EDIT="printf 'OFS\n' > windows/vars.txt && cat '$WORK/ofs.ins' >> $W"; lint_case load-time - ''
+lint_case parse "$W" "    Write-Output a'b'#; Invoke-Expression \$v"
+# ... and accepts a number followed by a comment in a top-level value ($ACME_C = 1#c)
+k=$((k + 1)); d="$WORK/lint$k/tst-example"; mkdir -p "$WORK/lint$k"; cp -R "$B" "$d"
+printf 'ACME_C\n' > "$d/windows/vars.txt"; printf '$ACME_C = 1#c\n' >> "$d/$W"
+out="$(python3 -I "$ROOT/tools/posturectl.py" pack lint "$d" 2>&1)" || bad "lint: \$ACME_C = 1#c at the top level is refused: $out"
+
+# ps-comments: the comment decisions of the PowerShell reader against tests/data/ps-comments.json, a table of texts
+# with the comment start offsets that the PowerShell 7 tokenizer reports and the reader's expected decision ("same":
+# the reader finds those comments; "refused": the reader refuses the text, because the decision depends on grammar it
+# does not follow). With pwsh, or docker and the PowerShell image of tests/win/unit.sh already present, the offsets
+# of the table are checked against the tokenizer too; otherwise a NOTE line says that the fixed table was used.
+out="$(python3 -I -B - "$ROOT/tools/build_posture.py" "$HERE/data/ps-comments.json" 2>&1 <<'PY'
+import importlib.util, json, sys
+s = importlib.util.spec_from_file_location("bp", sys.argv[1]); bp = importlib.util.module_from_spec(s); s.loader.exec_module(bp)
+for row in json.load(open(sys.argv[2], encoding="utf-8")):
+    try:
+        got = bp.PsCode(row["text"]).comments
+    except bp.LexError:
+        got = "refused"
+    want = row["pwsh"] if row["reader"] == "same" else "refused"
+    if got != want:
+        print(f"{row['text']!r}: reader {got}, want {want}")
+PY
+)"
+[ -z "$out" ] || bad "ps-comments: the reader differs from the table: $out"
+IMG="${POSTURE_PWSH_IMAGE:-$(sed -n 's/^IMG="\${POSTURE_PWSH_IMAGE:-\(.*\)}"$/\1/p' "$HERE/win/unit.sh")}"
+truth=""
+if command -v pwsh >/dev/null 2>&1; then
+  truth="$(pwsh -NoProfile -File "$HERE/ps-comments.ps1" "$HERE/data/ps-comments.json" 2>&1)" || bad "ps-comments: pwsh failed: $truth"
+elif command -v docker >/dev/null 2>&1 && [ -n "$IMG" ] && docker image inspect "$IMG" >/dev/null 2>&1; then
+  truth="$(docker run --rm --network none -v "$HERE:/t:ro" "$IMG" pwsh -NoProfile -File /t/ps-comments.ps1 /t/data/ps-comments.json 2>&1)" ||
+    bad "ps-comments: pwsh in $IMG failed: $truth"
+else
+  echo "NOTE ps-comments: neither pwsh nor the image $IMG is available; the reader was checked against the fixed table only"
+fi
+if [ -n "$truth" ]; then
+  printf '%s' "$truth" > "$WORK/ps-truth.json"
+  out="$(python3 -I -B - "$HERE/data/ps-comments.json" "$WORK/ps-truth.json" 2>&1 <<'PY'
+import json, sys
+rows = json.load(open(sys.argv[1], encoding="utf-8")); got = json.load(open(sys.argv[2], encoding="utf-8"))
+if len(got) != len(rows):
+    print(f"{len(got)} results for {len(rows)} texts")
+for row, g in zip(rows, got):
+    g = g if isinstance(g, list) else [g]
+    if g != row["pwsh"]:
+        print(f"{row['text']!r}: tokenizer {g}, table {row['pwsh']}")
+PY
+)"
+  [ -z "$out" ] || bad "ps-comments: the table differs from the PowerShell tokenizer: $out"
+fi
 
 # exempt: the exemptions stay narrow
 lint_case dynamic-code "$W" '    $w = @(1, { $true }); $null = & $w[1]'
@@ -454,7 +533,8 @@ out="$(ctl h pack add "file://$WORK/src1.git" --ref "$c1" 2>&1)"; rc=$?
 [ "$rc" = 2 ] && case "$out" in *"tag or branch"*) true ;; *) false ;; esac && [ ! -e "$WORK/h/posture/packs.lock" ] || bad "git-more: a full id that is also a tag name: exit $rc [$out]"
 ctl h pack remove tst-example >/dev/null 2>&1
 out="$(ctl h pack add "file://$WORK/src1.git" --ref "${c1:0:12}" 2>&1)"; rc=$?
-[ "$rc" = 2 ] && [ ! -e "$WORK/h/posture/packs.lock" ] || bad "git-more: an abbreviated commit id: exit $rc [$out]"
+[ "$rc" = 2 ] && case "$out" in *"--ref ${c1:0:12}: an abbreviated commit id is not accepted"*) true ;; *) false ;; esac && [ ! -e "$WORK/h/posture/packs.lock" ] ||
+  bad "git-more: an abbreviated commit id: exit $rc [$out]"
 ctl h pack remove tst-example >/dev/null 2>&1
 for url in "https://alice@example.invalid/p.git" "https://alice:s3cret@example.invalid/p.git" "ssh://alice:s3cret@example.invalid/p.git" "file://alice@localhost$WORK/src1.git"; do
   out="$(ctl h pack add "$url" --ref v0.1.0 2>&1)"; rc=$?
@@ -469,7 +549,47 @@ printf '[filter "probe"]\n\tsmudge = touch %s/smudged; cat\n\tclean = cat\n' "$W
 out="$(HOME="$WORK/home" GIT_CONFIG_GLOBAL="$WORK/home/.gitconfig" ctl h pack add "file://$WORK/src4.git" --ref v1 2>&1)"; rc=$?
 [ ! -e "$WORK/smudged" ] || bad "git-more: a filter of the git configuration ran on the fetched files: exit $rc [$out]"
 ctl h pack remove tst-example >/dev/null 2>&1
+# a query or fragment part of a URL may carry a token that packs.lock would record: refused before git runs, not echoed
+for url in "https://example.invalid/p.git?private_token=s3cret" "https://example.invalid/p.git#s3cret" "git@example.invalid:o/p.git?s3cret" "file://$WORK/src1.git?x=s3cret"; do
+  out="$(ctl h pack add "$url" --ref v0.1.0 2>&1)"; rc=$?
+  [ "$rc" = 2 ] && [ "$(printf '%s\n' "$out" | wc -l)" = 1 ] && case "$out" in *s3cret*) false ;; *"? or #"*) true ;; *) false ;; esac && [ ! -e "$WORK/h/posture/packs.lock" ] ||
+    bad "git-more: [$url]: exit $rc [$out]"
+done
+# a git error is reported by its first fatal: line (the cause), not by the last line of git's advice
+out="$(ctl h pack add "file://$WORK/nosuch.git" --ref v0.1.0 2>&1)"; rc=$?
+[ "$rc" = 2 ] && case "$out" in "posturectl: git clone: fatal: '$WORK/nosuch.git' does not appear to be a git repository") true ;; *) false ;; esac ||
+  bad "git-more: a missing repository: exit $rc [$out]"
 clean h || bad "git-more: tree differs after the cases: $(cd "$WORK/h" && "${G[@]}" status --porcelain posture)"
+
+# git-limits: the size of each file, the size of the pack and the number of files are checked in the listing before
+# any file of the repository is read (git cat-file); the limits are lowered for the test
+mkdir -p "$WORK/src5"; cp -R "$TP/." "$WORK/src5/"
+(cd "$WORK/src5" && "${G[@]}" init -q && "${G[@]}" add -A && "${G[@]}" commit -qm pack) >/dev/null 2>&1 || bad "git-limits: setup failed"
+out="$(python3 -I -B - "$ROOT/tools/posturectl.py" "$WORK/src5" "$WORK/limits" 2>&1 <<'PY'
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("c", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+real, reads = m.git, []
+def counting(args, *a, **k):
+    if args[:1] == ["cat-file"]:
+        reads.append(args)
+    return real(args, *a, **k)
+m.git = counting
+commit = real(["rev-parse", "HEAD"], sys.argv[2]).strip()
+for n, (limit, value) in enumerate((("MAX_FILE", 100), ("MAX_PACK", 600), ("MAX_FILES", 2))):
+    saved = getattr(m, limit, None)
+    setattr(m, limit, value)
+    del reads[:]
+    try:
+        m.extract_tree(sys.argv[2], commit, "", f"{sys.argv[3]}-{n}")
+        print(f"{limit}: accepted")
+    except m.Fail as e:
+        print(f"{limit}: refused after {len(reads)} reads ({e})")
+    setattr(m, limit, saved)
+PY
+)"
+for limit in MAX_FILE MAX_PACK MAX_FILES; do
+  printf '%s\n' "$out" | grep -q "^$limit: refused after 0 reads" || bad "git-limits: $limit is not checked before the files are read [$out]"
+done
 
 # copy: copy_tree checks the file it opened (O_NOFOLLOW, O_NONBLOCK, fstat): a symbolic link or a FIFO that
 # appears after the checks by name is not followed or waited on

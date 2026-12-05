@@ -18,23 +18,31 @@
 #             link in a pack and a profile with another pack's item each end with exit 2 and one line; so do a
 #             top-level variable of another pack, of the CATALOG block or of the core (also indented), a function
 #             defined twice (PowerShell without regard to case) or with a scope prefix, top-level code in a pack
-#             fragment, a platform directory without items, a title_en that starts with = and CR line endings
+#             fragment, a platform directory without items, a title_en that starts with = and CR line endings; so do
+#             a bash function body that is not a brace group (case and subshell bodies), a top-level subscript that is
+#             not an integer literal (NAME[x]= and an array literal element [x]=), an unquoted ~ in a top-level value
+#             and * in an array literal, a reserved variable (TMOUT at the
+#             top level, OFS in vars.txt), PowerShell code after 'a'#{ (a # after a string starts a comment) and a
+#             first core fragment without its {{help-only}} placeholder
 #   profiles  --profile kisa-2026-unix lists the 67 U items and no X item, --profile opsbom-x the 5 X items,
 #             --profile AND --severity is the intersection, an unknown profile exits 2 before the output directory
 #             is created; the list is split at commas only, ids are trimmed, white space inside one is an unknown
-#             profile (fails when --profile is ignored, widens the selection or is checked late)
+#             profile; control characters of an unknown profile are printed quoted (fails when --profile is
+#             ignored, widens the selection or is checked late, or when the message prints the raw argument)
 #   lists     --list-packs and --list-profiles print one line per pack and profile with the item counts, and the
 #             pack digest equals the documented sha256sum pipeline (fails when the digest rule changes)
 #   flags     fs-scan is carried by U-15 U-23 U-25 and W-22 W-43 W-58 only, win-pc by the PC items and win-server
 #             by the W items (fails when a flag is lost or added in a meta)
 #   official  a run of the official checker records tool.build.official true, both packs, the pack of each result,
 #             no refs and an empty profiles list, each after the fields of release 1.0.0, a repeated profile once, and
-#             the baseline ids and notice of release 1.0.0 (fails when a field is missing or moved)
+#             the baseline ids and notice of release 1.0.0, and the --help examples of its packs (fails when a
+#             field is missing or moved)
 #   testpack  the throwaway pack tests/packs/tst-example (item TST-2026-0001, flagged fs-scan, mapped in
 #             mappings/example.tsv) built alone with --out-dir: the item id of the general form runs, results carry
 #             pack, refs and tool.build.official false; piped to bash the item is MANUAL without being run (fs-scan);
 #             the report shows pack and refs in report.html, findings.csv and posture.cdx.json; its results, summary,
-#             log and --help hold no KISA text and an empty baseline id (also the Windows build: help, code, ids);
+#             log and --help hold no KISA text and an empty baseline id, the checkers (Linux and Windows) hold the
+#             string KISA nowhere, and their help names no item of the official packs;
 #             builds of kisa-2026 alone and opsbom-x alone carry only their own ids; an fs-scan item runs under
 #             timeout with 5x the time limit, another item with the limit (read from /proc/$PPID/cmdline)
 #   packs     (also) an --out-dir that is a regular file or cannot be created is one line with exit 2, and a run
@@ -211,6 +219,30 @@ copy topcode; echo 'uname -a' >> "$WORK/topcode/$XF"
 layout topcode "command 'uname' at the top level runs when the checker loads"
 copy topcodeps; echo 'Get-Date' >> "$WORK/topcodeps/$WL"
 layout topcodeps "'Get-Date' at the top level runs when the checker loads"
+# a function body that is not a brace group (the later top-level brace group was once taken as that body), a
+# subscript that bash evaluates as arithmetic, reserved variables of the shell, and PowerShell code after a # that
+# follows a string ('a'#{ once added a { to the function and hid the Get-Date after it)
+copy fnbody; printf 'acme_f() case x in *) ;; esac\n{ uname -a; }\n' >> "$WORK/fnbody/$XF"
+layout fnbody "function acme_f: the body is not a brace group"
+copy fnsub; printf 'acme_g() ( uname -a )\n' >> "$WORK/fnsub/$XF"
+layout fnsub "function acme_g: the body is not a brace group"
+copy subscript; echo 'ACME_Z[ACME_Y]=1' >> "$WORK/subscript/$XF"
+layout subscript "subscript [ACME_Y] of ACME_Z at the top level"
+copy arrsub; echo 'ACME_A=( [0]=a [ACME_Y]=b )' >> "$WORK/arrsub/$XF"
+layout arrsub "subscript [ACME_Y] of ACME_A at the top level"
+copy tilde; echo 'ACME_H=~root' >> "$WORK/tilde/$XF"
+layout tilde "unquoted ~ in the value of ACME_H at the top level"
+copy glob; echo 'ACME_G=( /etc/* )' >> "$WORK/glob/$XF"
+layout glob "unquoted * in the value of ACME_G at the top level"
+copy reserved; echo 'TMOUT=1' >> "$WORK/reserved/$XF"
+layout reserved "TMOUT at the top level changes how the shell or the programs it starts behave"
+copy reservedps; echo 'OFS' >> "$WORK/reservedps/$P/windows/vars.txt"; echo "\$OFS = ','" >> "$WORK/reservedps/$WL"
+layout reservedps "OFS is an automatic or preference variable of PowerShell"
+copy pshash; printf 'function XHelper {\n    $a = %s#{\n}\nGet-Date\nWrite-Output %s#}\n' "'a'" "'b'" >> "$WORK/pshash/$WL"
+layout pshash "'Get-Date' at the top level runs when the checker loads"
+# the help placeholders of identity.tsv: each once in the first core fragment
+copy helpmark; sed -i 's/{{help-only}}/(e.g. U-01)/' "$WORK/helpmark/posture/src/linux/parts/01-header.sh"
+layout helpmark "needs {{help-only}} once"
 copy libonly; mkdir -p "$WORK/libonly/$X/windows/lib"; printf 'lib/01-x.ps1\n' > "$WORK/libonly/$X/windows/order.txt"
 head -n 2 "$WORK/libonly/$WL" > "$WORK/libonly/$X/windows/lib/01-x.ps1"; printf 'function XHelper { 1 }\n' >> "$WORK/libonly/$X/windows/lib/01-x.ps1"
 layout libonly "windows/order.txt: lists no item"
@@ -241,6 +273,10 @@ out="$(bash "$C" -o "$WORK/prof-ws" --profile 'opsbom-x kisa-2026-unix' 2>&1)"; 
 [ "$rc" = 2 ] && [ "$out" = "[-] unknown profile: opsbom-x kisa-2026-unix (see --list-profiles)" ] && [ ! -e "$WORK/prof-ws" ] ||
   bad "profiles: a profile list split at white space: exit $rc, output [$out]"
 [ "$(bash "$C" --list --profile ' opsbom-x , kisa-2026-unix ' | wc -l)" = 72 ] || bad "profiles: white space around profile ids is not trimmed"
+# control characters of an unknown profile id are printed quoted (printf %q), never raw
+out="$(bash "$C" -o "$WORK/prof-esc" --profile "$(printf 'a\033[31mb\302\233')" 2>&1)"; rc=$?
+[ "$rc" = 2 ] && [ "$out" = "[-] unknown profile: \$'a\\E[31mb\\302\\233' (see --list-profiles)" ] && ! printf '%s' "$out" | LC_ALL=C grep -q '[^[:print:]]' ||
+  bad "profiles: an unknown profile with control characters: exit $rc, output [$(printf '%s' "$out" | od -c | head -n 3)]"
 
 # lists
 want="$(printf 'kisa-2026\t1.0.0\tbaseline\tApache-2.0\t67\t%s\nopsbom-x\t1.0.0\tbaseline\tApache-2.0\t5\t%s' "$(digest "$ROOT/packs/kisa-2026")" "$(digest "$ROOT/packs/opsbom-x")")"
@@ -269,6 +305,10 @@ bash "$C" -o "$WORK/off-dup" --asset-id off --profile ' opsbom-x,opsbom-x' --onl
 [ "$(json "$WORK/off-run/results.json" 'd["baseline"]')" = "{'id': 'OPSBOM-KISA-REF-UNIX-2026', 'extension': 'OPSBOM-X-1'}" ] &&
   [ "$(head -n 1 "$WORK/off-run/summary.txt")" = "opsbom-posture 1.0.0  baseline OPSBOM-KISA-REF-UNIX-2026 + OPSBOM-X-1" ] &&
   grep -q '^Not issued or endorsed by KISA\. ' "$WORK/off-run/summary.txt" || bad "official: baseline ids or notice of the official build"
+# the --help of the official build keeps the examples of its packs (identity.tsv help-only, help-full)
+bash "$C" --help | grep -qxF '  --only IDS         run only these items, comma separated (e.g. U-01,U-18)' &&
+  bash "$C" --help | grep -qxF '  --full             filesystem scans (such as U-15 U-23 U-25) walk every local filesystem' ||
+  bad "official: --help lacks the examples of the official packs"
 
 # testpack
 copy tp; cp -R "$HERE/packs/tst-example" "$WORK/tp/posture/packs/"
@@ -301,6 +341,9 @@ if build tp --packs tst-example --platform linux --out-dir "$WORK/tp-out" >/dev/
   [ "$(json "$WORK/tp-run/results.json" 'd["baseline"]')" = "{'id': ''}" ] && [ "$(head -n 1 "$WORK/tp-run/summary.txt")" = "opsbom-posture 1.0.0  baseline -" ] &&
     ! grep -l KISA "$WORK/tp-run2/results.json" "$WORK/tp-run2/results.csv" "$WORK/tp-run2/summary.txt" "$WORK/tp-run2.log" ||
     bad "testpack: a build of tst-example alone has a baseline id or the KISA notice in its output"
+  # nor anywhere in the checker (comments included), and its --help names no item of the official packs
+  [ "$(grep -c KISA "$T")" = 0 ] || bad "testpack: the checker of tst-example alone has KISA in $(grep -c KISA "$T") lines: $(grep -n KISA "$T" | head -n 3)"
+  bash "$T" --help | grep -q '[UWX]-[0-9]' && bad "testpack: --help of tst-example alone names an item of the official packs: $(bash "$T" --help | grep '[UWX]-[0-9]')"
   # the 5x time limit of an fs-scan item: the item records the arguments of the timeout process that runs it
   copy tl; mkdir -p "$WORK/tl/posture/packs/tst-time"; cp -R "$HERE/packs/tst-example/." "$WORK/tl/posture/packs/tst-time/"
   TL="$WORK/tl/posture/packs/tst-time"; sed -i 's/^id\ttst-example$/id\ttst-time/' "$TL/pack.tsv"; rm -r "$TL/mappings"
@@ -325,7 +368,8 @@ if build tp --packs tst-example --platform linux --out-dir "$WORK/tp-out" >/dev/
   sed 's/^TST-2026-0001/TST-2026-0002/; s/\tfs-scan$/\t-/' "$TW/linux/items/TST-2026-0001/meta.tsv" > "$TW/windows/items/TST-2026-0002/meta.tsv"
   if build tw --packs tst-example --platform windows --out-dir "$WORK/tw-out" >/dev/null 2>&1; then
     W="$WORK/tw-out/posture_check.ps1"
-    { sed -n '1,/^# ---- end of help/p' "$W"; grep -v '^ *#' "$W"; } | grep -q KISA && bad "testpack: the Windows build of tst-example has KISA in its help or code"
+    [ "$(grep -c KISA "$W")" = 0 ] || bad "testpack: the Windows build of tst-example has KISA in $(grep -c KISA "$W") lines: $(grep -n KISA "$W" | head -n 3)"
+    sed -n '1,/^# ---- end of help/p' "$W" | grep -q '\(U\|W\|X\|PC\)-[0-9x]' && bad "testpack: -Help of the Windows build of tst-example names an item of the official packs"
     grep -qx "\$BASELINE_IDS = @{ server = ''; pc = '' }" "$W" && [ "$(sed -n '/^\$NOTICE_KO = @/,/^.@$/p' "$W" | wc -l)" = 2 ] ||
       bad "testpack: the Windows build of tst-example has baseline ids or a Korean notice"
   else

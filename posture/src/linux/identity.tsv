@@ -7,6 +7,8 @@
 #   extension  results.json baseline.extension (left out when empty) and the first line of summary.txt
 #   notice     the last lines of summary.txt
 #   help       the lines of --help after the title line
+#   help-only, help-full  the text of {{help-only}} and {{help-full}} in the --help lines of src/linux/parts/01-header.sh
+#              (one line each)
 pack	key	value
 kisa-2026	baseline	OPSBOM-KISA-REF-UNIX-2026
 opsbom-x	extension	OPSBOM-X-1
@@ -14,3 +16,7 @@ kisa-2026	notice	Automated checks written with reference to the KISA guide (KISA
 -	notice	A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme.
 kisa-2026	help	Read-only Linux configuration check, written with reference to the KISA guide\n(KISA 상세가이드를 참고한 자동 점검 스크립트). Not issued, reviewed or endorsed by KISA or any\nauthority; a result is not a determination under any law, regulation or evaluation scheme.
 -	help	Read-only Linux configuration check. A result is the outcome of an automated check, not a\ndetermination under any law, regulation or evaluation scheme.
+kisa-2026	help-only	(e.g. U-01,U-18)
+-	help-only	(ids as --list prints them)
+kisa-2026	help-full	filesystem scans (such as U-15 U-23 U-25) walk every local filesystem
+-	help-full	filesystem scans (items flagged fs-scan) walk every local filesystem

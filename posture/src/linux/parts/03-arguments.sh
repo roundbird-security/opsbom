@@ -81,6 +81,9 @@ if [ "$PROFILE_SET" = 1 ]; then
     _p="${_rest%%,*}"; _rest="${_rest#*,}"
     _p="${_p#"${_p%%[![:space:]]*}"}"; _p="${_p%"${_p##*[![:space:]]}"}"
     [ -n "$_p" ] || continue
+    # the id is printed with %q quoting when it holds a byte outside printable ASCII, so that a control character of
+    # the argument cannot reach the terminal
+    case "$_p" in *[![:print:]]*) _p="$(printf '%q' "$_p")"; die "unknown profile: $_p (see --list-profiles)" ;; esac
     case "$_p" in *[!a-z0-9._-]*) die "unknown profile: $_p (see --list-profiles)" ;; esac
     _items="$(profile_items "$_p")" || die "unknown profile: $_p (see --list-profiles)"
     case ",$PROFILE_LIST," in *",$_p,"*) continue ;; esac

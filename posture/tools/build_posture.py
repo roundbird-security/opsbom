@@ -17,7 +17,9 @@ Layout (paths below posture/):
                                                    fragments of the selected packs are inserted
   src/<platform>/identity.tsv                      result identifiers, notices and help lines that belong to an
                                                    official pack (see identity()); the first core fragment has one
-                                                   line "# @help-notice" that the help lines of the build replace
+                                                   line "# @help-notice" that the help lines of the build replace,
+                                                   and one {{KEY}} per key of HELP_KEYS that the value of KEY
+                                                   replaces
   packs/official.txt                               first-party packs, one id per line, in build order
   packs/<pack>/pack.tsv                            pack description, key<TAB>value (keys in PACK_KEYS)
   packs/<pack>/profiles/<profile>.tsv              column header "item", then one item id of this pack per line
@@ -37,11 +39,13 @@ ignored; in a list file an entry listed twice is an error. Every file read has L
 be in a pack directory, and no entry in it may be a symbolic link.
 
 Code checks (check_code), on the fragments of the core and the selected packs of each checker: a pack fragment holds
-at its top level only function definitions and assignments of literal values (PowerShell: of the variables in its
-vars.txt); a function is defined once (the core alone may define one twice, in the branches of a condition; PowerShell
-names compare without case, and a pack function has no scope prefix); a pack function is not named like a command
-that the core calls; a top-level variable of a pack is assigned by no other pack and is not one of the core or of the
-CATALOG block.
+at its top level only function definitions and assignments of literal values (sh_top_level, ps_top_level: bash
+NAME() { ...; } or function NAME { ...; } with the body a brace group, and NAME=literal, NAME+=literal, NAME[0]=literal
+or NAME=( literal ... ) with integer subscripts only; PowerShell function NAME { ... } and $NAME = literal for a NAME
+of its vars.txt); no pack assigns a reserved variable of the shell at its top level (reserved_variable); a function
+is defined once (the core alone may define one twice, in the branches of a condition; PowerShell names compare
+without case, and a pack function has no scope prefix); a pack function is not named like a command that the core
+calls; a top-level variable of a pack is assigned by no other pack and is not one of the core or of the CATALOG block.
 
 Every fragment starts with the copyright and SPDX lines (after the shebang in the first core fragment). The first
 fragment keeps them and every other fragment loses them, so the checker carries them once. A pack fragment may
@@ -59,10 +63,13 @@ The CATALOG block of a checker is generated from the selected packs and holds, f
   PACK_VARIABLES  (Windows only) the names in vars.txt of the selected packs, in build order
   BASELINE_ID, EXTENSION_ID, NOTICE (Linux) / BASELINE_IDS, NOTICE_EN, NOTICE_KO (Windows)
                   the values of identity.tsv for the selected packs (identity())
-The block holds each value inside a single-quoted bash string or a PowerShell here-string, so no value may contain '
-(nor | in a row); the values that the checkers copy into results.json without JSON escaping (ids, versions, kinds,
-licenses, digests, flags, profile and reference ids, the identifiers of identity.tsv) are restricted to characters that
-need no escaping there. A value that reaches results.csv (title_en, control) does not start with =, +, -, @, tab or CR.
+Linux holds the rows and the identity values in single-quoted strings (NAME='...') and BUILD_OFFICIAL as 1 or 0;
+Windows holds the rows and the notices in here-strings ($NAME = @'...'@, ended by a line that starts with '@), the
+PACK_VARIABLES names and the BASELINE_IDS values in single-quoted strings inside @( ) and @{ }, and BUILD_OFFICIAL as
+$true or $false. No value may therefore contain ', and no field of a row may contain |, the field separator. The
+values that the checkers copy into results.json without JSON escaping (ids, versions, kinds, licenses, digests,
+flags, profile and reference ids, the identifiers of identity.tsv) are restricted to characters that need no
+escaping there. A value that reaches results.csv (title_en, control) does not start with =, +, -, @, tab or CR.
 
 Pack digest (PACKS, results.json tool.build.packs[].sha256): every regular file below packs/<pack>/, sorted by
 its path relative to that directory (byte order, "/" separators); for each file one line
@@ -119,9 +126,13 @@ ITEM_ID = re.compile(r"[A-Z][A-Z0-9]*(-[A-Z0-9]+)+")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 PACKS_MARK = "@packs"
 # src/<platform>/identity.tsv: the result identifiers and notices that a checker carries only when it is built with
-# the official pack named in the row (see identity()); HELP_MARK in the first core fragment becomes the help notice
-IDENTITY_KEYS = {"linux": ("baseline", "extension", "notice", "help"),
-                 "windows": ("baseline-server", "baseline-pc", "notice-en", "notice-ko", "help")}
+# the official pack named in the row (see identity()); HELP_MARK in the first core fragment becomes the help notice,
+# and each {{help-...}} there becomes the one-line value of that key (HELP_KEYS)
+IDENTITY_KEYS = {"linux": ("baseline", "extension", "notice", "help", "help-only", "help-full"),
+                 "windows": ("baseline-server", "baseline-pc", "notice-en", "notice-ko", "help", "help-only",
+                             "help-baseline", "help-full")}
+HELP_KEYS = {p: tuple(k for k in keys if k.startswith("help-")) for p, keys in IDENTITY_KEYS.items()}
+PLACEHOLDER = re.compile(r"\{\{[^{}\n]*\}\}")
 IDENTITY_ID = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]{0,63})?")
 HELP_MARK = "# @help-notice\n"
 # variables that the generated CATALOG block assigns: they are variables of the core
@@ -577,7 +588,69 @@ class Cmd:
         return self.words[0].static() if self.words else ""
 
 
-ASSIGN = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(\[[^\]]*\])?\+?=")
+# NAME=, NAME+=, NAME[subscript]= (a subscript may hold one level of brackets, as in Z[a[1]]=)
+ASSIGN = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(\[(?:[^\[\]]|\[[^\[\]]*\])*\])?\+?=")
+# [subscript]= or [subscript]+= at the start of an element of an array literal NAME=( ... )
+ELEMENT = re.compile(r"\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\+?=")
+
+
+def arith_names(text):
+    """Variable names that an arithmetic expression assigns (x=1, x+=1, x++, --x)."""
+    return [m.group(1) or m.group(2) for m in ARITH_ASSIGN.finditer(text)]
+
+
+def subscripts(text):
+    """Subscripts (without brackets) of the assignment word text NAME[...]=value: the one of NAME and those of the
+    [...]= elements of an array literal value ( ... ). bash evaluates the subscripts of an indexed array as
+    arithmetic, which can assign variables and, through the value of a variable, run command substitutions."""
+    m = ASSIGN.match(text)
+    if not m:
+        return []
+    out = [m.group(2)[1:-1]] if m.group(2) else []
+    value = text[m.end():]
+    if value.startswith("(") and ")" in value:
+        try:
+            toks = BashLexer(value[1:value.rindex(")")]).tokens()
+        except LexError:
+            return out
+        for kind, val, _ in toks:
+            e = ELEMENT.match(val.static() or "") if kind == "word" else None
+            if e:
+                out.append(e.group(1))
+    return out
+
+
+def unquoted_expansion(word):
+    """The first unquoted character of the assignment word that bash expands although the word holds no $ or
+    backquote: a ~ (tilde expansion looks up a home directory) and, in the elements of an array literal ( ... ),
+    also * ? [ (pathname expansion reads directories); None when there is none. The [N]= of an element is not
+    counted."""
+    text = word.static() or ""
+    m = ASSIGN.match(text)
+    if not m:
+        return None
+    value = text[m.end():]
+    if not value.startswith("("):
+        lits = [v for k, v in word.parts if k == "lit"]
+        lits[0:1] = [lits[0][m.end():]] if lits and lits[0].startswith(text[:m.end()]) else lits[0:1]
+        return "~" if any("~" in v for v in lits) else None
+    try:
+        toks = BashLexer(value[1:value.rindex(")")] if ")" in value else value[1:]).tokens()
+    except LexError:
+        return None
+    for kind, val, _ in toks:
+        if kind != "word":
+            continue
+        lits = [v for k, v in val.parts if k == "lit"]
+        e = ELEMENT.match(lits[0]) if lits else None
+        if e:
+            lits[0] = lits[0][e.end():]
+        bad = next((c for v in lits for c in v if c in "~*?["), None)
+        if bad:
+            return bad
+    return None
+
+
 REDIRECT = re.compile(r"[0-9]*(<<<|<<-|<<|<&|<>|<|>>|>&|>\||>|&>>|&>)")
 RESERVED_OPEN = {"if", "then", "elif", "else", "do", "while", "until", "!", "time", "{"}
 RESERVED_CLOSE = {"fi", "done", "}"}
@@ -590,13 +663,15 @@ class BashCode:
     commands: [Cmd] (also those inside substitutions); functions: {name: line}; assigns: [(name, line, func,
     prefix)] for every assignment, including names given to local / declare / typeset / export / readonly (and the
     target of a -n name reference), read, mapfile, readarray, printf -v, getopts, let, for and select, arithmetic
-    and ${NAME:=value}, where prefix is the literal name of the command the assignment is a prefix of
-    (NAME=value command ...), else None; plain: [(name, line, func, word)] for the assignments that are not the
-    prefix of a command (word is the whole NAME=value word); calls: {function: set of literal command names called
-    in its body}; defs: [(name, line)] of every function definition, in text order."""
+    (also inside the subscripts of NAME[...]= and of the [...]= elements of an array literal) and ${NAME:=value},
+    where prefix is the literal name of the command the assignment is a prefix of (NAME=value command ...), else
+    None; plain: [(name, line, func, word)] for the assignments that are not the prefix of a command (word is the
+    whole NAME=value word); calls: {function: set of literal command names called in its body}; defs: [(name,
+    line)] of every function definition, in text order; problems: [(line, why)] for a function whose body is not a
+    brace group { ...; } that follows the definition (after line breaks only); such a function gets no body."""
 
     def __init__(self, text):
-        self.commands, self.functions, self.assigns, self.plain, self.defs = [], {}, [], [], []
+        self.commands, self.functions, self.assigns, self.plain, self.defs, self.problems = [], {}, [], [], [], []
         self.walk(BashLexer(text).tokens(), None, False)
         self.calls = {}
         for c in self.commands:
@@ -605,8 +680,23 @@ class BashCode:
 
     def walk(self, toks, func, nested):
         """Read one token list; func is the function the list is in, nested tells whether it is a substitution."""
-        cur, mode, cases, braces, pending, fn, prefix = None, None, 0, [], None, func, []
+        cur, mode, cases, braces, fn, prefix = None, None, 0, [], func, []
         i = 0
+
+        def body(j, name, line):
+            """Index after the "{" that opens the body of function name, whose definition ends before token j; the
+            body must be a brace group after line breaks only. Any other body (a subshell, if, case, while, for, ...)
+            is a problem, and j is returned unchanged with no function opened."""
+            nonlocal fn
+            while j < len(toks) and toks[j][:2] == ("op", "\n"):
+                j += 1
+            if j < len(toks) and toks[j][0] == "word" and toks[j][1].static() == "{":
+                braces.append(name)
+                fn = name
+                return j + 1
+            self.problems.append((line, f"function {name}: the body is not a brace group {{ ...; }}; define it as "
+                                        "NAME() { ...; } or function NAME { ...; }"))
+            return j
 
         def finish():
             nonlocal cur
@@ -696,9 +786,7 @@ class BashCode:
             if cur is None:
                 if st in RESERVED_OPEN:
                     if st == "{":
-                        braces.append(pending)
-                        if pending:
-                            fn, pending = pending, None
+                        braces.append(None)
                     i += 1
                     continue
                 if st in RESERVED_CLOSE:
@@ -721,23 +809,26 @@ class BashCode:
                     i += 1
                     continue
                 if st == "function" and i + 1 < len(toks) and toks[i + 1][0] == "word":
-                    pending = toks[i + 1][1].static()
-                    self.functions.setdefault(pending, toks[i + 1][2])
-                    self.defs.append((pending, toks[i + 1][2]))
+                    name, nline = toks[i + 1][1].static(), toks[i + 1][2]
+                    self.functions.setdefault(name, nline)
+                    self.defs.append((name, nline))
                     i += 2
-                    if i + 1 < len(toks) and toks[i][1] == "(" and toks[i + 1][1] == ")":
+                    if i + 1 < len(toks) and toks[i][:2] == ("op", "(") and toks[i + 1][:2] == ("op", ")"):
                         i += 2
+                    i = body(i, name, nline)
                     continue
                 if (st and i + 2 < len(toks) and toks[i + 1][:2] == ("op", "(") and toks[i + 2][:2] == ("op", ")")):
-                    pending = st
                     self.functions.setdefault(st, line)
                     self.defs.append((st, line))
-                    i += 3
+                    i = body(i + 3, st, line)
                     continue
                 first = val.parts[0] if val.parts else ("", "")
                 m = ASSIGN.match(first[1]) if first[0] == "lit" else None
                 if m:
                     prefix.append((m.group(1), line, fn, val))
+                    # arithmetic in the subscripts (Z[KEEP_ADDR=1]=x assigns KEEP_ADDR)
+                    for sub in subscripts(first[1]):
+                        self.assigns += [(n, line, fn, None) for n in arith_names(sub)]
                     i += 1
                     continue
                 cur = Cmd(line, fn, nested)
@@ -754,16 +845,36 @@ class PsCode:
     """Tokens of a PowerShell text: (kind, text, line) with kind word, var, str (the value of a string literal),
     op or nl; comments are dropped. The code of $(...) inside an expandable string is read as tokens too and
     inserted after the string token, between ("op", "$(") and ("op", ")"). functions: {name: (line, index of the
-    body's first token, index after its last)}; start: set of token indexes in command position."""
+    body's first token, index after its last)}; start: set of token indexes in command position; comments: start
+    offsets of the comments outside strings, in text order.
+
+    Comments: PowerShell starts a comment with # only at the start of a token, and where a token starts depends on
+    the mode of its tokenizer. In command arguments a # continues the word, variable, number or operator text before
+    it (Write-Output $a#b and a=#b are one argument each); in an expression it starts a comment after a variable, a
+    number, a member name, an operator or a closing bracket ($C = 1#c). After white space, a string, ; , | & ( ) { }
+    @( @{ $( and a redirection it starts a comment in both modes. The reader follows the statement mode (command or
+    expression, per bracket level) and refuses (LexError) a # or <# directly after other text where its decision
+    would depend on more of PowerShell's grammar than it follows, and a # inside the $( ) of an expandable string;
+    tests/data/ps-comments.json holds the cases checked against the tokenizer of PowerShell."""
     OPS = ("2>&1", "::", "..", "+=", "-=", "*=", "/=", "%=", "++", "--", ">>", "&&", "||", "@(", "@{", "$(",
            "{", "}", "(", ")", "[", "]", ";", ",", "|", "&", "=", "+", "*", "/", "%", "!", "<", ">", ".", ":")
     WORD_END = set(" \t\r\n{}()[];,|&'\"=<>")
-    # a # starts a comment only at the start of a token: at the start of the text or after one of these characters;
-    # elsewhere (a#b, "x"#y, $a#b) it is part of a word, so that no code after it is taken for a comment
-    COMMENT_AFTER = set(" \t\r\n;{}()|,&")
+    # number literals that Windows PowerShell 5.1 and PowerShell 7 both read as one number token (decimal, real and
+    # hexadecimal, the suffixes l and d, a multiplier kb ... pb); other suffixes are numbers in PowerShell 7 only
+    NUMBER = (r"-?(?:(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[lLdD]?|0[xX][0-9a-fA-F]+[lL]?)"
+              r"(?:[kKmMgGtTpP][bB])?")
+    # one number, or a range of numbers (1..2), as the reader keeps it in one word
+    NUMBERS = re.compile(rf"{NUMBER}(?:\.\.{NUMBER})?")
+    # a # right after one of these tokens starts a comment in commands and in expressions (and so does <#)
+    COMMENT_AFTER_OP = {")", "}", ";", ",", "|", "&", "&&", "||", "(", "{", "@(", "@{", "$(", "2>&1"}
+    ASSIGN_OPS = {"=", "+=", "-=", "*=", "/=", "%="}
+    # statement keywords: a statement or block follows / a ( condition ), [type] or option follows / a name follows
+    KW_STATEMENT = {"return", "throw", "exit", "else", "try", "finally", "do", "begin", "process", "end", "dynamicparam"}
+    KW_EXPRESSION = {"if", "elseif", "while", "switch", "foreach", "for", "until", "param", "catch", "trap", "in"}
+    KW_NAME = {"function", "filter", "workflow", "configuration", "class", "enum", "break", "continue", "data", "using"}
 
     def __init__(self, text):
-        self.s, self.toks = text, []
+        self.s, self.toks, self.comments = text, [], []
         self.lex(0, 1, None)
         self.mark()
 
@@ -774,21 +885,121 @@ class PsCode:
         """Append the tokens from i to self.toks; with stop=')' end at the unmatched ')' (subexpression in a
         string). Returns (index after, line)."""
         s, toks, depth = self.s, self.toks, 0
+        # statement mode per bracket level, [mode, opener, flag]: mode "start" (a statement starts), "cmd" (command
+        # name and arguments), "expr" (expression), "key" / "hkey" (a hashtable key starts / was read); flag: a "["
+        # that indexes the value before it, or a "$(" glued to the word before it
+        levels = [["start", None, False]]
+        recent = []            # (kind, text, start, end, glued to the token before) of the last tokens of this call
+        state = {"closed": None, "comment_end": -1}
+
+        def emit(kind, val, start, end):
+            """Append a token and update the statement mode."""
+            last = recent[-1] if recent else None
+            glued = last is not None and last[3] == start
+            lvl, closed = levels[-1], None
+            mode = lvl[0]
+            if kind == "nl" or (kind == "op" and val in (";", "|", "&&", "||")):
+                lvl[0] = "key" if lvl[1] == "@{" else "start"
+            elif kind == "op" and val in ("(", "$(", "@(", "{", "@{", "["):
+                if mode in ("start", "key"):
+                    lvl[0] = "expr" if mode == "start" else "hkey"
+                if val == "[":
+                    flag = glued and (last[0] == "var" or last[1] in (")", "]") or self.member_word(recent))
+                else:
+                    # a$(1) (read as the word a$ and a "(") and $a$(1) continue one argument word in a command
+                    flag = glued and last[0] in ("word", "var", "str") and (val == "$(" or last[1].endswith("$"))
+                levels.append(["key" if val == "@{" else "expr" if val == "[" else "start", val, flag])
+            elif kind == "op" and val in (")", "}", "]"):
+                if len(levels) > 1:
+                    closed = levels.pop()
+            elif kind == "op" and val in self.ASSIGN_OPS:
+                # an assignment in an expression starts its value; at the start of a statement or in command
+                # arguments = is text of a word (=x, a=b)
+                lvl[0] = "start" if mode in ("expr", "hkey") else "cmd"
+            elif mode == "start":
+                if kind == "word":
+                    w = val.lower()
+                    lvl[0] = ("start" if w in self.KW_STATEMENT else "expr" if w in self.KW_EXPRESSION
+                              else "cmd" if w in self.KW_NAME or not self.NUMBERS.fullmatch(val) else "expr")
+                else:
+                    lvl[0] = "cmd" if (kind, val) in (("op", "&"), ("op", ".")) else "expr"
+            elif mode == "key":
+                lvl[0] = "hkey"
+            state["closed"] = closed
+            toks.append((kind, val, line))
+            recent.append((kind, val, start, end, glued))
+            del recent[:-3]
+
+        def hash_comment(i, word):
+            """True when the # at i starts a comment, False when it continues a token; word is the text of the word
+            that the # is in (from its start up to the #), or None when the # starts a token. Raises LexError where
+            PowerShell decides by grammar that this reader does not follow."""
+            if i == 0 or s[i - 1] in " \t\r\n" or state["comment_end"] == i:
+                return True
+            mode = levels[-1][0]
+            unsure = f"a # directly after {s[max(0, i - 12):i]!r}: whether PowerShell reads a comment here depends " \
+                     "on its grammar; put white space before a comment, or quote a # that belongs to a word"
+            if word is not None:
+                if mode == "start" and self.NUMBERS.fullmatch(word):
+                    return True
+                if mode == "start" and (word[0].isalpha() or word[0] in "_\\/") and word.lower() not in (
+                        self.KW_STATEMENT | self.KW_EXPRESSION | self.KW_NAME):
+                    return False
+                if mode == "cmd":
+                    if self.member_word(recent, i - len(word)):
+                        return True
+                    if word.startswith("-"):
+                        return word.endswith(":")
+                    if word[0] != "@":
+                        return False
+                if mode == "expr" and (self.NUMBERS.fullmatch(word) or word.startswith("-")
+                                       or self.member_word(recent, i - len(word))):
+                    return True
+                self.fail(line, unsure)
+            kind, val, _, _, glued = recent[-1] if recent else ("", "", 0, 0, False)
+            closed = state["closed"]
+            if kind == "str" and not (mode == "cmd" and glued):
+                return True
+            if kind == "var" and mode in ("cmd", "expr"):
+                return mode == "expr"
+            if kind == "op":
+                if val in self.COMMENT_AFTER_OP or re.fullmatch(r"[0-9*]?>>?", val):
+                    if not (val == ")" and closed and closed[2] and mode == "cmd"):
+                        return True
+                elif val == "]":
+                    if closed and closed[1] == "[" and (closed[2] or mode == "expr"):
+                        return True
+                elif val in self.ASSIGN_OPS:
+                    return mode != "cmd"
+                elif mode == "expr":
+                    return True
+                elif mode == "cmd" and not (val in (".", "::") and glued):
+                    return False
+            self.fail(line, unsure)
+
         while i < len(s):
             c = s[i]
             if c == "<" and s.startswith("<#", i):
+                if not (i == 0 or s[i - 1] in " \t\r\n" or state["comment_end"] == i
+                        or (recent and recent[-1][0] == "op" and recent[-1][1] in self.COMMENT_AFTER_OP)):
+                    self.fail(line, f"<# directly after {s[max(0, i - 12):i]!r}: PowerShell may read it as part of a "
+                                    "word; put white space before a block comment")
                 j = s.find("#>", i + 2)
                 if j < 0:
                     self.fail(line, "unterminated block comment")
+                if stop is None:
+                    self.comments.append(i)
                 line += s.count("\n", i, j)
-                i = j + 2
+                i = state["comment_end"] = j + 2
                 continue
-            if c == "#" and (i == 0 or s[i - 1] in self.COMMENT_AFTER):
+            if c == "#" and hash_comment(i, None):
+                if stop is None:
+                    self.comments.append(i)
                 j = s.find("\n", i)
                 i = len(s) if j < 0 else j
                 continue
             if c == "\n":
-                toks.append(("nl", "\n", line))
+                emit("nl", "\n", i, i + 1)
                 line += 1
                 i += 1
                 continue
@@ -805,7 +1016,7 @@ class PsCode:
                 if j < 0:
                     self.fail(line, "unterminated here-string")
                 body = s[s.find("\n", i) + 1:j]
-                toks.append(("str", body, line))
+                emit("str", body, i, j + 3)
                 if q == '"':
                     self.inner(body, line)
                 line += s.count("\n", i, j + 3)
@@ -824,7 +1035,7 @@ class PsCode:
                         break
                     buf.append(s[j])
                     j += 1
-                toks.append(("str", "".join(buf), line))
+                emit("str", "".join(buf), i, j + 1)
                 line += s.count("\n", i, j)
                 i = j + 1
                 continue
@@ -852,7 +1063,7 @@ class PsCode:
                     buf.append(ch)
                     j += 1
                 body = "".join(buf)
-                toks.append(("str", body, line))
+                emit("str", body, i, j + 1)
                 self.inner(body, line)
                 line += s.count("\n", i, j)
                 i = j + 1
@@ -862,17 +1073,17 @@ class PsCode:
                     j = s.find("}", i)
                     if j < 0:
                         self.fail(line, "unterminated ${")
-                    toks.append(("var", s[i:j + 1], line))
+                    emit("var", s[i:j + 1], i, j + 1)
                     i = j + 1
                     continue
                 m = re.compile(r"\$([A-Za-z]+:)?[A-Za-z0-9_?^$]+|\$_").match(s, i)
                 if m:
-                    toks.append(("var", m.group(0), line))
+                    emit("var", m.group(0), i, m.end())
                     i = m.end()
                     continue
             m = re.compile(r"([0-9*])(>>|>)").match(s, i) if c in "0123456789*" else None
             if m and not s.startswith("2>&1", i):
-                toks.append(("op", m.group(0), line))
+                emit("op", m.group(0), i, m.end())
                 i = m.end()
                 continue
             op = next((o for o in self.OPS if s.startswith(o, i)), None)
@@ -880,21 +1091,44 @@ class PsCode:
                 if op == ")" and stop == ")" and depth == 0:
                     return i + 1, line
                 depth += 1 if op in ("(", "@(", "$(") else -1 if op == ")" else 0
-                toks.append(("op", op, line))
+                emit("op", op, i, i + len(op))
                 i += len(op)
                 continue
-            j = i
+            j, comment = i, False
             while j < len(s) and s[j] not in self.WORD_END:
+                if s[j] == "#" and j > i and hash_comment(j, s[i:j]):
+                    comment = True
+                    break
                 j += 2 if s[j] == "`" else 1
             j = max(j, i + 1)
-            toks.append(("word", s[i:j], line))   # member names are split off in mark()
+            emit("word", s[i:j], i, j)   # member names are split off in mark()
             i = j
+            if comment:
+                if stop is None:
+                    self.comments.append(i)
+                j = s.find("\n", i)
+                i = len(s) if j < 0 else j
         if stop:
             self.fail(line, "unterminated subexpression")
         return i, line
 
+    @staticmethod
+    def member_word(recent, start=None):
+        """The word that starts at start (default: the last token of recent) follows a "." or "::" that is glued to
+        a variable, a word, a string or a closing bracket before it: a member name ($a.b, [T]::M, $x.y.z)."""
+        if start is None:
+            if not recent or recent[-1][0] != "word":
+                return False
+            recent, start = recent[:-1], recent[-1][2]
+        if len(recent) < 2:
+            return False
+        dot, before = recent[-1], recent[-2]
+        return (dot[0] == "op" and dot[1] in (".", "::") and dot[3] == start and dot[4]
+                and (before[0] in ("var", "word", "str") or before[1] in (")", "]")))
+
     def close_sub(self, i, line):
-        """Index of the ')' that closes the '(' at i inside an expandable string (quotes inside skipped)."""
+        """Index of the ')' that closes the '(' at i inside an expandable string (quotes inside skipped). A # or <#
+        outside the quotes is refused: PowerShell would read a comment there that runs to the end of the line."""
         s, depth, j = self.s, 0, i
         while j < len(s):
             ch = s[j]
@@ -904,6 +1138,8 @@ class PsCode:
                     break
                 j = k + 1
                 continue
+            if ch == "#":
+                self.fail(line, "a # inside $( ) in a string starts a comment there; move the code out of the string")
             depth += 1 if ch == "(" else -1 if ch == ")" else 0
             if depth == 0:
                 return j
@@ -911,7 +1147,7 @@ class PsCode:
         self.fail(line, "unterminated $( in a string")
 
     def inner(self, body, line):
-        """Tokens of every $(...) inside the text of an expandable string."""
+        """Tokens of every $(...) inside the text of an expandable string (a # inside one is refused, close_sub)."""
         j = 0
         while True:
             k = body.find("$(", j)
@@ -921,7 +1157,8 @@ class PsCode:
                 j = k + 2
                 continue
             sub = PsCode.__new__(PsCode)
-            sub.s, sub.toks = body, []
+            sub.s, sub.toks, sub.comments = body, [], []
+            sub.close_sub(k + 1, line)
             end, _ = sub.lex(k + 2, line, ")")
             self.toks.append(("op", "$(", line))
             self.toks.extend(sub.toks)
@@ -1008,16 +1245,75 @@ class PsCode:
 # ---------------------------------------------------------------- top level of a fragment
 PS_NUMBER = re.compile(r"-?[0-9][0-9a-fA-FxX.]*")
 PS_LITERAL_VARS = {"$true", "$false", "$null"}
+# Variables that pack code must not assign anywhere (tools/posturectl.py pack lint, rule core-state, with the
+# exemptions of its PREFIX_ALLOWED): the command search path, the dynamic loader, start-up files, word splitting
+# and globbing, shell options, tracing, the function nesting limit, and the home and temporary directories.
+SH_PROTECTED = {"PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "BASH_ENV", "ENV", "CDPATH", "GLOBIGNORE",
+                "SHELLOPTS", "BASHOPTS", "PS4", "PROMPT_COMMAND", "HOME", "TMPDIR", "BASH_XTRACEFD", "FUNCNEST", "IFS"}
+# Variables that a pack fragment must not assign at its top level, nor list in windows/vars.txt (reserved_variable).
+# bash: SH_PROTECTED; every name that starts with BASH (bash's own variables: BASH_ENV, BASH_CMDS, BASH_ARGV0,
+# BASH_COMPAT, BASHOPTS ...), LC_ (locale categories) or LD_ (dynamic loader); and the shell variables of the bash
+# manual that change how the shell parses, expands, finds and runs commands, reads input, times and traces, or what
+# it passes to the programs it starts.
+SH_RESERVED = SH_PROTECTED | {"EXECIGNORE", "GLOBSORT", "POSIXLY_CORRECT", "LANG", "TIMEFORMAT", "TMOUT", "OPTIND",
+                              "OPTARG", "OPTERR", "SECONDS", "RANDOM", "SRANDOM", "PWD", "OLDPWD", "SHELL", "UID",
+                              "EUID", "PPID", "GROUPS", "HOSTNAME", "TERM"}
+SH_RESERVED_PREFIX = ("BASH", "LC_", "LD_")
+# PowerShell (compared without case): the automatic variables and the preference variables (also every name that
+# ends in "preference") of about_Automatic_Variables and about_Preference_Variables, which change how PowerShell
+# reports errors, formats output, loads modules, binds parameters and runs native commands.
+PS_RESERVED = {v.lower() for v in (
+    "_ $ ? ^ args ConsoleFileName EnabledExperimentalFeatures Error ErrorView Event EventArgs EventSubscriber "
+    "ExecutionContext false foreach FormatEnumerationLimit HOME Host input IsCoreCLR IsLinux IsMacOS IsWindows "
+    "LASTEXITCODE LogCommandHealthEvent LogCommandLifecycleEvent LogEngineHealthEvent LogEngineLifecycleEvent "
+    "LogProviderHealthEvent LogProviderLifecycleEvent Matches MaximumAliasCount MaximumDriveCount MaximumErrorCount "
+    "MaximumFunctionCount MaximumHistoryCount MaximumVariableCount MyInvocation NestedPromptLevel null OFS "
+    "OutputEncoding PID PROFILE PSBoundParameters PSCmdlet PSCommandPath PSCulture PSDebugContext "
+    "PSDefaultParameterValues PSEdition PSEmailServer PSHOME PSItem PSNativeCommandArgumentPassing PSScriptRoot "
+    "PSSenderInfo PSSessionApplicationName PSSessionConfigurationName PSSessionOption PSStyle PSUICulture "
+    "PSVersionTable PWD Sender ShellId StackTrace switch this Transcript true").split()}
+
+
+def reserved_variable(platform, name):
+    """True when name (without $ and scope) is a variable that changes how the shell behaves: SH_RESERVED or a name
+    with one of SH_RESERVED_PREFIX (bash); PS_RESERVED or a name ending in "preference", without regard to case
+    (PowerShell)."""
+    if platform == "linux":
+        return name in SH_RESERVED or name.startswith(SH_RESERVED_PREFIX)
+    n = name.lower()
+    return n in PS_RESERVED or n.endswith("preference")
 
 
 def sh_top_level(code):
-    """Problems [(line, why)] of the code outside the functions of a bash fragment (BashCode): every command
-    (also one inside a substitution or a redirection alone) and every assignment whose value is not literal text.
-    Function definitions and NAME=literal lines are what a fragment may hold at its top level."""
-    out = [(c.line, f"command {(c.words[0].shown() if c.words else 'redirection')!r} at the top level runs when the checker loads")
-           for c in code.commands if c.func is None]
-    out += [(line, f"the value assigned to {name} at the top level is not literal text; it would run when the checker loads")
-            for name, line, func, word in code.plain if func is None and word.static() is None]
+    """Problems [(line, why)] of a bash fragment (BashCode) that would act when the checker loads, or that the
+    reader cannot delimit: a function body that is not a brace group; at the top level every command (also one
+    inside a substitution or a redirection alone), every assignment whose value is not literal text, a subscript
+    other than a non-negative integer literal (NAME[i]= and the [i]= elements of an array literal), an unquoted
+    character that bash expands in a value (unquoted_expansion), and an assignment of a reserved variable
+    (reserved_variable). What a fragment may hold at its top level: function
+    definitions NAME() { ...; } / function NAME { ...; } and NAME=literal, NAME+=literal, NAME[0]=literal and
+    NAME=( literal ... ) assignments."""
+    out = list(code.problems)
+    out += [(c.line, f"command {(c.words[0].shown() if c.words else 'redirection')!r} at the top level runs when the checker loads")
+            for c in code.commands if c.func is None]
+    for name, line, func, word in code.plain:
+        if func is not None:
+            continue
+        text = word.static()
+        if text is None:
+            out.append((line, f"the value assigned to {name} at the top level is not literal text; it would run when the checker loads"))
+            continue
+        bad = next((s for s in subscripts(text) if not re.fullmatch(r"[0-9]+", s)), None)
+        if bad is not None:
+            out.append((line, f"subscript [{bad}] of {name} at the top level: only a non-negative integer literal is "
+                              "accepted (bash evaluates other subscripts as arithmetic when the checker loads)"))
+        char = unquoted_expansion(word)
+        if char:
+            out.append((line, f"unquoted {char} in the value of {name} at the top level: bash expands it when the "
+                              "checker loads (home directory or file names); quote it"))
+    _, top, _ = code_names("linux", code)
+    out += [(line, f"{name} at the top level changes how the shell or the programs it starts behave; a pack does not assign it")
+            for name, line in top.items() if reserved_variable("linux", name)]
     return out
 
 
@@ -1047,14 +1343,20 @@ def ps_statements(code):
 def ps_top_level(code, declared):
     """Problems [(line, why)] of the code outside the function definitions of a PowerShell fragment (PsCode). Only
     "$NAME = value" with NAME in declared (case-insensitive) may stand there, where value is made of strings
-    without subexpressions, numbers, $true, $false, $null, @( ) and @{ key = value } (and commas)."""
+    without subexpressions, numbers, $true, $false, $null, @( ) and @{ key = value } (and commas); NAME, and the name
+    of a $script: or $global: assignment anywhere in the fragment, is not a reserved variable (reserved_variable)."""
     toks, names, out = code.toks, {d.lower() for d in declared}, []
+    _, top, _ = code_names("windows", code)
+    out += [(line, f"${key} changes how PowerShell behaves; a pack does not assign it at the top level or with a scope")
+            for key, line in top.items() if reserved_variable("windows", key)]
     for st in ps_statements(code):
         first = toks[st[0]]
         if not (len(st) > 2 and first[0] == "var" and toks[st[1]][:2] == ("op", "=")):
             out.append((first[2], f"{first[1]!r} at the top level runs when the checker loads; only function definitions and literal assignments of the variables in vars.txt"))
             continue
         name = first[1][1:]
+        if reserved_variable("windows", name):
+            continue
         if name.lower() not in names:
             out.append((first[2], f"${name} is assigned at the top level but is not listed in windows/vars.txt"))
             continue
@@ -1395,6 +1697,9 @@ class Pack:
         bad = next((v for v in self.variables if not VARIABLE.fullmatch(v)), None)
         if bad:
             raise LayoutError(f"{show(path)}: {bad} is not a variable name [A-Z][A-Z0-9_]*")
+        bad = next((v for v in self.variables if reserved_variable("windows", v)), None)
+        if bad:
+            raise LayoutError(f"{show(path)}: {bad} is an automatic or preference variable of PowerShell; a pack does not assign it")
         assigned = set()
         for p in [base / "lib" / n for n in sorted(libs)] + [base / "items" / i / "check.ps1" for i in ids]:
             assigned |= set(ASSIGNED.findall(read_text(p, "fragment")))
@@ -1528,7 +1833,7 @@ def block(packs, platform, official):
     else:
         text += cfg["value"]("BUILD_OFFICIAL", "1" if official else "0")
         text += "".join(cfg["block"](n, lines(ident[k])) for n, k in (("BASELINE_ID", "baseline"), ("EXTENSION_ID", "extension"), ("NOTICE", "notice")))
-    return text, len(rows), ident["help"]
+    return text, len(rows), ident
 
 
 def assemble(platform, packs, official):
@@ -1550,12 +1855,20 @@ def assemble(platform, packs, official):
             raise LayoutError(f"{show(src / 'assembly.txt')}: {entry} is not a fragment name")
     unlisted(src / "parts", set(entries), "fragment")
     check_code(platform, frags)
-    body, count, help_text = block(packs, platform, official)
-    first = frags[0][2]
+    body, count, ident = block(packs, platform, official)
+    first, help_text = frags[0][2], ident["help"]
     if first.count(HELP_MARK) != 1:
         raise LayoutError(f"{show(frags[0][1])}: needs one line {HELP_MARK.strip()} (replaced by the help notice)")
     help_lines = "".join(("# " + l if l else "#") + "\n" for l in help_text.split("\n")) if help_text else ""
-    text = first.replace(HELP_MARK, help_lines) + "".join(f[2] for f in frags[1:])
+    first = first.replace(HELP_MARK, help_lines)
+    for key in HELP_KEYS[platform]:
+        mark = "{{" + key + "}}"
+        if first.count(mark) != 1 or "\n" in ident[key]:
+            raise LayoutError(f"{show(frags[0][1])}: needs {mark} once, and src/{platform}/identity.tsv a one-line value of {key}")
+        first = first.replace(mark, ident[key])
+    if PLACEHOLDER.search(first):
+        raise LayoutError(f"{platform} checker: a {{{{...}}}} placeholder that is not one of {', '.join(HELP_KEYS[platform])} in the first core fragment")
+    text = first + "".join(f[2] for f in frags[1:])
     blocks = list(BLOCK.finditer(text))
     if len(blocks) != 1 or blocks[0].group(2):
         raise LayoutError(f"{platform} checker: needs exactly one empty BEGIN/END CATALOG block in the core fragments")

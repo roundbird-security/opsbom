@@ -133,7 +133,7 @@ Results show them as `refs` (`{"<framework>": ["<ref>", ...]}`). The official pa
 
 **`windows/vars.txt`**: names of the script-level variables (`$NAME = ...` at column 0 in a fragment of the pack)
 that items read. Every name in it is assigned at column 0 in a fragment of the pack, and every such assignment is
-listed. A name listed by two selected packs stops the build. The items run one after another in one runspace;
+listed. A name listed by two selected packs stops the build, and so does a reserved name ("Reserved variables"). The items run one after another in one runspace;
 after an item exceeds its time limit, the runspace is replaced. The runspace receives the variables of the core and
 the variables named in the `vars.txt` files of the built packs; another script-level variable is `$null` there.
 
@@ -150,12 +150,9 @@ the variables named in the `vars.txt` files of the built packs; another script-l
 - **Evidence through `ev` only.** `ev "line"` adds an evidence line; the core masks IP addresses (and the host
   name with `--mask-hostname`), removes control characters and cuts each line at 300 bytes (Windows: characters).
   Do not record secrets, password hashes, key material or command-line arguments.
-- **Only definitions and literals at the top level.** A bash fragment holds at its top level only function
-  definitions and assignments of literal text (`NAME=value` without an expansion or a substitution). A PowerShell
-  fragment holds at its top level only function definitions and `$NAME = value` for a `NAME` listed in
-  `windows/vars.txt`. Such a value is made of strings without subexpressions, numbers, `$true`, `$false`, `$null`,
-  `@( )` and `@{ key = value }`. `tools/build_posture.py` refuses any other code at the top level of a pack
-  fragment. The Linux checker handles
+- **Only definitions and literals at the top level.** A fragment holds at its top level only function
+  definitions and assignments of literal values, in the forms listed under "Top level of a fragment".
+  `tools/build_posture.py` refuses any other code at the top level of a pack fragment. The Linux checker handles
   `--list`, `--list-packs`, `--list-profiles`, `--help` and `--version` and exits before it reaches the pack code.
   The Windows checker runs its file from top to bottom, and the pack code comes before the handling of the options.
   `-List`, `-ListPacks`, `-ListProfiles`, `-Help` and `-Version` therefore define the functions of the packs and
@@ -165,11 +162,78 @@ the variables named in the `vars.txt` files of the built packs; another script-l
   the core calls. It refuses a top-level variable of a pack that another selected pack, the core or the generated
   CATALOG block also assigns. PowerShell names compare without case, and a PowerShell pack function has no scope
   prefix (such as `script:`).
-- **Core state stays the core's.** In a bash fragment, `pack lint` refuses an assignment of a variable of the core
-  (such as `KEEP_ADDR`, `MASK_HOST_RE`, `WORK_DIR`) or of the shell environment (such as `PATH`). In a PowerShell
-  fragment, it refuses `$global:`, `$script:` and `$env:` assignments, an assignment of a variable of the core at the
-  top level, and an assignment of a variable that the core copies into the item runspace inside a function. It
-  refuses a Windows pack function name with a hyphen.
+- **Core state stays the core's.** The variables of the core are the variables that its fragments under `src/`
+  assign at their top level, as `tools/build_posture.py` finds them, and those of the CATALOG block. In a bash
+  fragment, `pack lint` refuses an assignment of any of them at the top level, an assignment of an upper-case one
+  (such as `KEEP_ADDR`, `MASK_HOST_RE`, `WORK_DIR`) inside a function, also through the arithmetic of a subscript
+  (`Z[KEEP_ADDR=1]=x`), and an assignment of a variable of the shell environment (such as `PATH`, `IFS`) anywhere.
+  In a PowerShell fragment, it refuses `$global:`, `$script:` and `$env:` assignments, an assignment of a variable
+  of the core at the top level, and an assignment of a variable that the core copies into the item runspace inside
+  a function. It refuses a Windows pack function name with a hyphen.
+
+## Top level of a fragment
+
+`tools/build_posture.py` reads each pack fragment and refuses the build when the top level of a fragment holds
+anything but the forms below. `pack lint` reports the same problems under the rule `load-time`.
+
+**bash.** At the top level of a fragment, outside the function bodies, only:
+
+- a function definition `NAME() { ...; }`, `NAME () { ...; }`, `function NAME { ...; }` or `function NAME() { ...; }`.
+  The body is a brace group: the `{` follows the name or the `()` on the same line or after line breaks only. A
+  function body of another form is refused, also inside a function;
+- an assignment word without a command: `NAME=VALUE`, `NAME+=VALUE`, `NAME[N]=VALUE`, `NAME[N]+=VALUE`,
+  `NAME=( ELEMENT ... )` or `NAME+=( ELEMENT ... )`, where an element is `VALUE` or `[N]=VALUE`. `N` is a
+  non-negative integer literal. `VALUE` is literal text: unquoted, in `'...'`, in `"..."` or in `$'...'`, without
+  `$NAME`, `${...}`, `$(...)`, backquotes or `$((...))`, and without an unquoted `~`; an element of an array literal
+  also has no unquoted `*`, `?` or `[`. Several assignment words may stand on one line;
+- comments and blank lines.
+
+**PowerShell.** At the top level of a fragment, outside the function bodies, only:
+
+- a function definition `function NAME { ... }`, `function NAME(PARAMETERS) { ... }` or `filter NAME { ... }`
+  (keywords in any case; line breaks may stand before the `{`). `NAME` has no scope prefix (`pack lint` also refuses
+  a hyphen in it);
+- a statement `$NAME = VALUE` for a `NAME` listed in `windows/vars.txt`, where `VALUE` is made of strings (`'...'`,
+  `"..."`, `@'...'@`, `@"..."@`) without a subexpression `$( )`, numbers, `$true`, `$false`, `$null`, `@( ... )`,
+  `@{ KEY = VALUE; ... }` (a key is a word or a string), `( ... )`, commas and line breaks inside the brackets;
+- comments and blank lines.
+
+PowerShell starts a comment with `#` only where a token starts, and where a token starts depends on the mode of its
+tokenizer. In a command argument the `#` continues the text before it (`Write-Output $a#b` and `a=#b` are one
+argument each); in an expression, `#` starts a comment after a variable, a number, a member name, an operator or a
+closing bracket (`$C = 1#c`). After white space, a string, `;`, `,`, `|`, `&`, `(`, `)`, `{`, `}`, `@(`, `@{`, `$(`
+and a redirection it starts a comment in both modes. The reader of the generator follows these rules. Where its
+decision would depend on more of the grammar than it follows, it refuses the fragment (rule `parse`).
+
+**Refused constructs and what to write instead.** These are valid bash or PowerShell, but the generator or the
+readers refuse them in a pack fragment:
+
+| Refused | Reason | Accepted form |
+|---|---|---|
+| a here-document delimiter other than a plain or quoted word of letters, digits and `_`, such as `<<\WORD` | the reader cannot tell where bash ends the document | `<<'WORD'` (no expansion in the document) or `<<WORD` |
+| `declare -A`, `declare`, `typeset`, `readonly`, `export` or `local` at the top level | a command at the top level runs when the checker loads | a plain assignment (`NAME=VALUE`, `NAME=( ... )`); an associative array is declared with `local -A` inside the function that uses it |
+| a function body that is not a brace group, such as `f() ( ... )`, `f() if ...; fi` or `f() [[ ... ]]` | the reader delimits function bodies by their braces | `f() { ( ... ); }`, `f() { if ...; fi; }` |
+| a top-level subscript other than an integer literal, such as `A[key]=v` or `A=( [key]=v )` | bash evaluates the subscript of an indexed array as arithmetic when the checker loads | integer subscripts, an array literal `A=( v1 v2 )`, or an array built inside a function |
+| an unquoted `~` in a top-level value, an unquoted `*`, `?` or `[` in a top-level array literal | bash expands them when the checker loads (home directory, file names) | the same text in quotes |
+| PowerShell `[ordered]@{ ... }`, a typed value such as `[int]1` or `[string[]]@( ... )`, or any other expression at the top level | only literal values stand at the top level | `@{ ... }` and `@( ... )`; an ordered or typed value is built inside a function |
+| PowerShell `#` directly after other text where its meaning depends on the tokenizer mode (`Write-Output a'b'#c`, `Write-Output a[0]#c`, `a<#c#>`), and `#` inside the `$( )` of an expandable string | the reader does not follow that part of the grammar | white space before a comment, a `#` that belongs to a word in quotes, code outside the string |
+
+**Reserved variables.** A fragment does not assign these at its top level (bash), and `windows/vars.txt` does not
+list them (PowerShell, names compared without case); `tools/build_posture.py` holds the lists:
+
+- bash (`SH_RESERVED`, `SH_RESERVED_PREFIX`): every name that starts with `BASH`, `LC_` or `LD_`, and `CDPATH`, `ENV`,
+  `EUID`, `EXECIGNORE`, `FUNCNEST`, `GLOBIGNORE`, `GLOBSORT`, `GROUPS`, `HOME`, `HOSTNAME`, `IFS`, `LANG`, `OLDPWD`,
+  `OPTARG`, `OPTERR`, `OPTIND`, `PATH`, `POSIXLY_CORRECT`, `PPID`, `PROMPT_COMMAND`, `PS4`, `PWD`, `RANDOM`, `SECONDS`,
+  `SHELL`, `SHELLOPTS`, `SRANDOM`, `TERM`, `TIMEFORMAT`, `TMOUT`, `TMPDIR`, `UID`. They change how the shell parses,
+  expands, finds and runs commands, reads input, times and traces, or what it passes to the programs it starts.
+  `pack lint` also refuses an assignment of `SH_PROTECTED` (`PATH`, `IFS`, `HOME`, `TMPDIR`, `BASH_ENV` and others)
+  inside functions, apart from the exemptions of `PREFIX_ALLOWED` ("Static checks").
+- PowerShell (`PS_RESERVED`): every name that ends in `Preference`, and the automatic and preference variables of
+  PowerShell, such as `_`, `args`, `Error`, `ErrorView`, `ExecutionContext`, `false`, `FormatEnumerationLimit`,
+  `HOME`, `Host`, `input`, `LASTEXITCODE`, `Matches`, `MyInvocation`, `null`, `OFS`, `OutputEncoding`, `PID`,
+  `PROFILE`, `PSBoundParameters`, `PSCmdlet`, `PSDefaultParameterValues`, `PSItem`, `PSScriptRoot`, `PWD`,
+  `ShellId`, `StackTrace`, `this` and `true`. A `$script:` or `$global:` assignment of one of them is refused
+  anywhere in a fragment.
 
 ## Static checks
 
@@ -177,8 +241,10 @@ the variables named in the `vars.txt` files of the built packs; another script-l
 one fails. Each finding is one line `FAIL <path>:<line>: [<rule>] <message>`. The code rules read the fragments as
 tokens without comments and do not run them. The wording rules read every line of every file. CI runs the checks
 over the official packs. `tools/build_posture.py` does not run them. In the code of a pack, the generator checks the
-header lines, the item function names, the top-level code and the shared names described under "Item contract", and
-nothing else; `load-time`, `core-state` and `pack-clash` report the same kinds of problems before a build.
+header lines, the item function names, the top level ("Top level of a fragment") and the shared names described
+under "Item contract", and nothing else; `load-time`, `core-state` and `pack-clash` report the same kinds of
+problems before a build, and `pack lint` takes the variables of the core from the generator, so that both refuse
+the same names.
 
 The checks are a list of refused constructs, matched against a simplified reading of bash and PowerShell. Code
 can reach the same effect in a form that the lists do not hold, so a pack can pass the checks and still do what
@@ -202,12 +268,12 @@ they refuse. Passing them does not replace reading the code of the pack.
 | `dynamic-code` | `eval`, `source` and `.`, `exec`, shells, `busybox` and other interpreters (`python`, `perl`, `node` ...), `sudo`, `su`, `doas`, `runuser`, `pkexec`, `alias`, `enable`, `trap`, `systemd-run`, `nsenter`, `unshare`, `chroot`, `setpriv`, `at`, `batch` (`SH_DYNAMIC`); a command name that is not a literal; `mapfile -C`; an `awk` program that is not a literal or uses `system()` or a command pipe, `awk -f`; a `sed` script that is not a literal or cannot be read, `sed -f` and the `e` command and flag; Windows commands such as `Invoke-Expression`, `iex`, `Add-Type`, `Invoke-Command`, `Start-Job`, `Import-Module`, `New-Module`, `Set-Alias`, `Set-Variable`, `Invoke-Item`, `Start-Process`, `powershell`, `cmd`, `wscript`, `rundll32`, `schtasks` (`PS_DYNAMIC_CMD`); `[ScriptBlock]::Create`, `$ExecutionContext`, `[Reflection.Assembly]`, `[Activator]`, `FromBase64String`, `[PowerShell]::Create`, `[runspacefactory]`, encoded commands, `-ComObject`, the `function:`, `variable:` and `alias:` drives; the methods `.Invoke()`, `.InvokeReturnAsIs()`, `.InvokeMember()`, `.InvokeScript()`, `.InvokeCommand()`, `.GetNewClosure()`; a member name chosen at run time (`$x.$m`, `$x.(...)`); dot-sourcing; the call operator `&` with anything but a script block or a literal name |
 | `install` | package managers such as `apt`, `apt-get`, `yum`, `dnf`, `zypper`, `snap`, `apk`, `pip`, `npm`, `gem`, `cargo`, `go` (`SH_INSTALL`), `rpm` and `dpkg` with install or remove options; Windows commands such as `Install-Module`, `Install-Package`, `Save-Module`, `Register-PSRepository`, `Install-WindowsFeature`, `Enable-WindowsOptionalFeature`, `Add-AppxPackage`, `msiexec`, `winget`, `choco`, `wusa` (`PS_INSTALL_CMD`) |
 | `host-change` | commands such as `rm`, `mv`, `cp`, `ln`, `mkdir`, `touch`, `chmod`, `chown`, `chattr`, `setfacl`, `truncate`, `tee`, `useradd`, `usermod`, `kill`, `reboot`, `umount`, `insmod`, `setenforce`, `logger`, `timedatectl`, `mkfs`, `patch`, `git`, `tar`, `unzip`, `docker`, `kubectl` (`SH_CHANGE`); commands with arguments that change the host, such as `systemctl`, `service` and `chkconfig` actions, `crontab` other than `-l`, `sysctl -w`, `mount` with arguments, `iptables`, `nft`, `firewall-cmd` and `ufw` changes, `ip` changes, `date -s`, `dd of=` (`SH_ARGS`); `openssl` output options; output redirection to anything but `/dev/null`, `/dev/stdout`, `/dev/stderr` or a file descriptor; `find -delete`, `-fprint`, `-fls` and `-exec` of such a command; `sed -i` and the `w` command and flag; `print` with `>` or `\|` in `awk`; the cmdlets of the static write guard of `tests/win/unit.ps1` (`Set-ItemProperty`, `New-Item`, `Remove-Item`, `Copy-Item`, `Set-Content`, `Out-File`, `Set-Service`, `Stop-Service`, `Invoke-CimMethod`, `Register-ScheduledTask`, `Set-Location` ...) (`PS_CHANGE_CMD`); their aliases and native programs such as `reg`, `sc.exe`, `net`, `netsh`, `icacls`, `wmic`, `bcdedit`, `auditpol`, `secedit` in command position (`PS_CHANGE_NATIVE`); methods that write, such as `.Delete()`, `.SetValue()`, `.CreateSubKey()`, `.Kill()`, `.Put()`, `.Save()` (`PS_CHANGE_MEMBER`); a static method of an `[IO.*]` or `[Microsoft.Win32.*]` type that is not in the read-only list (`PS_STATIC_READONLY`); a property assignment; redirection to anything but `$null` |
-| `core-state` | a function named like a function or command of the core, or (bash) like a builtin or keyword; an assignment of a variable of the core or of `PATH`, `LD_PRELOAD`, `BASH_ENV`, `HOME`, `TMPDIR` and similar (`SH_PROTECTED`); `cd`, `pushd`, `popd`, `umask`, `set` (except `set --`), `shopt`, `ulimit`, `unset`; Windows: a function name with a scope prefix or a hyphen, `$global:`, `$script:` and `$env:` assignments, an assignment of a variable of the core at the top level, and an assignment of a variable that the core copies into the item runspace inside a function |
-| `load-time` | what `tools/build_posture.py` refuses at the top level: in bash a command (also inside a substitution) or an assignment whose value is not literal text; in PowerShell anything but `$NAME = value` with a literal value for a `NAME` listed in `windows/vars.txt` |
+| `core-state` | a function named like a function or command of the core, or (bash) like a builtin or keyword; an assignment of a variable of the core (any at the top level of a fragment, an upper-case one in a function, also through the arithmetic of a subscript) or of `PATH`, `LD_PRELOAD`, `BASH_ENV`, `HOME`, `TMPDIR`, `IFS` and similar anywhere (`SH_PROTECTED` of `tools/build_posture.py`); `cd`, `pushd`, `popd`, `umask`, `set` (except `set --`), `shopt`, `ulimit`, `unset`; Windows: a function name with a scope prefix or a hyphen, `$global:`, `$script:` and `$env:` assignments, an assignment of a variable of the core at the top level, and an assignment of a variable that the core copies into the item runspace inside a function |
+| `load-time` | what `tools/build_posture.py` refuses ("Top level of a fragment"): in bash a function body that is not a brace group, and at the top level a command (also inside a substitution), an assignment whose value is not literal text, a subscript that is not an integer literal, an unquoted `~` (in an array literal also `*`, `?`, `[`) and a reserved variable; in PowerShell anything but function definitions and `$NAME = value` with a literal value for a `NAME` listed in `windows/vars.txt`, and a reserved variable at the top level, with a scope or in `windows/vars.txt` |
 | `pack-clash` | a function or a top-level variable that another pack directory below `packs/` also defines (a pack with the same id, which `pack add --replace` replaces, is not compared) |
 | `wording-cis` | the names of one series of published hardening benchmarks that this project does not refer to (the strings are in `tools/posturectl.py`) |
 | `wording-claim` | the words of `tests/wording_sweep.py`, which claim or imply an official status |
-| `parse` | code that the checks cannot split into tokens (an unterminated quote, string, here-document, here-string, comment or substitution, or an unbalanced bracket) |
+| `parse` | code that the checks cannot split into tokens (an unterminated quote, string, here-document, here-string, comment or substitution, an unbalanced bracket, a here-document delimiter other than a plain or quoted word), and in PowerShell a `#` or `<#` directly after other text where the reader cannot tell whether it starts a comment, and a `#` inside the `$( )` of an expandable string |
 
 The exemptions are named in `tools/posturectl.py`, each with its reason:
 

@@ -7,12 +7,12 @@
 # Usage: sudo bash posture_check.sh [options]
 #   -o, --out DIR      output directory, must not exist (default ./posture-<host>-<UTC time>)
 #   --asset-id ID      record this key instead of the hostname ([A-Za-z0-9._-], up to 64)
-#   --only IDS         run only these items, comma separated (e.g. U-01,U-18)
+#   --only IDS         run only these items, comma separated {{help-only}}
 #   --skip IDS         skip these items
 #   --severity LIST    run only items of these severities: H,M,L
 #   --risk LIST        run only items whose fix has this operational risk: low,medium,high
 #   --profile LIST     run only items of these profiles, comma separated (see --list-profiles)
-#   --full             filesystem scans (such as U-15 U-23 U-25) walk every local filesystem
+#   --full             {{help-full}}
 #                      (default: system directories)
 #   --keep-addresses   keep IP addresses in evidence (masked by default)
 #   --mask-hostname    replace this host's name with <host> in evidence; needs --asset-id
@@ -28,11 +28,8 @@
 # ---- end of help
 # --help does not print lines 1 to 4; keep the license header and the title line above at four lines.
 #
-# Items come from packs built into this file (--list-packs; tools/build_posture.py). The official build has:
-#   U-01..U-67  pack kisa-2026: automated checks written with reference to the Unix server section of
-#               the KISA critical information infrastructure technical vulnerability analysis and
-#               evaluation guide, 2026 edition (item codes, titles and grades follow the guide)
-#   X-01..X-05  pack opsbom-x: opsbom extension items (container runtime, SSH, credentials, exposure)
+# Items come from packs built into this file (tools/build_posture.py): --list-packs prints the packs, --list-profiles
+# their profiles and --list their items.
 # The selection is --profile AND --severity AND --risk AND --only, minus --skip. --risk also accepts L,M,H.
 # An unknown profile is a usage error, found before anything is checked.
 #
@@ -45,7 +42,7 @@
 # re-executing this file under timeout with the internal options --run-one ID --work DIR. The child
 # writes ID.status, ID.summary and ID.evidence into the work directory; the main process assembles
 # results.json, results.csv and summary.txt from them and removes the work directory. Filesystem scans
-# (items flagged fs-scan in the catalog: U-15 U-23 U-25) get 5x the time limit. Without the timeout command,
+# (items flagged fs-scan in the catalog) get 5x the time limit. Without the timeout command,
 # or when the script is not run from a file, items run in a subshell without a time limit and the
 # filesystem scans are not run (MANUAL). Keep this file in a directory that only root can write to: each
 # item re-executes it.

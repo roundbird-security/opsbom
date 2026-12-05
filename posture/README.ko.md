@@ -154,8 +154,9 @@ sudo bash posture_check.sh -o /root/posture-H01 --asset-id H01
 | `baseline.extension`(`opsbom-x` 점검 묶음) | `OPSBOM-X-1` | 필드를 기록하지 않음 |
 | `summary.txt` 끝의 고지 문구(`kisa-2026` 점검 묶음) | KISA 상세가이드를 언급하는 고지 문구 | "A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme." |
 | `--help`의 사용법 앞 문구(`kisa-2026` 점검 묶음) | KISA 상세가이드를 언급하는 문구 | 위 행의 일반 고지 문구 |
+| `--help`의 `--only`, `--full` 예시(`kisa-2026` 점검 묶음) | 점검 묶음의 항목을 예로 듦 | 항목을 예로 들지 않음 |
 
-`kisa-2026` 점검 묶음 없이 생성한 점검 스크립트의 `results.json`, `results.csv`, `summary.txt`, 표준 오류 로그, `--help` 출력에는 KISA 관련 문구가 나타나지 않습니다.
+`kisa-2026` 점검 묶음 없이 생성한 점검 스크립트의 `results.json`, `results.csv`, `summary.txt`, 표준 오류 로그, `--help` 출력에는 KISA 관련 문구가 나타나지 않으며, 점검 스크립트 파일에도 `KISA` 문자열이 없습니다.
 
 posture 디렉터리의 점검 묶음 구조로 생성한 점검 스크립트는 다음 필드를 기록합니다. 릴리스 1.0.0의 결과에는 이 필드가 없습니다. 릴리스 1.0.0과 함께 게시한 스키마 파일은 정의하지 않은 필드를 허용하지 않으므로, 이 필드가 있는 결과를 거부합니다. 결과는 그 결과를 기록한 점검 스크립트와 같은 리비전의 `schema/posture-result.schema.json`으로 검증합니다.
 
@@ -179,16 +180,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File posture_check.ps1 -o C:\post
 - 관리자 권한 콘솔에서 실행해야 전체 결과를 얻습니다. 일반 사용자로 실행해도 완료되며, 관리자 권한이 필요한 항목은 `MANUAL`로 기록됩니다.
 - 결과 디렉터리 옵션은 `-OutputDir DIR`이고 `-o DIR`로 줄여 지정합니다. 나머지 옵션은 Linux와 같은 뜻이며 이름만 다릅니다(`-AssetId`, `-Severity`, `-Risk`, `-Only`, `-Skip`, `-Profile`, `-Full`, `-KeepAddresses`, `-MaskHostname`, `-Timeout`, `-List`, `-ListProfiles`, `-ListPacks`, `-Version`, `-Help`). `-Help`는 `-h`, `-?`로도 지정합니다. `-Profile`은 `-Baseline`으로 선택한 항목 안에서 적용되며, 값은 Linux와 같은 방식으로 쉼표로 나누고 앞뒤 공백을 제거합니다. `-Baseline auto|server|pc`로 서버 항목과 PC 항목을 직접 선택합니다.
 - `-Timeout`의 최댓값은 86400초입니다. 항목은 하나의 실행 공간(runspace)에서 차례로 실행됩니다. 제한 시간을 넘긴 항목은 결과를 기다리지 않고 `MANUAL`로 기록하며, 그 항목은 백그라운드에서 계속 실행될 수 있습니다. 이때 다음 항목부터는 새 실행 공간을 사용합니다.
-- Windows 점검 스크립트는 파일을 위에서 아래로 실행하며, 점검 묶음의 코드가 옵션 처리 부분보다 앞에 있습니다. `tools/build_posture.py`는 Windows 점검 묶음 코드의 최상위에 함수 정의와 `windows/vars.txt`에 등록한 변수의 리터럴 값 지정만 허용합니다. 따라서 `-List`, `-ListPacks`, `-ListProfiles`, `-Help`, `-Version`을 지정하면 점검 묶음의 함수를 정의하고 이 변수에 리터럴 값을 지정한 뒤 출력하고 종료합니다.
+- Windows 점검 스크립트는 파일을 위에서 아래로 실행하며, 점검 묶음의 코드가 옵션 처리 부분보다 앞에 있습니다. `tools/build_posture.py`는 Windows 점검 묶음 코드의 최상위에 함수 정의와 `windows/vars.txt`에 등록한 변수의 리터럴 값 지정만 허용하며, PowerShell의 자동 변수와 기본 설정 변수(preference variable)는 이 변수로 등록할 수 없습니다. 따라서 `-List`, `-ListPacks`, `-ListProfiles`, `-Help`, `-Version`을 지정하면 점검 묶음의 함수를 정의하고 이 변수에 리터럴 값을 지정한 뒤 출력하고 종료합니다.
 - `kisa-2026` 점검 묶음을 포함한 점검 스크립트는 `baseline.id`에 `-Baseline server`일 때 `OPSBOM-KISA-REF-WIN-2026`을, `-Baseline pc`일 때 `OPSBOM-KISA-REF-PC-2026`을 기록합니다. 포함하지 않은 점검 스크립트는 `baseline.id`에 빈 값을 기록하고 `summary.txt` 첫 줄에 `-`를 표시합니다(`src/windows/identity.tsv`). Windows 점검 스크립트는 `baseline.extension`을 기록하지 않습니다.
-- `kisa-2026` 점검 묶음을 포함하면 `summary.txt` 끝에 KISA 상세가이드를 언급하는 영문 고지 문구와 괄호 안의 한국어 문구를 기록합니다. 포함하지 않으면 Linux와 같은 일반 고지 문구만 기록하며, `-Help` 출력에도 KISA 관련 문구가 나타나지 않습니다.
+- `kisa-2026` 점검 묶음을 포함하면 `summary.txt` 끝에 KISA 상세가이드를 언급하는 영문 고지 문구와 괄호 안의 한국어 문구를 기록합니다. 포함하지 않으면 Linux와 같은 일반 고지 문구만 기록하며, `-Help` 출력에는 KISA 관련 문구와 이 점검 묶음의 항목이 나타나지 않고 점검 스크립트 파일에도 `KISA` 문자열이 없습니다.
 - 생성되는 파일, 상태 값, 종료 코드는 Linux와 같습니다. 결과 디렉터리에는 SYSTEM, Administrators, 스크립트를 실행한 사용자만 접근 권한이 있습니다.
 
 ## 점검 묶음과 프로필
 
 - **점검 묶음**: `packs/` 아래의 디렉터리 하나입니다. Linux와 Windows의 점검 코드, 항목별 목록 행, 프로필을 담습니다. 형식은 [packs/README.md](packs/README.md)(영문)에 있습니다.
 - **종류**: `baseline`은 설정을 판정 기준과 비교하는 점검 묶음이고, `advisory`는 알려진 취약점이 호스트에 있는지 확인하는 점검 묶음입니다. `advisory` 점검은 호스트를 조회하기만 해야 하며, 공격 코드를 실행하거나 다른 호스트에 연결해서는 안 됩니다. 종류는 `pack.tsv`에 기록하는 표시일 뿐이며, 점검 스크립트가 이 규칙을 강제하지 않습니다. `pack lint`는 목록에 있는 구문을 찾아 거부하지만 모든 경우를 찾지는 못합니다.
-- **생성기 검사**: `tools/build_posture.py`는 선택한 모든 점검 묶음의 구성을 검사합니다. 또한 함수 정의와 리터럴 값 지정 외의 최상위 코드, 두 번 정의한 함수, 공통 코드가 호출하는 명령과 이름이 같은 점검 묶음 함수, 두 점검 묶음이나 점검 묶음과 공통 코드가 함께 값을 지정하는 최상위 변수를 거부합니다([packs/README.md](packs/README.md), 영문). 네트워크 접근, 동적 코드 실행, 설치, 호스트 변경, 표현에 관한 `pack lint` 규칙은 실행하지 않습니다.
+- **생성기 검사**: `tools/build_posture.py`는 선택한 모든 점검 묶음의 구성을 검사합니다. 또한 함수 정의와 리터럴 값 지정 외의 최상위 코드, 중괄호 묶음이 아닌 bash 함수 본문, 정수 리터럴이 아닌 최상위 첨자, 셸의 동작을 바꾸는 변수에 최상위에서 값을 지정하는 코드, 두 번 정의한 함수, 공통 코드가 호출하는 명령과 이름이 같은 점검 묶음 함수, 두 점검 묶음이나 점검 묶음과 공통 코드가 함께 값을 지정하는 최상위 변수를 거부합니다([packs/README.md](packs/README.md), 영문). 네트워크 접근, 동적 코드 실행, 설치, 호스트 변경, 표현에 관한 `pack lint` 규칙은 실행하지 않습니다.
 - **공식 점검 묶음**: `kisa-2026`(U, W, PC 항목)과 `opsbom-x`(X 항목)이며 `packs/official.txt`에 등록돼 있습니다. 릴리스로 배포하는 점검 스크립트는 이 두 점검 묶음으로만 생성합니다.
 - **프로필**: 점검 묶음 하나에 속한 항목 목록에 이름을 붙인 것입니다. `--profile`(Windows는 `-Profile`)에 프로필 ID를 쉼표로 구분해 지정합니다. 공식 빌드의 프로필은 `kisa-2026-unix`, `kisa-2026-windows`, `kisa-2026-pc`, `opsbom-x`이며, 각 스크립트의 프로필은 `--list-profiles`로 확인합니다. 프로필이 없는 점검 묶음도 생성할 수 있습니다.
 - **점검 묶음은 생성 시점에만 포함됩니다.** `tools/build_posture.py`가 선택한 점검 묶음의 코드를 점검 스크립트 파일에 넣습니다. 점검 스크립트는 실행 중에 점검 묶음 파일을 읽거나 다른 곳의 코드를 불러오지 않습니다.
@@ -221,8 +222,8 @@ python3 tools/posturectl.py pack remove acme-web
 git URL에서 `pack add`를 실행하는 경우의 규칙은 다음과 같습니다.
 
 - `--ref`에는 태그나 전체 커밋 ID를 지정합니다. 축약한 커밋 ID는 거부합니다. 태그나 분기의 이름과 같은 전체 커밋 ID도 거부합니다.
-- URL에는 사용자 정보를 넣을 수 없습니다. ssh 사용자 이름은 허용하며, `packs.lock`에는 기록하지 않습니다.
-- 점검 묶음의 파일은 체크아웃 없이 해당 커밋의 객체에서 기록합니다. 저장소나 git 설정의 필터는 적용되지 않습니다. 점검 묶음 안이나 점검 묶음까지의 경로에 심볼릭 링크나 하위 모듈이 있으면 거부합니다.
+- URL에는 사용자 정보와 쿼리·프래그먼트 부분(`?`, `#`)을 넣을 수 없습니다. ssh 사용자 이름은 허용하며, `packs.lock`에는 기록하지 않습니다.
+- 점검 묶음의 파일은 체크아웃 없이 해당 커밋의 객체에서 기록합니다. 저장소나 git 설정의 필터는 적용되지 않습니다. 점검 묶음 안이나 점검 묶음까지의 경로에 심볼릭 링크나 하위 모듈이 있으면 거부합니다. 파일별 크기(64 KiB), 점검 묶음 전체 크기(4 MiB), 파일 수(2,000개)는 파일을 읽기 전에 해당 커밋의 파일 목록으로 확인합니다.
 - `--path`에는 저장소 안의 점검 묶음 디렉터리를 지정합니다.
 
 중단된 실행이 `packs/.<id>.old`나 `packs/.<id>.new`를 남기면 해당 ID의 `pack add`는 중단되고 `pack verify`는 실패합니다. 두 명령 모두 해당 디렉터리 이름을 출력합니다.

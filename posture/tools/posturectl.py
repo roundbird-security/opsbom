@@ -25,12 +25,13 @@ header "id version kind license source commit sha256" and one tab-separated row 
 source is the absolute directory or the git URL the pack was added from (an ssh user name left out); commit is the
 resolved git commit or "-"; sha256 is the pack digest of tools/build_posture.py.
 
-pack add from a git URL: the URL carries no user information (an ssh user name alone is accepted); --ref is a tag,
-or a full commit id that names no tag or branch (an abbreviated id is refused). The repository is cloned without a
-checkout and the files of the pack are written from the objects of that commit (git ls-tree, git cat-file), so no
-filter, attribute, hook or symbolic link of the repository and no filter of the user's git configuration takes
-effect; a symbolic link or submodule in or on the way to the pack is refused. Only the clone reads the user's git
-configuration (credential helpers).
+pack add from a git URL: the URL carries no user information (an ssh user name alone is accepted) and no query or
+fragment part (? or #); --ref is a tag, or a full commit id that names no tag or branch (an abbreviated id is
+refused). The repository is cloned without a checkout and the files of the pack are written from the objects of
+that commit (git ls-tree, git cat-file), so no filter, attribute, hook or symbolic link of the repository and no
+filter of the user's git configuration takes effect; a symbolic link or submodule in or on the way to the pack is
+refused, and the sizes and the number of the files are checked in the listing before any file is read. Only the
+clone reads the user's git configuration (credential helpers).
 
 A DIR_OR_ID or PACK argument that contains "/" (or is ".") is a directory; otherwise it is the id of a pack below
 packs/. The exemptions of the official packs apply to the directories packs/<official id> of this tree only. Output
@@ -72,6 +73,7 @@ LOCK_COLUMNS = ("id", "version", "kind", "license", "source", "commit", "sha256"
 EXT = {"linux": "sh", "windows": "ps1"}
 MAX_FILE = 64 * 1024        # bytes per pack file
 MAX_PACK = 4 * 1024 * 1024  # bytes per pack
+MAX_FILES = 2000            # files per pack fetched from a git repository
 SPDX_ID = re.compile(r"(LicenseRef-[A-Za-z0-9.-]+|[A-Za-z0-9][A-Za-z0-9.-]*\+?)")
 # names of the CIS benchmarks are refused in every pack file: the project makes no reference to them
 CIS = re.compile(r"\bCIS\s+Benchmarks?\b|cisecurity|\bCIS\s+Level\b", re.I)
@@ -108,8 +110,7 @@ def file_ids():
 
 
 # ---------------------------------------------------------------- code readers (tools/build_posture.py)
-LexError, Word, BashLexer, nested_cmds, Cmd, BashCode, PsCode = (bp.LexError, bp.Word, bp.BashLexer, bp.nested_cmds, bp.Cmd,
-                                                                 bp.BashCode, bp.PsCode)
+LexError, BashCode, PsCode = bp.LexError, bp.BashCode, bp.PsCode
 
 
 # ---------------------------------------------------------------- lint rules
@@ -184,9 +185,9 @@ SH_ARGS = {
     "dpkg": ("install", r"(^|\s)(-[iruPAV]|--(install|unpack|configure|triggers-only|remove|purge|set-selections|clear-selections|update-avail|merge-avail|record-avail|add-architecture|remove-architecture|forget-old-unavail))(\s|$)"),
 }
 PREFIXES = {"command", "builtin", "env", "nice", "ionice", "nohup", "setsid", "stdbuf", "timeout", "xargs", "chrt", "taskset"}
-# variables that pack code must not assign (besides the variables the core assigns at its top level)
-SH_PROTECTED = {"PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "BASH_ENV", "ENV", "CDPATH", "GLOBIGNORE",
-                "SHELLOPTS", "BASHOPTS", "PS4", "PROMPT_COMMAND", "HOME", "TMPDIR", "BASH_XTRACEFD", "FUNCNEST"}
+# variables that pack code must not assign anywhere (besides the variables of the core, core_info); the generator
+# refuses these and more (bp.SH_RESERVED) at the top level of a fragment
+SH_PROTECTED = bp.SH_PROTECTED
 SH_RESULT_VARS = {"R_STATUS", "R_SUMMARY", "EV_FILE", "EV_COUNT", "EV_MAX"}
 # Exemption (core-state): these variables of the core may be set as the prefix of these commands only (the value
 # then holds for that command alone): IFS for the read builtins, the locale for any command ("*").
@@ -467,10 +468,13 @@ class Lint:
                     continue
                 if name in SH_RESULT_VARS:
                     self.add(rel, line, "evidence", f"assigns {name}; record results with res and evidence with ev only")
-                elif name in core["variables"] or name in SH_PROTECTED:
+                # every top-level variable of the core at the top level (as the generator refuses it), the upper-case
+                # ones (the state of the core) also inside functions; lower-case top-level names of the core are
+                # loop variables of its main part
+                elif (name in core["variables"] and (func is None or re.fullmatch(r"[A-Z][A-Z0-9_]*", name))) or name in SH_PROTECTED:
                     self.add(rel, line, "core-state", f"assigns {name}, a variable of the core or of the shell environment")
             for line, why in bp.sh_top_level(code):
-                self.add(rel, line, "load-time", f"{why}; put code in functions")
+                self.add(rel, line, "load-time", why if why.startswith("function ") else f"{why}; put code in functions")
             self.clashes(rel, "linux", code)
             for c in code.commands:
                 self.bash_command(rel, c)
@@ -703,6 +707,9 @@ class Lint:
             for f, calls in ps_calls(code).items():
                 lib_calls.setdefault(f, set()).update(calls)
         recording = recording_set({**core["calls"], **lib_calls})
+        for v in self.ps_variables():
+            if bp.reserved_variable("windows", v):
+                self.add("windows/vars.txt", 0, "load-time", f"{v} is an automatic or preference variable of PowerShell; a pack does not assign it")
         for rel, code in codes.items():
             self.ps_file(rel, code, frags[rel], core, recording)
 
@@ -965,8 +972,9 @@ _CORE = {}
 
 def core_info():
     """Names the pack code is checked against, read from the core fragments under src/: per platform the
-    functions, the commands they call, the variables assigned at the top level (and those of the generated CATALOG
-    block), {function: called names} and (Linux) the file names the core uses below $WORK_DIR."""
+    functions, the commands they call, the top-level variables as the generator finds them (bp.code_names, and the
+    variables of the generated CATALOG block, so that pack lint and tools/build_posture.py refuse the same names),
+    {function: called names} and (Linux) the file names the core uses below $WORK_DIR."""
     if _CORE:
         return _CORE
     for platform, ext in EXT.items():
@@ -975,19 +983,17 @@ def core_info():
         variables |= {v if platform == "linux" else v.lower() for v in bp.BLOCK_VARIABLES[platform]}
         for p in parts:
             text = bp.read_text(p, "fragment")
+            code = bp.read_code(platform, text)
+            _, top, names = bp.code_names(platform, code)
+            variables |= set(top)
+            commands |= names
             if platform == "linux":
                 work_files |= set(CORE_WORK_FILE.findall(text))
-                code = BashCode(text)
                 functions |= set(code.functions)
-                commands |= {c.name() for c in code.commands if c.name()}
-                variables |= {name for name, _, func, _ in code.assigns if func is None and re.fullmatch(r"[A-Z][A-Z0-9_]*", name)}
                 for f, called in code.calls.items():
                     calls.setdefault(f, set()).update(called)
             else:
-                code = PsCode(text)
                 functions |= {f.lower() for f in code.functions}
-                commands |= {t[1].lower() for n, t in enumerate(code.toks) if t[0] == "word" and n in code.start}
-                variables |= {v.lower() for v in bp.ASSIGNED.findall(text) if re.fullmatch(r"[A-Z][A-Z0-9_]*", v)}
                 m = re.search(r"foreach \(\$v in \(@\(([^)]*)\) \+ \$PACK_VARIABLES\)\)", text)
                 if m:
                     runspace |= {v.strip(" '").lower() for v in m.group(1).split(",")}
@@ -1196,10 +1202,10 @@ def validate(directory, pack_id, label=None):
 # ---------------------------------------------------------------- git
 def git(args, cwd=None, fetch=False, binary=False):
     """Run the git program with hooks and interactive prompts disabled and only the https, ssh and file transports
-    allowed; returns stdout (bytes when binary) or raises Fail with git's last error line. Only a fetch (fetch=True)
-    reads the user's git configuration, for credential helpers and URL rewrites; every other command runs without
-    global and system configuration, so that no filter, fsmonitor or other program named there runs on the
-    fetched repository."""
+    allowed; returns stdout (bytes when binary) or raises Fail with git's first "fatal:" or "error:" line (the last
+    line of its error output when there is none). Only a fetch (fetch=True) reads the user's git configuration, for
+    credential helpers and URL rewrites; every other command runs without global and system configuration, so that
+    no filter, fsmonitor or other program named there runs on the fetched repository."""
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TMPDIR")}
     env.update({"GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1", "GIT_ALLOW_PROTOCOL": "https:ssh:file",
                 "GIT_ATTR_NOSYSTEM": "1", "GIT_LFS_SKIP_SMUDGE": "1"})
@@ -1217,8 +1223,9 @@ def git(args, cwd=None, fetch=False, binary=False):
     except subprocess.TimeoutExpired:
         raise Fail(f"git {args[0]} did not finish in 600 s") from None
     if r.returncode != 0:
-        lines = r.stderr.decode("utf-8", "replace").strip().splitlines()
-        raise Fail(f"git {args[0]}: {(lines or [f'exit {r.returncode}'])[-1]}")
+        lines = [l.strip() for l in r.stderr.decode("utf-8", "replace").splitlines() if l.strip()]
+        first = next((l for l in lines if l.startswith(("fatal:", "error:"))), None)
+        raise Fail(f"git {args[0]}: {first or (lines or [f'exit {r.returncode}'])[-1]}")
     return r.stdout if binary else r.stdout.decode("utf-8", "replace")
 
 
@@ -1228,10 +1235,13 @@ SCP_URL = re.compile(r"([A-Za-z0-9._-]{1,64})@([A-Za-z0-9.-]+):([^\s]+)")
 
 def public_url(url):
     """url for packs.lock and messages: the URL of fetch_git without an ssh user name; raises Fail for a URL that
-    fetch_git refuses (any other user information, such as a password or a token, is never accepted)."""
+    fetch_git refuses (any other user information, such as a password or a token, is never accepted, and neither is
+    a query or fragment part: ? or # may carry a token, which packs.lock would record)."""
     if re.search(r"[\s\x00-\x1f\x7f]", url) or url.startswith("-"):
         raise Fail("SOURCE contains white space or a control character")
-    m = re.fullmatch(r"(https|ssh|file)://([^/?#]*)([/?#].*)?", url)
+    if "?" in url or "#" in url:
+        raise Fail("SOURCE: a URL with ? or # (a query or fragment part) is not accepted")
+    m = re.fullmatch(r"(https|ssh|file)://([^/]*)(/.*)?", url)
     if m:
         scheme, authority, rest = m.group(1), m.group(2), m.group(3) or ""
         if "@" in authority:
@@ -1252,9 +1262,7 @@ def public_url(url):
 def resolve_ref(repo, ref):
     """Commit of ref in the fetched repository: a tag, or a full commit id (40 or 64 hex digits) that names no tag
     or branch. An abbreviated id is refused: it may match another object later, and a tag or branch can be named
-    like a commit id."""
-    if not ref or ref.startswith("-") or not re.fullmatch(r"[A-Za-z0-9._/+-]{1,200}", ref):
-        raise Fail("--ref must name a tag or a full commit id")
+    like a commit id. fetch_git has checked the form of ref before the clone."""
 
     def exists(name):
         try:
@@ -1280,16 +1288,16 @@ def extract_tree(repo, commit, subdir, dst):
     """Write the files of the tree of commit below subdir (the whole tree without subdir) into the new directory
     dst, from the objects of the repository (git ls-tree and cat-file): no checkout, so no filter, no attribute and
     no symbolic link of the repository takes effect. A symbolic link, a submodule or an unusual name on the way to
-    or inside the pack is refused."""
+    or inside the pack is refused. The sizes in the listing (ls-tree -l) are checked against the limits per file,
+    per pack and of the file count before any file is read."""
     prefix = subdir.strip("/") + "/" if subdir else ""
-    listing = git(["ls-tree", "-r", "-z", "--full-tree", "--end-of-options", commit], repo, binary=True)
-    os.mkdir(dst, 0o700)
-    count = total = 0
+    listing = git(["ls-tree", "-r", "-l", "-z", "--full-tree", "--end-of-options", commit], repo, binary=True)
+    entries, total = [], 0
     for rec in listing.split(b"\0"):
         if not rec:
             continue
         meta, _, raw = rec.partition(b"\t")
-        mode, kind, oid = meta.decode("ascii").split(" ")
+        mode, kind, oid, size = meta.decode("ascii").split()
         try:
             path = raw.decode("utf-8")
         except UnicodeDecodeError:
@@ -1302,17 +1310,21 @@ def extract_tree(repo, commit, subdir, dst):
         if any(x in ("", ".", "..", ".git") for x in rel.split("/")) or mode not in ("100644", "100755"):
             what = {"120000": "symbolic link", "160000": "submodule"}.get(mode, "entry that is not a regular file")
             raise Fail(f"{shown(rel)}: {what} in the pack" if mode in ("120000", "160000") else f"{shown(rel)}: {what} or unusual name")
-        count += 1
+        total += int(size)
+        if len(entries) >= MAX_FILES or int(size) > MAX_FILE or total > MAX_PACK:
+            raise Fail(f"{shown(rel)}: the pack is larger than {MAX_FILE} bytes per file, {MAX_PACK} bytes or {MAX_FILES} files")
+        entries.append((rel, oid, int(size)))
+    if not entries:
+        raise Fail(f"--path {shown(subdir)}: directory not found in the repository" if subdir else "the repository is empty at that commit")
+    os.mkdir(dst, 0o700)
+    for rel, oid, size in entries:
         data = git(["cat-file", "blob", oid], repo, binary=True)
-        total += len(data)
-        if count > 2000 or len(data) > MAX_FILE or total > MAX_PACK:
-            raise Fail(f"{shown(rel)}: the pack is larger than {MAX_FILE} bytes per file, {MAX_PACK} bytes or 2000 files")
+        if len(data) != size:
+            raise Fail(f"{shown(rel)}: the object has {len(data)} bytes, the listing {size}")
         target = pathlib.Path(dst, *rel.split("/"))
         target.parent.mkdir(parents=True, exist_ok=True)
         with open(target, "xb") as f:
             f.write(data)
-    if not count:
-        raise Fail(f"--path {shown(subdir)}: directory not found in the repository" if subdir else "the repository is empty at that commit")
 
 
 def fetch_git(url, ref, subdir, tmp):
@@ -1436,7 +1448,7 @@ def cmd_pack_add(args):
 def trial_build(ids):
     """Assemble the checkers of ids in memory (nothing is written); raises Fail on a generator error."""
     with tempfile.TemporaryDirectory(prefix="posturectl-build-") as out:
-        ns = argparse.Namespace(packs=",".join(ids), out_dir=out, platform=None, check=True)
+        ns = argparse.Namespace(packs=",".join(ids), out_dir=out, platform=None)
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 bp.generate(ns)

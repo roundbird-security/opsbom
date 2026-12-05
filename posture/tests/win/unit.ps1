@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # opsbom posture tests: unit tests for posture_check.ps1 that need no Windows host (PowerShell 7 anywhere;
-# tests/win/unit.sh runs them in the pinned PowerShell container): parse, encoding, options and exit codes,
-# selection counts against the catalog, profiles and the pack list (-Profile, -ListProfiles, -ListPacks), item
-# flags and the baseline split, the item runspace variables, the result fields added after release 1.0.0 (tool.build,
-# pack, refs, profiles), the baseline ids and notice of the official build, address masking, JSON escaping, item
+# tests/win/unit.sh runs them in the pinned PowerShell container): parse, encoding, the top level of the Windows pack
+# fragments as the PowerShell parser reads them, options and exit codes (an unknown profile with control characters
+# is printed escaped), selection counts against the catalog, profiles and the pack list (-Profile, -ListProfiles,
+# -ListPacks), item flags and the baseline split, the item runspace variables, the result fields added after release
+# 1.0.0 (tool.build, pack, refs, profiles), the baseline ids and the notice that the summary.txt statement of the
+# official build writes (run here with a stub of Write-OutFile), address masking, JSON escaping, item
 # logic with stubbed readers, and a static guard that every write is inside an output helper; also the encoding,
 # fixture guard and secret hashing of the Windows test helpers.
 # Usage: pwsh -NoProfile -File tests/win/unit.ps1 [-Analyzer]
@@ -36,6 +38,30 @@ if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $by
 $nonAscii = @($bytes | Where-Object { $_ -gt 127 }).Count
 if ($nonAscii -eq 0) { Ok 'ASCII only' } else { Bad 'ASCII only' "$nonAscii non-ASCII bytes" }
 if (@($bytes | Where-Object { $_ -eq 13 }).Count -eq 0) { Ok 'LF line endings' } else { Bad 'LF line endings' 'CR found' }
+# the top level of every Windows fragment of the packs of this repository, read by the parser of PowerShell, holds
+# only function definitions and assignments of a variable whose value runs no command, method or subexpression: a
+# cross-check of the reader of tools/build_posture.py, which refuses anything else there
+$L = 'System.Management.Automation.Language'
+$frags = @(Get-ChildItem -Recurse -File -Filter '*.ps1' -Path (Join-Path $root 'packs'), (Join-Path $root 'tests/packs') -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -match '[\\/]windows[\\/](lib|items)[\\/]' })
+$topBad = @()
+foreach ($f in $frags) {
+    $ft = $null; $fe = $null
+    $fa = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$ft, [ref]$fe)
+    $where = $f.FullName.Substring($root.Length + 1)
+    if ($fe.Count -gt 0 -or $fa.ParamBlock -or $fa.BeginBlock -or $fa.ProcessBlock -or $fa.DynamicParamBlock) { $topBad += "${where}: parse error or script block"; continue }
+    foreach ($st in @($fa.EndBlock.Statements)) {
+        $ok = $st -is "$L.FunctionDefinitionAst"
+        if ($st -is "$L.AssignmentStatementAst" -and $st.Left -is "$L.VariableExpressionAst") {
+            $runs = @($st.Right.FindAll({ param($n) $n -is "$L.CommandAst" -or $n -is "$L.InvokeMemberExpressionAst" -or $n -is "$L.SubExpressionAst" -or
+                        $n -is "$L.ScriptBlockExpressionAst" -or $n -is "$L.ConvertExpressionAst" -or
+                        ($n -is "$L.ExpandableStringExpressionAst" -and $n.NestedExpressions.Count -gt 0) }, $true))
+            $ok = $runs.Count -eq 0
+        }
+        if (-not $ok) { $topBad += "${where}:$($st.Extent.StartLineNumber)" }
+    }
+}
+if ($frags.Count -gt 0 -and $topBad.Count -eq 0) { Ok "pack fragments: only functions and literal assignments at the top level ($($frags.Count) files)" } else { Bad 'pack fragments top level' "files=$($frags.Count) $($topBad -join '; ')" }
 
 # ---- catalog counts from the TSV files
 # TsvRows FILE - item rows of a catalog TSV (comment lines and the header skipped) with Id, Severity, Risk
@@ -99,6 +125,8 @@ foreach ($case in @(
     $r = Run $case[1]
     if ($r.Code -eq 2 -and $r.Out -match '^\[-\]') { Ok "exit 2: $($case[0])" } else { Bad "exit 2: $($case[0])" "code $($r.Code): $($r.Out)" }
 }
+$r = Run @('-List', '-Baseline', 'server', '-Profile', "a$([char]27)[31mb$([char]0x9b)")
+if ($r.Code -eq 2 -and $r.Out -ceq '[-] unknown profile: a\x1b[31mb\x9b (see -ListProfiles)') { Ok '-Profile: control characters of an unknown profile are printed as \xHH' } else { Bad '-Profile control characters' "code $($r.Code): $($r.Out -replace '[\x00-\x1f\x7f-\x9f]', '?')" }
 $r = Run @('-List', '-Baseline', 'server', '-Only', 'W-01', '-Timeout', '86400')
 if ($r.Code -eq 0 -and $r.Out.Trim() -match "^W-01`t") { Ok '-Timeout 86400 accepted' } else { Bad '-Timeout 86400' "code $($r.Code): $($r.Out)" }
 
@@ -169,12 +197,21 @@ if ($pfrom -ge 0 -and $pto -gt $pfrom -and $pdup -eq "kisa-2026-windows,kisa-202
 
 # baseline ids and notice of the official build (from src/windows/identity.tsv): the values of release 1.0.0
 $noticeKo = [regex]::Unescape('KISA \uC0C1\uC138\uAC00\uC774\uB4DC\uB97C \uCC38\uACE0\uD55C \uC790\uB3D9 \uC810\uAC80 \uC2A4\uD06C\uB9BD\uD2B8')
-$tail = "`n$NOTICE_EN`n" + $(if ($NOTICE_KO) { "($([regex]::Unescape($NOTICE_KO)))`n" })
-if ($BASELINE_IDS['server'] -ceq 'OPSBOM-KISA-REF-WIN-2026' -and $BASELINE_IDS['pc'] -ceq 'OPSBOM-KISA-REF-PC-2026' -and
+# the statement of the checker that writes summary.txt (found in its syntax tree) runs here with an empty summary and
+# Write-OutFile replaced by a function that returns the text
+$sumCmd = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Write-OutFile' -and
+            $n.Extent.Text -match "'summary\.txt'" }, $true))
+$tail = if ($sumCmd.Count -eq 1) {
+    & {
+        function Write-OutFile([string]$Path, [string]$Text) { if ($Path -eq (Join-Path 'out' 'summary.txt')) { $Text } }
+        $OUT_DIR = 'out'; $sm = New-Object System.Text.StringBuilder
+        . ([scriptblock]::Create($sumCmd[0].Extent.Text))
+    }
+}
+if ($sumCmd.Count -eq 1 -and $BASELINE_IDS['server'] -ceq 'OPSBOM-KISA-REF-WIN-2026' -and $BASELINE_IDS['pc'] -ceq 'OPSBOM-KISA-REF-PC-2026' -and
     $tail -ceq "`nAutomated checks written with reference to the KISA guide.`nNot issued or endorsed by KISA. A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme.`n($noticeKo)`n") {
-    Ok 'official build: baseline ids and the notice of summary.txt are those of release 1.0.0'
-} else { Bad 'official baseline ids and notice' "server=$($BASELINE_IDS['server']) pc=$($BASELINE_IDS['pc']) tail=[$tail]" }
-if ($srcText -match [regex]::Escape('Write-OutFile (Join-Path $OUT_DIR ''summary.txt'') ($sm.ToString() + "`n$NOTICE_EN`n" + $(if ($NOTICE_KO) { "($([regex]::Unescape($NOTICE_KO)))`n" }))')) { Ok 'summary.txt ends with the notice of the build' } else { Bad 'summary notice' 'the summary.txt line differs from the one this test evaluates' }
+    Ok 'official build: baseline ids and the notice that the summary.txt statement of the checker writes are those of release 1.0.0'
+} else { Bad 'official baseline ids and notice' "statements=$($sumCmd.Count) server=$($BASELINE_IDS['server']) pc=$($BASELINE_IDS['pc']) tail=[$tail]" }
 
 # ---- packs, flags and the result fields added after release 1.0.0
 $fsScan = @($rows | Where-Object { Test-Flag $_ 'fs-scan' } | ForEach-Object Id) -join ','

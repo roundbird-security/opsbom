@@ -152,9 +152,10 @@ The baseline ids and the notice depend on the packs built into the checker (`src
 | `baseline.extension` (pack `opsbom-x`) | `OPSBOM-X-1` | absent |
 | last lines of `summary.txt` (pack `kisa-2026`) | the notice that names the KISA guide | "A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme." |
 | `--help` text above the usage (pack `kisa-2026`) | names the KISA guide | carries the general notice of the row above |
+| `--help` examples of `--only` and `--full` (pack `kisa-2026`) | name items of the pack | name no item |
 
 A checker built without pack `kisa-2026` writes no KISA text into `results.json`, `results.csv`, `summary.txt`,
-the log on stderr or the `--help` text.
+the log on stderr or the `--help` text, and its file holds the string `KISA` nowhere.
 
 Checkers built from the packs layout of this directory write the fields below. Results of release 1.0.0 do not
 have them. The schema file published with release 1.0.0 forbids fields that it does not define, so it rejects a
@@ -201,7 +202,8 @@ output files and statuses are the Linux ones:
 
 The Windows checker runs its file from top to bottom, and the code of its packs comes before the handling of the
 options. `tools/build_posture.py` allows only function definitions and literal assignments of the variables in
-`windows/vars.txt` at the top level of a Windows pack fragment. `-List`, `-ListPacks`, `-ListProfiles`, `-Help` and
+`windows/vars.txt` at the top level of a Windows pack fragment, and no automatic or preference variable of
+PowerShell among them. `-List`, `-ListPacks`, `-ListProfiles`, `-Help` and
 `-Version` therefore define the functions of the packs and assign the literal values of those variables before
 they print and exit.
 
@@ -211,8 +213,8 @@ they print and exit.
   `OPSBOM-KISA-REF-PC-2026` for `-Baseline pc`. Without it, `baseline.id` is empty and the first line of
   `summary.txt` shows `-` (`src/windows/identity.tsv`). The Windows checker writes no `baseline.extension`.
 - With pack `kisa-2026`, `summary.txt` ends with the notice that names the KISA guide and a Korean line in
-  parentheses. Without it, `summary.txt` ends with the general notice of the Linux checker, and `-Help` carries no
-  KISA text.
+  parentheses. Without it, `summary.txt` ends with the general notice of the Linux checker, `-Help` carries no
+  KISA text and names no item of the pack, and the file holds the string `KISA` nowhere.
 - `host.osFamily` is `windows`, and `host.domainJoined` tells whether Group Policy may override local settings.
 - The script parses its arguments itself (no `param()` block), is ASCII only, uses LF line endings and
   has no BOM.
@@ -278,10 +280,11 @@ this document.
   another host. The kind is a label; the checker does not enforce it. `pack lint` refuses the constructs it lists
   and can miss others.
 - **Generator checks**: `tools/build_posture.py` checks the layout of every selected pack. It refuses top-level code
-  other than function definitions and literal assignments, a function defined twice, a pack function named like a
-  command that the core calls, and a top-level variable that two packs, or a pack and the core, assign
-  ([packs/README.md](packs/README.md)). It does not run the rules of `pack lint` on network access, dynamic code,
-  installs, host changes and wording.
+  other than function definitions and literal assignments, a bash function body other than a brace group, a
+  top-level subscript other than an integer literal, a top-level assignment of a variable that changes how the shell
+  behaves, a function defined twice, a pack function named like a command that the core calls, and a top-level
+  variable that two packs, or a pack and the core, assign ([packs/README.md](packs/README.md)). It does not run the
+  rules of `pack lint` on network access, dynamic code, installs, host changes and wording.
 - **Official packs**: `kisa-2026` (U-, W- and PC- items) and `opsbom-x` (X- items), listed in
   `packs/official.txt`. The released checkers are built from these packs only.
 - **Profile**: a named list of items of one pack, selected with `--profile` (Windows `-Profile`) and a comma
@@ -333,10 +336,12 @@ python3 tools/posturectl.py pack remove acme-web
 
 - `--ref` is a tag or a full commit id. An abbreviated commit id is refused. A full commit id that is also the name of
   a tag or a branch is refused.
-- The URL carries no user information. An ssh user name is accepted and is not recorded in `packs.lock`.
+- The URL carries no user information and no query or fragment part (`?`, `#`). An ssh user name is accepted
+  and is not recorded in `packs.lock`.
 - The files of the pack are written from the objects of that commit, without a checkout. No filter of the
   repository or of the git configuration takes effect. A symbolic link or a submodule in the pack, or on the way
-  to it, is refused.
+  to it, is refused. The size of each file (64 KiB), of the pack (4 MiB) and the number of files (2000) are checked
+  in the listing of the commit before any file is read.
 - `--path` names the pack directory inside the repository.
 
 When an interrupted run left `packs/.<id>.old` or `packs/.<id>.new`, `pack add` of that id stops and `pack verify`

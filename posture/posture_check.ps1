@@ -29,15 +29,8 @@
 # More: https://github.com/roundbird-security/opsbom/blob/main/posture/README.md
 # ---- end of help
 #
-# Items come from packs built into this file (-ListPacks; tools/build_posture.py). The official build has:
-#   W-01..W-64    pack kisa-2026: automated checks written with reference to the Windows server
-#                 section of the KISA critical information infrastructure technical vulnerability
-#                 analysis and evaluation guide, 2026 edition (item codes, titles and grades follow the guide)
-#   PC-01..PC-18  pack kisa-2026, the same for the PC section (Windows 10 and Windows 11)
-#
-# Notice: automated checks written with reference to the KISA guide. Not issued, reviewed or
-# endorsed by KISA or any authority. A result is the outcome of an automated check, not a
-# determination under any law, regulation or evaluation scheme.
+# Items come from packs built into this file (tools/build_posture.py): -ListPacks prints the packs, -ListProfiles
+# their profiles and -List their items.
 #
 # The selection is the -Baseline items, then -Profile AND -Severity AND -Risk AND -Only, minus -Skip. -Risk also
 # accepts L,M,H. An unknown profile is a usage error, found before anything is checked. -Baseline auto uses the OS
@@ -82,7 +75,7 @@ $EV_MAX = 200
 # ---------------------------------------------------------------- catalog
 # CATALOG: id|severity(H/M/L)|category|policy(1 = needs interview beyond the technical check)|control|risk(L/M/H)|
 #          pack|flags|title
-# severity: importance grade given by the pack (KISA guide for kisa-2026). risk: operational impact of applying the fix
+# severity: importance grade given by the pack. risk: operational impact of applying the fix
 # (catalog/README.md). flags: comma separated; fs-scan = directory walk (5x the time limit), win-server / win-pc = item
 # of -Baseline server / pc only (neither: both).
 # PACKS: id|version|kind|license|items|sha256   PROFILES: profile|pack|ID,ID,...   MAPPINGS: ID|framework|REF,REF,...
@@ -2051,7 +2044,11 @@ if ($null -ne $PROFILE_ARG) {
     $seen = @()
     foreach ($p in @($PROFILE_ARG -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
         $row = Get-BlockRows $PROFILES 3 | Where-Object { $_[0] -ceq $p } | Select-Object -First 1
-        if (-not $row) { Stop-Posture "unknown profile: $p (see -ListProfiles)" }
+        if (-not $row) {
+            # control characters of the argument (C0, DEL and C1) are printed as \xHH, so that they cannot reach the console
+            $shown = -join @($p.ToCharArray() | ForEach-Object { if ([int]$_ -lt 32 -or ([int]$_ -ge 127 -and [int]$_ -le 159)) { '\x{0:x2}' -f [int]$_ } else { [string]$_ } })
+            Stop-Posture "unknown profile: $shown (see -ListProfiles)"
+        }
         if ($seen -contains $p) { continue }
         $seen += $p; $profileSet += @($row[2] -split ',')
     }

@@ -36,7 +36,8 @@ change or otherwise have the right to submit it under that license. There is no 
 - Generated files are not edited by hand: `posture/posture_check.sh`, `posture/posture_check.ps1`,
   `posture/catalog/kisa-*.tsv` and `posture/tests/expect/*.expect` are written by
   `posture/tools/build_posture.py` from `posture/src/` (core fragments and `identity.tsv`) and
-  `posture/packs/`.
+  `posture/packs/`. Text in a core fragment that belongs to one pack (a notice, an item id in a help example)
+  comes from `identity.tsv`, so that a build without that pack does not carry it.
 - The posture tools under `posture/tools/` run on Python 3.9 or later with the standard library only.
 - `posture/packs.lock` and packs other than those of `posture/packs/official.txt` are not committed to this
   repository.
@@ -50,7 +51,9 @@ bash tests/ps1/run.sh                              # Windows collector allowance
 python3 posture/tools/build_posture.py --check     # posture checkers, catalog and expect files match their sources
 python3 posture/tools/build_catalog.py --check     # the same, with the item and control counts
 bash posture/tests/unit-build.sh                   # posture generator, packs, profiles and result fields
-bash posture/tests/unit-posturectl.sh              # posture pack tool and static pack checks; needs git
+bash posture/tests/unit-posturectl.sh              # posture pack tool and static pack checks; needs git (pwsh, or
+                                                   # docker with the PowerShell image of win/unit.sh, also checks
+                                                   # its comment table against the PowerShell tokenizer)
 python3 posture/tools/posturectl.py pack lint kisa-2026 && python3 posture/tools/posturectl.py pack lint opsbom-x
 bash posture/tests/run-tests.sh                    # posture checker in containers; needs docker and python3
 bash posture/tests/unit-mask.sh && bash posture/tests/unit-helpers.sh   # posture masking and helper functions
