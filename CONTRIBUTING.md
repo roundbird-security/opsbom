@@ -59,7 +59,7 @@ ShellCheck, as in the workflow (PSScriptAnalyzer: run the `PSScriptAnalyzer (err
 `.github/workflows/ci.yml` in `pwsh`):
 
 ```sh
-git ls-files -z '*.sh' | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt \
+git ls-files -z '*.sh' ':(exclude)posture/src' ':(exclude)posture/packs' | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt \
   koalaman/shellcheck@sha256:bb596a0d169b85ddd81d8b6d3a2ff6d5baf5fca10b97f575ebc647c3dff62b3d -S warning
 ```
 

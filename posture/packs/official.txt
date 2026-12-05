@@ -1,0 +1,5 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# First-party packs, one id per line, in build order (tools/build_posture.py).
+kisa-2026
+opsbom-x

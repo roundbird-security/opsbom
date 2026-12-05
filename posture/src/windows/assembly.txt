@@ -1,0 +1,15 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# Fragments of posture_check.ps1 in output order (src/windows/parts/); @packs inserts the selected packs.
+01-header.ps1
+02-catalog.ps1
+03-result-helpers.ps1
+04-read-helpers.ps1
+@packs
+05-end-of-items.ps1
+06-output-helpers.ps1
+07-json-csv.ps1
+08-host-facts.ps1
+09-item-runner.ps1
+10-main.ps1
+11-run.ps1

@@ -1,0 +1,9 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# W-17: DefaultShareCheck with AutoShareServer
+function c_W_17 {
+    $d = DefaultShareCheck 'AutoShareServer'
+    if ($d.Shares -lt 0) { if ($d.RegOk) { res 'MANUAL' 'Shares could not be read (run elevated)' } else { res 'FAIL' 'Default administrative shares are recreated at restart (AutoShareServer is not 0)' }; return }
+    if ($d.RegOk -and $d.Shares -eq 0) { res 'PASS' 'Default administrative shares are removed and not recreated'; return }
+    res 'FAIL' "Default administrative shares are present or recreated at restart ($($d.Shares) share(s))"
+}
