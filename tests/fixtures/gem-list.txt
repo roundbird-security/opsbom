@@ -1,0 +1,7 @@
+
+*** LOCAL GEMS ***
+
+bundler (default: 2.4.10, 2.3.0)
+json (default: 2.6.3)
+nokogiri (1.15.4 x86_64-linux)
+rake (13.0.6)

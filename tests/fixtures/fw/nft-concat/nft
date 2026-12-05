@@ -1,0 +1,7 @@
+table inet filter {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		ip saddr . tcp dport { 10.0.0.1 . 22 } accept
+		log prefix "IN-DROP: " counter packets 0 bytes 0 drop
+	}
+}

@@ -1,0 +1,88 @@
+# Contributing
+
+## Issues and pull requests
+
+Issues and pull requests are welcome. For a larger change, please open an issue first so the
+approach can be agreed before you write it.
+Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+## Sign-off (DCO)
+
+Contributions are accepted under the Apache License 2.0, the license of the project. Every commit
+must carry a `Signed-off-by:` line (`git commit -s`), which certifies the
+[Developer Certificate of Origin 1.1](https://developercertificate.org/): that you wrote the
+change or otherwise have the right to submit it under that license. There is no CLA.
+
+## Rules for changes
+
+- Keep the output valid CycloneDX 1.7. Collector-specific values go into
+  `hexamind:obom:` properties; values of the posture report go into
+  `hexamind:posture:` properties.
+- A value that could not be measured is left out or marked as not measured.
+  It must never be reported as `0`, `false` or an empty list.
+- Comments say what is read and from where. Keep them short.
+- `rsbom_builder.ps1`: no BOM, and ASCII only outside comments. The script is also
+  run as `irm <url> | iex`, where Windows PowerShell 5.1 decodes the response as Latin-1.
+- Do not add telemetry or a default upload endpoint.
+- An option is added in three places at once: the parser, the header comment that `--help`
+  prints, and the option table in `docs/reference.md` and `docs/reference.ko.md`. An option that leaves a value out (`--no-...`) gets the
+  same name and the same environment variable in the Linux collector, the Windows collector and
+  the converter.
+- Keep the version constants in step: `RSBOM_BUILDER_VERSION` in both collectors,
+  `CONVERTER_VERSION`, and the version of the three posture scripts.
+- Posture items: follow "Adding or changing an item" in
+  [posture/README.md](posture/README.md), including its wording rule.
+
+## Checks before a change
+
+```sh
+bash -n rsbom_builder.sh && bash -n obom/obom-convert.sh
+bash tests/run.sh                                  # collector and converter fixtures; needs bash and jq
+bash tests/ps1/run.sh                              # Windows collector allowance logic with stubbed cmdlets; needs docker
+python3 posture/tools/build_catalog.py --check     # posture catalog blocks are current
+bash posture/tests/run-tests.sh                    # posture checker in containers; needs docker and python3
+bash posture/tests/unit-mask.sh && bash posture/tests/unit-helpers.sh   # posture masking and helper functions
+python3 posture/tests/wording_sweep.py             # no file under posture/ implies an official status
+bash posture/tests/win/unit.sh                     # Windows posture checker unit tests; needs docker
+bash rsbom_builder.sh && jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.7"' cdx.json
+```
+
+`tests/e2e.sh` runs the real collector and installs stub commands under `/usr/local/sbin`. It
+refuses to run outside a container. Run it as root in a throwaway container:
+
+```sh
+docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 sh -c \
+  'apt-get update -qq && apt-get install -y -qq jq openssl && bash /src/tests/e2e.sh'
+```
+
+ShellCheck, as in the workflow (PSScriptAnalyzer: run the `PSScriptAnalyzer (errors)` step of
+`.github/workflows/ci.yml` in `pwsh`):
+
+```sh
+git ls-files -z '*.sh' | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt \
+  koalaman/shellcheck@sha256:bb596a0d169b85ddd81d8b6d3a2ff6d5baf5fca10b97f575ebc647c3dff62b3d -S warning
+```
+
+The workflow in `.github/workflows/ci.yml` runs on every push and pull request to `main`:
+ShellCheck, PSScriptAnalyzer, `tests/run.sh`, `tests/ps1/run.sh`, the catalog check, the two
+posture unit scripts and the wording sweep. `tests/e2e.sh`, `posture/tests/run-tests.sh`,
+`posture/tests/win/unit.sh` and the Windows VM tests are run by hand. `posture/tests/run-tests.sh`
+keeps the images it builds (`posture-test:*`), and `posture/tests/win/unit.sh` stores the analyzer
+module under `~/.cache/posture-pwsh-modules`.
+
+Do not commit collector output. It describes the machine it ran on.
+
+## Versioning and releases
+
+Versions follow [Semantic Versioning](https://semver.org/). The output contract is the option
+names, the environment variables, the exit codes, the `hexamind:obom:*` property names, the purl
+format and the posture result schema. A change that breaks the contract is a major version, an
+addition is a minor version, and a fix is a patch version.
+
+A released tag and its files are never changed. A defect in a release is fixed in a new version,
+and the notes of each [release](https://github.com/roundbird-security/opsbom/releases) list what
+changed, including security fixes. Only the latest release is supported.
+
+Changes to `.github/`, to the release verification commands or to the key fingerprint in the
+README are made by the maintainers only. Pull requests must not add network calls, downloaded
+code, new runtime dependencies or obfuscated content.

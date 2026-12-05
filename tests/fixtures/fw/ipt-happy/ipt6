@@ -1,0 +1,10 @@
+-P INPUT DROP
+-P FORWARD DROP
+-P OUTPUT ACCEPT
+-A INPUT -m conntrack --ctstate INVALID -j DROP
+-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -i lo -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A INPUT -s 2001:db8::/32 -p tcp -m tcp --dport 443 -j ACCEPT
+-A INPUT -p tcp -m multiport --dports 8000:8010,9090 -j ACCEPT
+-A INPUT -p udp -m udp --dport 53 -j ACCEPT

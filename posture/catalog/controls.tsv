@@ -1,0 +1,30 @@
+# Platform-neutral controls shared by the Unix, Windows and network-device catalogs.
+# default_risk: operational impact of applying the control (L low, M medium, H high), decided by the rule in
+# catalog/README.md. An item may differ from its control's default; the item row then explains why.
+control_id	area	name_en	name_ko	default_risk	nist_800_53	risk_basis_ko
+AUTH-PW	auth	Password policy and storage	비밀번호 정책·저장	L	IA-5(1)	다음 비밀번호 변경부터 적용되고 기존 세션·서비스에 영향이 없음
+AUTH-LOCKOUT	auth	Account lockout	계정 잠금	M	AC-7	잘못된 비밀번호를 쓰는 자동화·서비스 계정이 잠길 수 있음
+AUTH-SESSION	auth	Session timeout	세션 종료	L	AC-12	입력 대기 중인 유휴 세션에만 적용
+AUTH-REMOTE-ADMIN	auth	Remote administrator login	관리자 원격 접속	M	AC-6(2), AC-17	관리자 계정으로 원격 접속하는 자동화가 멈출 수 있음
+AUTH-REMOTE-METHOD	auth	Remote authentication method	원격 로그인 방식	H	IA-2, IA-5	로그인 방식 전환을 마치지 않은 사용자의 접속이 즉시 막힘
+ACCT-LIFECYCLE	account	Account lifecycle	계정 수명 관리	M	AC-2	제거·변경한 계정을 쓰던 작업이 멈출 수 있어 사용 여부 확인이 필요
+ACCT-UNIQUE	account	Unique identifiers	식별자 고유성	M	AC-6, IA-4	식별자 변경 시 파일 소유권과 작업 권한이 함께 바뀜
+ANON-ACCESS	account	Anonymous access restriction	익명 접근 제한	M	AC-14, AC-3	익명 접근에 기대던 구형 시스템 연동이 끊길 수 있음
+PRIV-ADMIN	privilege	Administrative privilege	관리자 권한	M	AC-6	권한을 줄인 계정의 운영 작업이 막힐 수 있음
+PRIV-EXEC	privilege	Privileged execution	특권 실행	M	AC-6, CM-6	특수 권한을 제거한 명령의 기능이 멈출 수 있음
+FILE-SYSCONF	file	System file permissions	시스템 파일 권한	L	AC-3, CM-6	관리용 파일의 권한만 바뀌고 설정 파일 복원으로 즉시 되돌릴 수 있음
+FILE-HYGIENE	file	File hygiene	파일 정리	M	CM-6	삭제·소유자 변경이 데이터에 영향을 줄 수 있어 내용 확인이 필요
+FILE-DEFAULT-PERM	file	Default file permissions	기본 파일 권한	M	CM-6	이후 생성되는 파일의 권한이 바뀌어 공유 작업에 영향
+CRED-PROTECT	credential	Credential protection	자격증명 보호	L	AC-3, IA-5(6)	자격증명 파일의 권한만 바뀜
+SVC-LEGACY	service	Legacy services	레거시 서비스	M	CM-7	사용 중인 곳이 남아 있을 수 있어 중지 전 사용 여부 확인이 필요
+SVC-SHARED-INFRA	service	Shared infrastructure services	공유 기반 서비스	H	CM-7, AC-3	다른 시스템이 기대는 서비스(공유, 계정 확인, 모니터링)라 중지·변경 시 영향이 큼
+SVC-CONFIG	service	Service configuration	서비스 설정	M	CM-6, CM-7	해당 서비스의 일부 기능이나 연동 대상이 제한됨
+NET-ACCESS	network	Network access restriction	네트워크 접근 제한	H	SC-7, AC-17	접속 허용 범위가 바뀌어 누락된 경로가 즉시 차단됨
+NET-CRYPTO	network	Encrypted transport	전송 암호화	H	SC-8	모든 사용자·연동 시스템이 암호화 방식으로 함께 전환해야 함
+PATCH	patch	Security updates	보안 업데이트	M	SI-2	패키지 갱신과 서비스 재시작이 필요
+MALWARE	patch	Malware protection	악성코드 방지	M	SI-3	백신 설치·설정 변경은 제품 배포와 성능 영향 확인이 필요
+NOTICE	notice	Login notice	접속 경고	L	AC-8	경고 문구 표시만 추가
+MEDIA	file	Removable media	이동식 매체	L	MP-7	이동식 매체의 자동 실행·관리 권한만 바뀜
+LOG-TIME	log	Time synchronization	시각 동기화	L	AU-8	기록 시각 기준만 맞춤
+LOG-POLICY	log	Logging policy	로그 정책	L	AU-2, AU-12	기록 항목 추가(저장 용량 확인)
+LOG-PROTECT	log	Log protection	로그 보호	L	AU-9	로그 설정 파일의 권한만 바뀜

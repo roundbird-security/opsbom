@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# opsbom posture tests - Copyright (c) 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# Unit cases for helper functions of posture_check.sh, taken from the checker and run here on sample input:
+# container cgroups, port owners and unlisted owners, sshd Include order, redaction of logging rules, conf() on
+# FIFOs and large files, firewall rule parsing (U-28), the evidence limit of results.json.
+# shellcheck disable=SC2034  # variables are read by the functions taken from the checker
+set -u
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SRC="${POSTURE_CHECK_SH:-$HERE/../posture_check.sh}"
+T="$(mktemp -d -t posture-unit.XXXXXX)"; trap 'rm -rf "$T"' EXIT
+# fn NAME - definition of NAME from the checker (one-line or up to the closing brace at column 0)
+fn() { awk -v n="$1() {" 'index($0, n) == 1 { print; if ($0 ~ /}[[:space:]]*$/) exit; p = 1; next } p { print; if ($0 ~ /^}/) exit }' "$SRC"; }
+for f in container_cgroup port_owner listen_ports port_open procs proc_running unit_state benign_owner svc_on svc_unsure \
+         none_found none_na res redact join_stmts conf sshd_conf_lines sshd_conf_value ipt_input_eval nft_input_eval \
+         fw_zone_accept_src jstr ev_json; do
+  d="$(fn "$f")"; [ -n "$d" ] || { echo "FAIL function $f not found in the checker"; exit 1; }
+  eval "$d"
+done
+fail=0
+ok() { [ "$2" = "$3" ] || { echo "FAIL $1: got [$2], want [$3]"; fail=1; }; }
+
+# container_cgroup: container scopes are left out of the process snapshot, the runtime's own services are not
+while IFS='|' read -r cg want; do
+  if container_cgroup "$cg"; then got=container; else got=host; fi
+  ok "cgroup $cg" "$got" "$want"
+done <<'CASES'
+0::/system.slice/docker.service|host
+0::/system.slice/containerd.service|host
+0::/system.slice/docker-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.scope|container
+12:pids:/docker/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef|container
+0::/machine.slice/libpod-0123abcd.scope/container|container
+0::/kubepods.slice/kubepods-burstable.slice/cri-containerd-0123.scope|container
+0::/system.slice/cri-containerd-abcd.scope|container
+0::/lxc/web1|container
+0::/lxc.payload.web1|container
+0::/user.slice/user-1000.slice/session-3.scope|host
+0::/init.scope|host
+CASES
+
+# port_owner and svc_on: docker-proxy counts as a container process; an unlisted owner leaves the service undecided
+WORK_DIR="$T"; HAS_SYSTEMD=0; EV_FILE="$T/ev"; : > "$EV_FILE"
+ev() { printf '%s\n' "$@" >> "$EV_FILE"; }
+printf 'tcp 8080 any 101\ntcp 22 any 102\ntcp 514 any 103\ntcp 23 any 104\n' > "$T/ports.txt"
+printf '101 41\n102 42\n103 43\n104 44\n' > "$T/sockowners.txt"
+printf '41\tdocker-proxy\t\n42\tdropbear\t\n43\trsyslogd\t\n44\tin.telnetd\t\n' > "$T/procs.tsv"
+ok "port_owner docker-proxy" "$(port_owner tcp 8080)" container
+ok "port_owner dropbear" "$(port_owner tcp 22)" dropbear
+SVC_OTHER=0; SVC_UNCERTAIN=0; R_STATUS=""
+svc_on "" "" "tcp/8080"; ok "svc_on any process, container port" "$?" 1
+svc_on "" "sshd" "tcp/22"; ok "svc_on sshd, dropbear on 22" "$?/$SVC_OTHER" "1/1"
+none_found "No SSH"; ok "none_found with an unlisted owner" "$R_STATUS" MANUAL
+grep -q 'listening tcp/22 by dropbear' "$EV_FILE" || { echo "FAIL evidence names port and owner"; fail=1; }
+SVC_OTHER=0; R_STATUS=""
+svc_on "" "in.rshd" "tcp/514"; ok "svc_on rsyslogd on tcp/514" "$?/$SVC_OTHER" "1/0"
+none_found "No rsh"; ok "none_found with a benign owner" "$R_STATUS" PASS
+SVC_OTHER=0; R_STATUS=""
+svc_on "" "in.telnetd telnetd" "tcp/23"; ok "svc_on listed owner" "$?/$SVC_OTHER" "0/0"
+none_na "No FTP"; ok "none_na without an open port" "$R_STATUS" NA
+
+# sshd fallback parser: an Include at the top is read where it stands, so its first value wins
+mkdir -p "$T/ssh/d"
+printf 'PasswordAuthentication yes\nPermitRootLogin no\n' > "$T/ssh/d/10-top.conf"
+printf 'Include %s/ssh/d/*.conf\nPasswordAuthentication no\nPermitEmptyPasswords no\nMatch User x\nPermitEmptyPasswords yes\n' "$T" > "$T/ssh/sshd_config"
+ok "sshd Include at the top" "$(sshd_conf_value "$T/ssh/sshd_config" passwordauthentication)" yes
+ok "sshd main file value" "$(sshd_conf_value "$T/ssh/sshd_config" permitemptypasswords)" no
+printf 'PasswordAuthentication no\nInclude %s/ssh/d/*.conf\n' "$T" > "$T/ssh/sshd_config2"
+ok "sshd Include after the value" "$(sshd_conf_value "$T/ssh/sshd_config2" passwordauthentication)" no
+printf 'Include %s/ssh/loop.conf\nUseDNS no\n' "$T" > "$T/ssh/loop.conf"
+ok "sshd Include loop is bounded" "$(timeout 20 bash -c "$(fn conf); $(fn sshd_conf_lines); $(fn sshd_conf_value); sshd_conf_value '$T/ssh/loop.conf' usedns")" no
+
+# conf: a FIFO is not opened, a large file is cut at 1 MiB
+mkfifo "$T/fifo"
+ok "conf on a FIFO" "$(timeout 5 bash -c "$(fn conf); conf '$T/fifo'; echo \$?")" 1
+head -c 3000000 /dev/zero | tr '\0' 'a' > "$T/big"
+n="$(conf "$T/big" | wc -c)"; [ "$n" -le 1048577 ] || { echo "FAIL conf read $n bytes of a 3 MB file"; fail=1; }
+
+# redact after join_stmts: parameters on continuation lines are replaced; URL user info and bearer tokens too
+got="$(printf '%s\n' 'auth.* action(type="omelasticsearch" server="h"' '  uid="u" pwd="two SECRETWORD"' '  httpheadervalue="Bearer SECRETTOKEN")' 'local0.* /var/log/x' | join_stmts | redact)"
+case "$got" in *SECRET*) echo "FAIL redact multi-line action: $got"; fail=1 ;; esac
+ok "join_stmts line count" "$(printf '%s\n' "$got" | wc -l)" 2
+got="$(printf '%s\n' 'target "https://loguser:SECRETPW@logs.example/in" pwd="two SECRETWORDS" Authorization: Bearer SECRETTOKEN' | redact)"
+case "$got" in *SECRET*) echo "FAIL redact: $got"; fail=1 ;; esac
+case "$got" in *"https://<not recorded>@logs.example/in"*) ;; *) echo "FAIL redact URL user info: $got"; fail=1 ;; esac
+ok "join_stmts quoted parenthesis" "$(printf '%s\n' 'a action(x=")"' 'y="1")' | join_stmts | wc -l)" 1
+
+# U-28 parsing: accept rules with a source address count only while inbound is dropped by default
+ok "iptables accept from source, policy DROP" "$(printf '%s\n' '*filter' ':INPUT DROP [0:0]' '-A INPUT -s 10.0.0.0/8 -p tcp --dport 22 -j ACCEPT' 'COMMIT' | ipt_input_eval)" "DROP 1 1 1"
+ok "iptables accept from source, policy ACCEPT" "$(printf '%s\n' ':INPUT ACCEPT [0:0]' '-A INPUT -s 10.0.0.0/8 -j ACCEPT' | ipt_input_eval)" "ACCEPT 1 0 1"
+ok "iptables drop from source only" "$(printf '%s\n' ':INPUT DROP [0:0]' '-A INPUT -s 10.9.9.9/32 -j DROP' | ipt_input_eval)" "DROP 1 1 0"
+ok "iptables negated source" "$(printf '%s\n' ':INPUT DROP [0:0]' '-A INPUT ! -s 10.0.0.0/8 -j ACCEPT' | ipt_input_eval)" "DROP 1 1 0"
+ok "iptables final reject rule, ufw chain" "$(printf '%s\n' ':INPUT ACCEPT [0:0]' '-A INPUT -j ufw-before-input' '-A ufw-user-input -s 10.0.0.0/8 -p tcp --dport 22 -j ACCEPT' '-A INPUT -j REJECT --reject-with icmp-host-prohibited' | ipt_input_eval)" "ACCEPT 2 1 1"
+nft_rs() { printf '%s\n' 'table inet filter {' '	chain input {' "		type filter hook input priority filter; policy $1;" "		$2" '	}' '}'; }
+ok "nft accept from source, policy drop" "$(nft_rs drop 'ip saddr 10.0.0.0/8 tcp dport 22 accept' | nft_input_eval)" "1 1 1"
+ok "nft accept from source, policy accept" "$(nft_rs accept 'ip saddr 10.0.0.0/8 tcp dport 22 accept' | nft_input_eval)" "0 1 1"
+ok "nft drop from source only" "$(nft_rs drop 'ip saddr 10.9.9.9 drop' | nft_input_eval)" "1 0 1"
+zone() { printf '<?xml version="1.0" encoding="utf-8"?>\n<zone%s>\n  <short>z</short>\n%s\n</zone>\n' "$1" "$2"; }
+fz() { if zone "$1" "$2" | fw_zone_accept_src; then echo yes; else echo no; fi; }
+ok "firewalld rich rule accept" "$(fz '' '  <rule family="ipv4">
+    <source address="10.0.0.0/8"/>
+    <service name="ssh"/>
+    <accept/>
+  </rule>')" yes
+ok "firewalld rich rule drop" "$(fz '' '  <rule family="ipv4"><source address="10.9.9.9"/><drop/></rule>')" no
+ok "firewalld zone sources" "$(fz '' '  <source address="10.0.0.0/8"/>')" yes
+ok "firewalld drop zone sources" "$(fz ' target="DROP"' '  <source address="10.9.9.9"/>')" no
+
+# ev_json: at most EV_MAX lines and the marker, whatever the evidence file holds
+EV_MAX=200; seq 1 450 | sed 's/^/line /' > "$T/evid"
+got="$(ev_json "$T/evid")"
+ok "ev_json entries" "$(printf '%s' "$got" | grep -o '"[^"]*"' | wc -l)" 201
+case "$got" in *'"... (more lines omitted)"') ;; *) echo "FAIL ev_json marker missing"; fail=1 ;; esac
+seq 1 3 > "$T/evid"; ok "ev_json short" "$(ev_json "$T/evid")" '"1", "2", "3"'
+
+[ "$fail" = 0 ] && echo "helper unit cases ok"
+exit "$fail"

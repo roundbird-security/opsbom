@@ -1,0 +1,25 @@
+# id status [family] - status after a step of fixtures/guards.sh (each run selects its items with --only)
+# services: package lists missing, journald Storage=none, dockerd -H host:port, keyboard-interactive with PAM
+U-45 MANUAL debian
+U-49 MANUAL debian
+U-66 MANUAL
+X-02 FAIL
+X-03 MANUAL
+# exim: exim without exiqgrep, a private key whose mode cannot be read
+U-46 MANUAL
+X-04 MANUAL
+# passwd-unreadable, non-root run: /etc/passwd and /etc/group not readable
+U-05 MANUAL
+U-06 MANUAL
+U-09 MANUAL
+U-10 MANUAL
+U-11 MANUAL
+U-31 MANUAL
+U-32 MANUAL
+X-01 MANUAL
+# find-unsupported and find-missing: the filesystem scans cannot run
+U-15 MANUAL
+U-23 MANUAL
+U-25 MANUAL
+U-26 MANUAL
+U-67 MANUAL

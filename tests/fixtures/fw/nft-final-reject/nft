@@ -1,0 +1,9 @@
+table inet filter {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		ct state established,related accept
+		iifname "lo" accept
+		tcp dport 22 accept
+		reject with icmpx admin-prohibited
+	}
+}

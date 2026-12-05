@@ -1,0 +1,66 @@
+# id status [family] - status after tests/win/fixtures/harden.ps1 on a Windows Server base; family limits the
+# line to bases with that tag (base name, server/pc, en/ko). W-03 stays MANUAL because the test accounts
+# (posture, tester, sshd) exist; W-39 depends on the signature date and is left out; W-37 is PASS only where
+# the base image has no task outside \Microsoft\ (ws2022 and later ship Microsoft Edge update tasks at the root).
+W-01 PASS
+W-02 PASS
+W-03 MANUAL
+W-04 PASS
+W-05 PASS
+W-06 PASS
+W-07 PASS
+W-08 PASS
+W-09 PASS
+W-10 PASS
+W-11 PASS
+W-12 PASS
+W-13 PASS
+W-14 MANUAL
+W-15 PASS
+W-16 PASS
+W-17 PASS
+W-18 PASS
+W-19 MANUAL
+W-20 PASS
+W-21 PASS
+W-22 PASS
+W-23 PASS
+W-24 PASS
+W-25 PASS
+W-26 NA
+W-27 MANUAL
+W-28 PASS
+W-29 MANUAL
+W-30 PASS
+W-31 PASS
+W-32 PASS
+W-33 PASS
+W-34 NA
+W-35 PASS
+W-36 PASS
+W-37 PASS ws2019
+W-38 MANUAL
+W-40 PASS
+W-41 PASS
+W-42 PASS
+W-43 PASS
+W-44 PASS
+W-45 PASS
+W-46 PASS
+W-47 PASS
+W-48 PASS
+W-49 PASS
+W-50 PASS
+W-51 PASS
+W-52 PASS
+W-53 PASS
+W-54 PASS
+W-55 PASS
+W-56 PASS
+W-57 PASS
+W-58 PASS
+W-59 PASS
+W-60 PASS
+W-61 PASS
+W-63 NA
+W-64 PASS

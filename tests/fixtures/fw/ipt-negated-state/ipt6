@@ -1,0 +1,2 @@
+-P INPUT DROP
+-A INPUT -m conntrack ! --ctstate INVALID -j ACCEPT

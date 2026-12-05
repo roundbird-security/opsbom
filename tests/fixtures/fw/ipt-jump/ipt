@@ -1,0 +1,4 @@
+-P INPUT DROP
+-N CUSTOM
+-A INPUT -j CUSTOM
+-A CUSTOM -p tcp -m tcp --dport 22 -j ACCEPT

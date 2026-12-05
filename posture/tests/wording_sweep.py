@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+# opsbom posture wording sweep - Copyright (c) 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+"""Fail when a file under posture/ contains a word that claims or implies an official status.
+
+Usage: python3 tests/wording_sweep.py [ROOT]
+The words are built from code points and pieces so that this file does not match itself. One exception: the title_ko
+column of the U-, W- and PC- rows in catalog/kisa-*.tsv holds the item names of the guide the checks
+refer to, kept as published; that column is not swept (W-59 uses one of the words in its other sense).
+Prints "file:line: text" per hit; exit 1 when there is any.
+"""
+import pathlib
+import re
+import sys
+
+WORDS = [chr(0xCDA9) + chr(0xC871), chr(0xC778) + chr(0xC99D), "compli" + "an(t|ce)", "certi" + "fi(ed|cation)", r"\bmeets? " + "the",
+         r"\bcon" + r"forms?\b", "satis" + "f(y|ies|ied)"]
+PAT = re.compile("|".join(WORDS), re.I)
+ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent.parent)
+hits = 0
+for p in sorted(ROOT.rglob("*")):
+    if not p.is_file() or "__pycache__" in p.parts:
+        continue
+    try:
+        text = p.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        print(f"{p.relative_to(ROOT)}: not UTF-8 text"); hits += 1; continue
+    guide_titles = p.parent.name == "catalog" and re.fullmatch(r"kisa-.*\.tsv", p.name)
+    for n, line in enumerate(text.splitlines(), 1):
+        if guide_titles and re.match(r"(U|W|PC)-\d\d\t", line):
+            f = line.split("\t"); f[7:8] = [""]; line = "\t".join(f)
+        if PAT.search(line):
+            print(f"{p.relative_to(ROOT)}:{n}: {line[:160]}"); hits += 1
+sys.exit(1 if hits else 0)

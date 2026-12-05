@@ -1,0 +1,6 @@
+Active Internet connections (only servers)
+Proto Recv-Q Send-Q Local Address           Foreign Address         State       User       Inode      PID/Program name
+tcp        0      0 0.0.0.0:22              0.0.0.0:*               LISTEN      0          20512      812/sshd
+tcp6       0      0 :::22                   :::*                    LISTEN      0          20514      812/sshd
+udp        0      0 127.0.0.53:53           0.0.0.0:*                           101        18230      640/systemd-resolve
+udp6       0      0 :::5353                 :::*                                115        19001      701/avahi-daemon

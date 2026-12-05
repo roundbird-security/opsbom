@@ -1,0 +1,47 @@
+opsbom
+Copyright (c) 2026 RoundBird Inc. (주식회사 라운드버드)
+
+This product is licensed under the Apache License, Version 2.0 (see the LICENSE file).
+It embeds no third-party code.
+
+The names opsbom, Hexamind and RoundBird and their logos are trademarks of RoundBird Inc.
+The license does not grant permission to use them, except as needed to describe the origin
+of the software (Apache License 2.0, section 6).
+
+Reference material for the posture module (posture/)
+----------------------------------------------------
+
+The posture module is a set of automated checks written with reference to the KISA guide
+(KISA 상세가이드를 참고한 자동 점검 스크립트).
+
+  Guide:     「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」
+  Published: 2025-12-24
+  Source:    https://www.kisa.or.kr/2060204/form?postSeq=22
+  Authors:   Korea Internet & Security Agency (KISA, 한국인터넷진흥원) and the
+             Ministry of Science and ICT (과학기술정보통신부)
+
+- The item catalog under posture/ uses the item codes, item names and importance grades of the
+  guide. Copyright in the guide belongs to its original authors.
+- The guide itself is not redistributed here. The Apache License 2.0 applies to what RoundBird
+  wrote and grants no rights in the guide.
+- The check logic, the English titles and the criterion texts are written by RoundBird. They are
+  not the guide's wording and do not replace it.
+
+No affiliation, no determination
+--------------------------------
+
+opsbom is not issued, reviewed or endorsed by KISA, the Ministry of Science and ICT or any other
+authority, and RoundBird is not affiliated with them.
+
+A posture result is the outcome of an automated check on one host at one time. It is not a
+determination under any law, regulation or evaluation scheme, and a PASS on every item does not
+establish anything beyond the settings that were read.
+
+이 저장소의 posture 모듈은 KISA 상세가이드를 참고한 자동 점검 스크립트입니다. KISA, 과학기술정보통신부
+또는 그 밖의 기관이 발행·검토·보증한 것이 아니며, 라운드버드는 이들 기관과 제휴 관계가 없습니다.
+점검 결과는 한 시점에 한 호스트를 자동으로 점검한 결과이며, 법령·규정·평가 제도에 따른 판정이
+아닙니다. 모든 항목이 PASS여도 읽은 설정 값 이상의 사실을 나타내지 않습니다.
+
+CODE_OF_CONDUCT.md is the Contributor Covenant, version 2.1
+(https://www.contributor-covenant.org/version/2/1/code_of_conduct.html), used under the
+Creative Commons Attribution 4.0 International license. It is not covered by the Apache License.

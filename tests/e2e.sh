@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# opsbom tests - Copyright (c) 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# End-to-end checks of rsbom_builder.sh: runs the real collector. For a throwaway container only (root, no host mounts to keep).
+# Usage: bash tests/e2e.sh [BUILDER]   - needs bash, jq, and a writable /usr/local/sbin for the stub commands
+#   The upload cases also need openssl 1.1.1 or later (curl is a stub); without it they are skipped.
+set -u
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BUILDER="${1:-$(dirname "$HERE")/rsbom_builder.sh}"
+if [ ! -e /.dockerenv ] && [ ! -e /run/.containerenv ]; then echo "e2e.sh runs the collector and installs stub commands: use a throwaway container" >&2; exit 2; fi
+if [ "$(id -u)" != "0" ]; then echo "e2e.sh needs root inside the container" >&2; exit 2; fi
+W="$(mktemp -d)"; PASS=0; FAIL=0
+ok() { if [ "$2" = "$3" ]; then PASS=$((PASS + 1)); echo "ok    $1"; else FAIL=$((FAIL + 1)); printf 'FAIL  %s\n      want: %s\n      got:  %s\n' "$1" "$2" "$3"; fi; }
+
+# Stub ss (fixed listeners) and stub gem (records whether the key reached a child environment)
+mkdir -p /usr/local/sbin
+cat > /usr/local/sbin/ss <<'S'
+#!/bin/sh
+printf 'tcp   LISTEN 0      128          0.0.0.0:22        0.0.0.0:*\n'
+printf 'tcp   LISTEN 0      128             [::]:22           [::]:*\n'
+printf 'tcp   LISTEN 0      128        127.0.0.1:5432      0.0.0.0:*\n'
+printf 'udp   UNCONN 0      0            0.0.0.0:68        0.0.0.0:*\n'
+S
+printf '#!/bin/sh\nenv | grep -c "^HX_API_KEY=" > /tmp/e2e.child_env\nexit 0\n' > /usr/local/sbin/gem
+chmod 755 /usr/local/sbin/ss /usr/local/sbin/gem
+
+cd "$W" || exit 2
+umask 022; : > "$W/pre.json"; chmod 644 "$W/pre.json"
+OUTPUT_FILE="$W/pre.json" bash "$BUILDER" 2>"$W/a.err"; rc=$?
+ok "plain run exits 0" "0" "$rc"
+ok "output replaces a 0644 file and is mode 600" "600" "$(stat -c %a "$W/pre.json")"
+ok "document is CycloneDX 1.7" "CycloneDX 1.7" "$(jq -r '.bomFormat + " " + .specVersion' "$W/pre.json")"
+ok "three services, one per protocol and port" "svc:tcp:22 svc:tcp:5432 svc:udp:68" "$(jq -r '[.services[]."bom-ref"] | sort | join(" ")' "$W/pre.json")"
+ok "no empty property values" "0" "$(jq '[.. | objects | select(has("name") and has("value") and .value == "")] | length' "$W/pre.json")"
+ok "bom-refs are unique" "0" "$(jq '[.. | objects | ."bom-ref"? // empty] | length - (unique | length)' "$W/pre.json")"
+ok "every tcp service has an allowance, udp is not evaluated" "true udp-not-evaluated" "$(jq -r '([.services[] | select(."bom-ref" | test("tcp")) | [.properties[] | select(.name == "hexamind:obom:allowance")] | length == 1] | all | tostring) + " " + (.services[] | select(."bom-ref" == "svc:udp:68") | .properties[] | select(.name == "hexamind:obom:allowanceReason") | .value)' "$W/pre.json")"
+ok "no temp directory left" "0" "$(ls -d "${TMPDIR:-/tmp}"/rsbomcdx.* 2>/dev/null | wc -l | tr -d ' ')"
+
+rm -f /tmp/e2e.child_env
+HX_API_KEY=e2e-key OUTPUT_FILE="$W/b.json" bash "$BUILDER" 2>"$W/b.err"; rc=$?
+ok "key without endpoint: exit 0, file kept" "0 yes" "$rc $([ -f "$W/b.json" ] && echo yes || echo no)"
+ok "key is not in the environment of child processes" "0" "$(cat /tmp/e2e.child_env 2>/dev/null || echo missing)"
+
+HX_API_KEY=e2e-key HX_ENDPOINT=http://192.0.2.1 OUTPUT_FILE="$W/c.json" bash "$BUILDER" 2>"$W/c.err"; rc=$?
+ok "http:// endpoint off loopback: exit 1, file kept, refusal message" "1 yes 1" "$rc $([ -f "$W/c.json" ] && echo yes || echo no) $(grep -c 'must start with https://' "$W/c.err")"
+
+HX_API_KEY_FILE="$W/nokey" HX_ENDPOINT=https://192.0.2.1 OUTPUT_FILE="$W/d.json" bash "$BUILDER" 2>"$W/d.err"; rc=$?
+ok "unreadable key file: exit 1, file kept" "1 yes" "$rc $([ -f "$W/d.json" ] && echo yes || echo no)"
+
+# Options that leave identifying values out
+hp() { jq -r --arg n "hexamind:obom:$2" '[.metadata.component.properties[] | select(.name == $n) | .value] | join(",")' "$1"; }
+HN="$(hostname)"
+[ -s /etc/machine-id ] || echo 0123456789abcdef0123456789abcdef > /etc/machine-id
+bash "$BUILDER" -o "$W/p.json" 2>/dev/null
+ok "plain run records the hostname, a fingerprint and hardware.measured" "$HN yes true" "$(jq -r '.metadata.component.name' "$W/p.json") $([ -n "$(hp "$W/p.json" asset.fingerprint)" ] && echo yes || echo no) $(hp "$W/p.json" hardware.measured)"
+bash "$BUILDER" -o "$W/e.json" --no-hostname --no-fingerprint --no-hardware 2>"$W/e.err"; rc=$?
+ok "--no-hostname --no-fingerprint --no-hardware: exit 0" "0" "$rc"
+ok "name is the placeholder, no fingerprint, hardware not measured" "unnamed-host [] false" "$(jq -r '.metadata.component.name' "$W/e.json") [$(hp "$W/e.json" asset.fingerprint)$(hp "$W/e.json" asset.fingerprintFull)] $(hp "$W/e.json" hardware.measured)"
+ok "no hardware components" "0" "$(jq '[.components[] | select(.type == "device" or .type == "firmware")] | length' "$W/e.json")"
+ok "the hostname is nowhere in the document" "0" "$(grep -c -i -F -- "$HN" "$W/e.json")"
+bash "$BUILDER" -o "$W/f.json" --no-hostname --asset-id srv-01 2>/dev/null
+ok "--no-hostname with an asset ID records the asset ID as the name" "srv-01 srv-01" "$(jq -r '.metadata.component.name' "$W/f.json") $(hp "$W/f.json" asset.id)"
+ENV_NAME=from-env bash "$BUILDER" -o "$W/g.json" --env-name from-arg 2>/dev/null
+ok "an option overrides its environment variable" "from-arg" "$(jq -r '.metadata.component.name' "$W/g.json")"
+HX_NO_FINGERPRINT=1 OUTPUT_FILE="$W/h.json" bash "$BUILDER" 2>/dev/null
+ok "HX_NO_FINGERPRINT=1 equals --no-fingerprint" "[]" "[$(hp "$W/h.json" asset.fingerprint)]"
+HX_API_KEY=e2e-key HX_ENDPOINT=https://192.0.2.1 bash "$BUILDER" -o "$W/i.json" --no-hostname --no-fingerprint 2>"$W/i.err"; rc=$?
+ok "no hostname, no fingerprint, no asset ID: not sent, exit 1, file kept" "1 yes 1" "$rc $([ -f "$W/i.json" ] && echo yes || echo no) $(grep -c '^\[!\] Not sent' "$W/i.err")"
+
+SUDO_USER=alice HX_API_KEY=e2e-key HX_ENDPOINT=https://192.0.2.1 bash "$BUILDER" -o "$W/j.json" --env-name unnamed-host --no-fingerprint 2>"$W/j.err"; rc=$?
+ok "placeholder name without --no-hostname, no fingerprint, no asset ID: not sent, exit 1, file kept, ownership hint last" "1 yes 1 1" "$rc $([ -f "$W/j.json" ] && echo yes || echo no) $(grep -c '^\[!\] Not sent' "$W/j.err") $(tail -n 1 "$W/j.err" | grep -c 'owned by root')"
+
+# Run through sudo: a hint line for the invoking user; none on a plain run
+SUDO_USER=alice bash "$BUILDER" -o "$W/o.json" 2>"$W/o.err"
+ok "run through sudo: one ownership hint naming the user and the file" "1 0" "$(grep -cxF "[*] The file is owned by root. To read it as alice: sudo chown alice $W/o.json" "$W/o.err") $(grep -c 'owned by root' "$W/a.err")"
+
+# Standard output: the document goes to stdout and nothing is written to disk
+mkdir "$W/so"; cd "$W/so" || exit 2
+SUDO_USER=alice bash "$BUILDER" -o - > "$W/so.out" 2>"$W/so.err"; rc=$?
+ok "-o -: exit 0, valid JSON on stdout, no file written" "0 CycloneDX 0" "$rc $(jq -r '.bomFormat' "$W/so.out" 2>/dev/null) $(ls -A "$W/so" | wc -l | tr -d ' ')"
+ok "-o -: the generated-at line is on stderr and names standard output; no ownership hint" "1 0 0" "$(grep -c 'generated at standard output' "$W/so.err") $(grep -c '^\[+\]' "$W/so.out") $(grep -c 'owned by root' "$W/so.err")"
+cd "$W" || exit 2
+
+# Upload with a stub curl that keeps the request body; the body is decrypted with the key
+if command -v openssl >/dev/null 2>&1 && openssl enc -help 2>&1 | grep -q -- '-pbkdf2'; then
+  cat > /usr/local/sbin/curl <<'C'
+#!/bin/sh
+[ "$1" = "--version" ] && { echo "curl 8.5.0 (x86_64-pc-linux-gnu)"; exit 0; }
+out=""
+while [ $# -gt 0 ]; do case "$1" in --data-binary) cp "${2#@}" /tmp/e2e.upload.b64; shift ;; -o) out="$2"; shift ;; esac; shift; done
+[ -n "$out" ] && echo '{"name":"e2e","action":"registered"}' > "$out"
+printf 200
+C
+  chmod 755 /usr/local/sbin/curl
+  dec() { openssl base64 -d -A -in /tmp/e2e.upload.b64 | HX_API_KEY=e2e-key openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:HX_API_KEY; }
+  rm -f /tmp/e2e.upload.b64
+  SUDO_USER=alice HX_API_KEY=e2e-key HX_ENDPOINT=https://192.0.2.1 bash "$BUILDER" -o "$W/u.json" 2>"$W/u.err"; rc=$?
+  ok "upload succeeds: exit 0, local file removed, uploaded document carries its checksum, no ownership hint" "0 no 64 0" "$rc $([ -e "$W/u.json" ] && echo yes || echo no) $(dec | jq -r '.metadata.properties[] | select(.name == "hexamind:obom:checksum") | .value | length') $(grep -c 'owned by root' "$W/u.err")"
+  echo keep > "$W/so/-"; cd "$W/so" || exit 2
+  rm -f /tmp/e2e.upload.b64
+  HX_API_KEY=e2e-key HX_ENDPOINT=https://192.0.2.1 bash "$BUILDER" -o - > "$W/su.out" 2>"$W/su.err"; rc=$?
+  ok "-o - with an upload: exit 0, uploaded document equals stdout, a file named - is left alone" "0 same keep 1" "$rc $(dec | cmp -s - "$W/su.out" && echo same || echo differ) $(cat "$W/so/-") $(ls -A "$W/so" | wc -l | tr -d ' ')"
+  cd "$W" || exit 2
+  rm -f /usr/local/sbin/curl /tmp/e2e.upload.b64
+else
+  echo "skip  upload cases (openssl 1.1.1 or later not installed)"
+fi
+
+echo "----"; echo "passed $PASS / $((PASS + FAIL)), failed $FAIL (builder: $BUILDER)"
+rm -rf "$W"
+[ "$FAIL" = "0" ]
