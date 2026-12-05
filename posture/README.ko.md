@@ -8,9 +8,9 @@ Linux와 Windows 서버의 보안 설정을 읽기 전용으로 점검하고, �
 |---|---|---|
 | `posture_check.sh` | Linux 호스트 1대를 점검해 `results.json`을 저장 | 지정한 결과 디렉터리 |
 | `posture_check.ps1` | Windows 호스트 1대를 점검해 `results.json`을 저장(같은 형식) | 지정한 결과 디렉터리 |
-| `posture_report.py` | 여러 호스트의 결과를 HTML, CSV, CycloneDX로 취합. 실행하는 현재 디렉터리와 무관하며, 이 파일과 같은 디렉터리에 `catalog/`와 `schema/`가 있어야 합니다 | 지정한 출력 디렉터리 |
+| `posture_report.py` | 여러 호스트의 결과를 HTML, CSV, CycloneDX로 취합. 실행하는 현재 디렉터리와 무관하며, 이 파일과 같은 디렉터리에 `schema/`가 있어야 합니다. 한국어 항목 문구는 같은 디렉터리의 `catalog/`에서 읽습니다 | 지정한 출력 디렉터리 |
 | `catalog/` | 통제 목록, 생성된 점검 항목 목록, 조치 위험도 규칙(`catalog/README.md`) | |
-| `src/` | 두 점검 스크립트의 공통 코드 조각(`src/linux/parts/`, `src/windows/parts/`, `assembly.txt`) | |
+| `src/` | 두 점검 스크립트의 공통 코드 조각(`src/linux/parts/`, `src/windows/parts/`, `assembly.txt`)과 공식 점검 묶음의 결과 식별자와 고지 문구(`src/linux/identity.tsv`, `src/windows/identity.tsv`) | |
 | `packs/` | 점검 묶음. 점검 항목의 코드, 항목 목록의 행, 프로필을 담습니다. 작성 방법은 [packs/README.md](packs/README.md)(영문)에 있습니다 | |
 | `tools/build_posture.py` | `src/`와 `packs/`에서 두 점검 스크립트, 점검 항목 목록 파일, 시험 기대값 파일을 생성 | 생성 대상 파일 |
 | `tools/build_catalog.py` | `tools/build_posture.py`를 실행. `--check`를 지정하고 생성 대상 파일이 모두 최신이면 항목 수와 통제 수를 출력 | 생성 대상 파일 |
@@ -111,7 +111,7 @@ sudo bash posture_check.sh -o /root/posture-H01 --asset-id H01
 | `--severity H,M,L` | 지정한 중요도(가이드의 상, 중, 하)의 항목만 점검 |
 | `--risk low,medium,high` | 조치 위험도가 지정한 값인 항목만 점검 |
 | `--only IDS`, `--skip IDS` | 점검하거나 제외할 항목 ID(쉼표로 구분) |
-| `--profile LIST` | 지정한 프로필의 항목만 점검(쉼표로 구분. 공백은 구분자로 처리하지 않음). 없는 프로필을 지정하면 점검을 시작하기 전에 사용법 오류로 종료 |
+| `--profile LIST` | 지정한 프로필의 항목만 점검(쉼표로 구분). ID 앞뒤의 공백은 무시하며, 중간에 공백이 들어간 ID는 없는 프로필로 처리합니다. 없는 프로필을 지정하면 점검을 시작하기 전에 사용법 오류(종료 코드 2)로 종료 |
 | `--full` | U-15, U-23, U-25가 모든 로컬 파일시스템을 검사(기본은 시스템 디렉터리만. 검사한 범위는 해당 항목의 증적에 기록) |
 | `--keep-addresses` | 증적의 IP 주소를 유지 |
 | `--mask-hostname` | 증적의 호스트 이름을 `<host>`로 대체(`--asset-id` 필요) |
@@ -133,7 +133,7 @@ sudo bash posture_check.sh -o /root/posture-H01 --asset-id H01
 |---|---|
 | `results.json` | 점검 결과(`opsbom-posture/1` 형식) |
 | `results.csv` | 항목별 한 행 |
-| `summary.txt` | 상태별 개수, `FAIL` 항목(중요도 상부터), 문서 첫머리의 고지와 같은 문구 |
+| `summary.txt` | 기준 ID, 상태별 개수, `FAIL` 항목(중요도 상부터), 점검 스크립트에 포함된 점검 묶음에 따른 고지 문구 |
 | `stderr.log` | 항목이 표준 오류로 출력한 내용이 있을 때만 생성 |
 
 상태 값은 다섯 가지입니다.
@@ -145,6 +145,17 @@ sudo bash posture_check.sh -o /root/posture-H01 --asset-id H01
 | `MANUAL` | 담당자가 직접 확인해야 하는 경우(가이드에서 담당자가 판단하도록 한 항목, 값을 읽지 못함, root 권한 부족, 제한 시간 초과) |
 | `NA` | 해당 서비스를 사용하지 않음 |
 | `ERROR` | 항목의 점검 실행이 비정상 종료 |
+
+기준 ID와 고지 문구는 점검 스크립트에 포함된 점검 묶음에 따라 다릅니다(`src/linux/identity.tsv`).
+
+| 값 | 점검 묶음을 포함한 경우 | 포함하지 않은 경우 |
+|---|---|---|
+| `baseline.id`(`kisa-2026` 점검 묶음) | `OPSBOM-KISA-REF-UNIX-2026` | 빈 값. `summary.txt` 첫 줄에는 `-`로 표시 |
+| `baseline.extension`(`opsbom-x` 점검 묶음) | `OPSBOM-X-1` | 필드를 기록하지 않음 |
+| `summary.txt` 끝의 고지 문구(`kisa-2026` 점검 묶음) | KISA 상세가이드를 언급하는 고지 문구 | "A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme." |
+| `--help`의 사용법 앞 문구(`kisa-2026` 점검 묶음) | KISA 상세가이드를 언급하는 문구 | 위 행의 일반 고지 문구 |
+
+`kisa-2026` 점검 묶음 없이 생성한 점검 스크립트의 `results.json`, `results.csv`, `summary.txt`, 표준 오류 로그, `--help` 출력에는 KISA 관련 문구가 나타나지 않습니다.
 
 posture 디렉터리의 점검 묶음 구조로 생성한 점검 스크립트는 다음 필드를 기록합니다. 릴리스 1.0.0의 결과에는 이 필드가 없습니다. 릴리스 1.0.0과 함께 게시한 스키마 파일은 정의하지 않은 필드를 허용하지 않으므로, 이 필드가 있는 결과를 거부합니다. 결과는 그 결과를 기록한 점검 스크립트와 같은 리비전의 `schema/posture-result.schema.json`으로 검증합니다.
 
@@ -166,23 +177,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File posture_check.ps1 -o C:\post
 
 - Windows PowerShell 5.1에서 실행합니다. Windows Server 2016 이상과 Windows 10, 11에는 5.1이 기본으로 들어 있어 추가 설치가 필요하지 않습니다. 그 이전 버전의 Windows에서는 시험하지 않았습니다.
 - 관리자 권한 콘솔에서 실행해야 전체 결과를 얻습니다. 일반 사용자로 실행해도 완료되며, 관리자 권한이 필요한 항목은 `MANUAL`로 기록됩니다.
-- 결과 디렉터리 옵션은 `-OutputDir DIR`이고 `-o DIR`로 줄여 지정합니다. 나머지 옵션은 Linux와 같은 뜻이며 이름만 다릅니다(`-AssetId`, `-Severity`, `-Risk`, `-Only`, `-Skip`, `-Profile`, `-Full`, `-KeepAddresses`, `-MaskHostname`, `-Timeout`, `-List`, `-ListProfiles`, `-ListPacks`, `-Version`, `-Help`). `-Help`는 `-h`, `-?`로도 지정합니다. `-Profile`은 `-Baseline`으로 선택한 항목 안에서 적용됩니다. `-Baseline auto|server|pc`로 서버 항목과 PC 항목을 직접 선택합니다.
+- 결과 디렉터리 옵션은 `-OutputDir DIR`이고 `-o DIR`로 줄여 지정합니다. 나머지 옵션은 Linux와 같은 뜻이며 이름만 다릅니다(`-AssetId`, `-Severity`, `-Risk`, `-Only`, `-Skip`, `-Profile`, `-Full`, `-KeepAddresses`, `-MaskHostname`, `-Timeout`, `-List`, `-ListProfiles`, `-ListPacks`, `-Version`, `-Help`). `-Help`는 `-h`, `-?`로도 지정합니다. `-Profile`은 `-Baseline`으로 선택한 항목 안에서 적용되며, 값은 Linux와 같은 방식으로 쉼표로 나누고 앞뒤 공백을 제거합니다. `-Baseline auto|server|pc`로 서버 항목과 PC 항목을 직접 선택합니다.
 - `-Timeout`의 최댓값은 86400초입니다. 항목은 하나의 실행 공간(runspace)에서 차례로 실행됩니다. 제한 시간을 넘긴 항목은 결과를 기다리지 않고 `MANUAL`로 기록하며, 그 항목은 백그라운드에서 계속 실행될 수 있습니다. 이때 다음 항목부터는 새 실행 공간을 사용합니다.
-- Windows 점검 스크립트는 파일을 위에서 아래로 실행하며, 점검 묶음의 코드가 옵션 처리 부분보다 앞에 있습니다. 따라서 `-List`, `-ListPacks`, `-ListProfiles`, `-Help`, `-Version`을 지정해도 점검 묶음의 코드(함수 정의와 최상위 변수 지정)를 먼저 불러온 뒤 출력하고 종료합니다.
+- Windows 점검 스크립트는 파일을 위에서 아래로 실행하며, 점검 묶음의 코드가 옵션 처리 부분보다 앞에 있습니다. `tools/build_posture.py`는 Windows 점검 묶음 코드의 최상위에 함수 정의와 `windows/vars.txt`에 등록한 변수의 리터럴 값 지정만 허용합니다. 따라서 `-List`, `-ListPacks`, `-ListProfiles`, `-Help`, `-Version`을 지정하면 점검 묶음의 함수를 정의하고 이 변수에 리터럴 값을 지정한 뒤 출력하고 종료합니다.
+- `kisa-2026` 점검 묶음을 포함한 점검 스크립트는 `baseline.id`에 `-Baseline server`일 때 `OPSBOM-KISA-REF-WIN-2026`을, `-Baseline pc`일 때 `OPSBOM-KISA-REF-PC-2026`을 기록합니다. 포함하지 않은 점검 스크립트는 `baseline.id`에 빈 값을 기록하고 `summary.txt` 첫 줄에 `-`를 표시합니다(`src/windows/identity.tsv`). Windows 점검 스크립트는 `baseline.extension`을 기록하지 않습니다.
+- `kisa-2026` 점검 묶음을 포함하면 `summary.txt` 끝에 KISA 상세가이드를 언급하는 영문 고지 문구와 괄호 안의 한국어 문구를 기록합니다. 포함하지 않으면 Linux와 같은 일반 고지 문구만 기록하며, `-Help` 출력에도 KISA 관련 문구가 나타나지 않습니다.
 - 생성되는 파일, 상태 값, 종료 코드는 Linux와 같습니다. 결과 디렉터리에는 SYSTEM, Administrators, 스크립트를 실행한 사용자만 접근 권한이 있습니다.
 
 ## 점검 묶음과 프로필
 
 - **점검 묶음**: `packs/` 아래의 디렉터리 하나입니다. Linux와 Windows의 점검 코드, 항목별 목록 행, 프로필을 담습니다. 형식은 [packs/README.md](packs/README.md)(영문)에 있습니다.
-- **종류**: `baseline`은 설정을 판정 기준과 비교하는 점검 묶음이고, `advisory`는 알려진 취약점이 호스트에 있는지 확인하는 점검 묶음입니다. `advisory` 점검은 호스트를 조회하기만 해야 하며, 공격 코드를 실행하거나 다른 호스트에 연결해서는 안 됩니다. 종류는 `pack.tsv`에 기록하는 표시일 뿐이며, 점검 스크립트가 이 규칙을 강제하지 않습니다. `pack lint`는 목록에 있는 구문을 찾아 거부하지만 모든 경우를 찾지는 못합니다. `tools/build_posture.py`로 직접 생성하면 `pack lint`가 실행되지 않습니다.
+- **종류**: `baseline`은 설정을 판정 기준과 비교하는 점검 묶음이고, `advisory`는 알려진 취약점이 호스트에 있는지 확인하는 점검 묶음입니다. `advisory` 점검은 호스트를 조회하기만 해야 하며, 공격 코드를 실행하거나 다른 호스트에 연결해서는 안 됩니다. 종류는 `pack.tsv`에 기록하는 표시일 뿐이며, 점검 스크립트가 이 규칙을 강제하지 않습니다. `pack lint`는 목록에 있는 구문을 찾아 거부하지만 모든 경우를 찾지는 못합니다.
+- **생성기 검사**: `tools/build_posture.py`는 선택한 모든 점검 묶음의 구성을 검사합니다. 또한 함수 정의와 리터럴 값 지정 외의 최상위 코드, 두 번 정의한 함수, 공통 코드가 호출하는 명령과 이름이 같은 점검 묶음 함수, 두 점검 묶음이나 점검 묶음과 공통 코드가 함께 값을 지정하는 최상위 변수를 거부합니다([packs/README.md](packs/README.md), 영문). 네트워크 접근, 동적 코드 실행, 설치, 호스트 변경, 표현에 관한 `pack lint` 규칙은 실행하지 않습니다.
 - **공식 점검 묶음**: `kisa-2026`(U, W, PC 항목)과 `opsbom-x`(X 항목)이며 `packs/official.txt`에 등록돼 있습니다. 릴리스로 배포하는 점검 스크립트는 이 두 점검 묶음으로만 생성합니다.
 - **프로필**: 점검 묶음 하나에 속한 항목 목록에 이름을 붙인 것입니다. `--profile`(Windows는 `-Profile`)에 프로필 ID를 쉼표로 구분해 지정합니다. 공식 빌드의 프로필은 `kisa-2026-unix`, `kisa-2026-windows`, `kisa-2026-pc`, `opsbom-x`이며, 각 스크립트의 프로필은 `--list-profiles`로 확인합니다. 프로필이 없는 점검 묶음도 생성할 수 있습니다.
 - **점검 묶음은 생성 시점에만 포함됩니다.** `tools/build_posture.py`가 선택한 점검 묶음의 코드를 점검 스크립트 파일에 넣습니다. 점검 스크립트는 실행 중에 점검 묶음 파일을 읽거나 다른 곳의 코드를 불러오지 않습니다.
 - **점검 묶음은 점검 대상 호스트에서 root(Windows는 Administrator) 권한으로 실행되는 코드입니다.** 점검 스크립트를 생성하기 전에 포함할 점검 묶음의 코드를 모두 검토해 주세요.
-- **점검 묶음 추가**: `tools/posturectl.py pack add`는 디렉터리 또는 git 저장소의 태그나 커밋에서 점검 묶음을 `packs/<id>`로 복사하고, 출처, 커밋, SHA-256을 `packs.lock`에 기록합니다. `posturectl build`는 먼저 `pack verify`를 실행하며, 기록한 SHA-256과 다른 점검 묶음이 있으면 생성을 중단합니다.
+- **점검 묶음 추가**: `tools/posturectl.py pack add`는 디렉터리 또는 git 저장소의 태그나 전체 커밋 ID에서 점검 묶음을 `packs/<id>`로 복사하고, 출처, 커밋, SHA-256을 `packs.lock`에 기록합니다. `posturectl build`는 먼저 `pack verify`를 실행하며, `pack verify`가 문제(예: 기록한 SHA-256과 다른 점검 묶음)를 보고하면 생성을 중단합니다.
 - **공식 빌드가 아닌 스크립트의 표시**: `packs/official.txt`와 다른 조합으로 생성한 점검 스크립트는 `--out-dir`로 지정한 디렉터리에만 기록됩니다. 공식 빌드가 아닌 점검 스크립트는 모든 `results.json`에 `tool.build.official: false`와 포함된 점검 묶음별 SHA-256을 기록하며, `--list-packs`도 같은 점검 묶음 목록을 출력합니다. 보고서 도구는 이 결과의 서버와 점검 묶음 목록을 보고서에 표시합니다(「여러 서버의 결과를 보고서로 취합」 참고).
 - **`tool.build.official` 값의 의미**: 생성 도구가 점검 스크립트에 기록하는 값입니다. 점검 묶음 목록이 `packs/official.txt`와 같고 posture 디렉터리에 생성하면 `true`가 기록됩니다. `tool.build.official` 값은 점검 스크립트의 출처를 증명하지 않습니다. 저장소 복제본에서 점검 묶음을 수정한 뒤 posture 디렉터리에 생성해도 `true`가 기록됩니다. 릴리스로 배포한 점검 스크립트는 서명과 같은 릴리스의 `SHA256SUMS`로 확인합니다. 결과의 `tool.build.packs[].sha256` 값은 릴리스 점검 스크립트의 `--list-packs`가 출력하는 값과 비교할 수 있습니다.
-- **정적 검사**: `posturectl pack lint`는 점검 묶음 코드의 네트워크 접근, 동적 코드 실행, 설치, 호스트 변경, 일부 표현을 찾아 거부합니다. 정적 검사는 bash와 PowerShell 코드를 단순화해 읽고 금지 목록과 대조하는 방식이므로, 목록에 없는 형태로 같은 동작을 작성한 코드는 통과합니다. 정적 검사는 점검 묶음 코드의 검토를 대신하지 않으며, 코드의 실행을 격리하지 않습니다. 검사를 통과한 점검 묶음도 전체 권한으로 실행됩니다.
+- **정적 검사**: `posturectl pack lint`는 점검 묶음 코드의 네트워크 접근, 동적 코드 실행, 설치, 호스트 변경, 일부 표현, `packs/` 아래의 다른 점검 묶음이 정의한 이름을 찾아 거부합니다. 정적 검사는 bash와 PowerShell 코드를 단순화해 읽고 금지 목록과 대조하는 방식이므로, 목록에 없는 형태로 같은 동작을 작성한 코드는 통과합니다. 정적 검사는 점검 묶음 코드의 검토를 대신하지 않으며, 코드의 실행을 격리하지 않습니다. 검사를 통과한 점검 묶음도 전체 권한으로 실행됩니다.
 - **opsbom posture가 제공하지 않는 기능**: 공식 점검 항목과 다른 표준의 대응표, 점검 묶음 서명, 점검 묶음 등록소, 실행 시점의 점검 묶음 불러오기. 점검 묶음은 자체 `mappings/`에 다른 체계의 참조 ID를 둘 수 있으며, 이 값은 결과에 `refs`로 기록됩니다.
 
 ```sh
@@ -196,13 +210,22 @@ python3 tools/posturectl.py pack remove acme-web
 | 명령 | 동작 |
 |---|---|
 | `pack list` | 점검 묶음별 ID, 버전, 종류, 라이선스, 플랫폼별 항목 수, SHA-256, 출처(`official` 또는 기록한 출처) 출력 |
-| `pack add SOURCE [--ref REF] [--path DIR] [--replace]` | 점검 묶음을 검증하고 정적 검사한 뒤 `packs/<id>`로 복사하고 `packs.lock`에 기록. git URL은 `--ref`로 태그나 커밋을 지정해야 함(`--path`: 저장소 안의 점검 묶음 디렉터리). 공식 ID와 이미 있는 ID는 거부하며, 추가한 점검 묶음은 `--replace`로 교체 |
+| `pack add SOURCE [--ref REF] [--path DIR] [--replace]` | 점검 묶음을 검증하고 정적 검사하며, 공식 점검 묶음과 기록된 점검 묶음에 이 점검 묶음을 더해 메모리에서 생성해 본 뒤 `packs/<id>`로 복사하고 `packs.lock`에 기록. 공식 ID와 이미 있는 ID는 거부하며, 추가한 점검 묶음은 `--replace`로 교체. git URL은 아래 설명 참고 |
 | `pack remove ID` | `packs/<ID>`와 `packs.lock`의 해당 행을 삭제. 공식 점검 묶음은 거부 |
-| `pack verify` | 추가한 점검 묶음의 SHA-256을 `packs.lock`과 비교하고, 공식 점검 묶음도 아니고 기록도 없는 디렉터리를 보고 |
+| `pack verify` | 추가한 점검 묶음의 SHA-256을 `packs.lock`과 비교하고, 공식 점검 묶음도 아니고 기록도 없는 디렉터리와 중단된 `pack add`가 남긴 `packs/.<id>.old`, `packs/.<id>.new`를 보고 |
 | `pack lint DIR_OR_ID` | 정적 검사만 실행(`/`가 들어간 인자는 디렉터리로 처리) |
 | `build [--packs LIST] --out-dir DIR [--platform linux\|windows]` | `pack verify`를 실행한 뒤 생성기를 실행. 기본 LIST는 공식 점검 묶음, 이어서 `packs.lock` 순서의 추가 점검 묶음 |
 | `new pack ID --kind K --license SPDX [--publisher NAME] [--dir PARENT]` | `PARENT/ID/pack.tsv` 생성 |
 | `new item PACK ID --platform P --control C --severity S --category C --title T [--profile NAME] [--risk R]` | 점검 코드를 작성하기 전까지 `MANUAL`을 기록하는 항목과 그 목록 행, `order.txt` 행, 프로필 행 생성 |
+
+git URL에서 `pack add`를 실행하는 경우의 규칙은 다음과 같습니다.
+
+- `--ref`에는 태그나 전체 커밋 ID를 지정합니다. 축약한 커밋 ID는 거부합니다. 태그나 분기의 이름과 같은 전체 커밋 ID도 거부합니다.
+- URL에는 사용자 정보를 넣을 수 없습니다. ssh 사용자 이름은 허용하며, `packs.lock`에는 기록하지 않습니다.
+- 점검 묶음의 파일은 체크아웃 없이 해당 커밋의 객체에서 기록합니다. 저장소나 git 설정의 필터는 적용되지 않습니다. 점검 묶음 안이나 점검 묶음까지의 경로에 심볼릭 링크나 하위 모듈이 있으면 거부합니다.
+- `--path`에는 저장소 안의 점검 묶음 디렉터리를 지정합니다.
+
+중단된 실행이 `packs/.<id>.old`나 `packs/.<id>.new`를 남기면 해당 ID의 `pack add`는 중단되고 `pack verify`는 실패합니다. 두 명령 모두 해당 디렉터리 이름을 출력합니다.
 
 `posturectl`의 종료 코드는 `0`(완료), `1`(검사 실패: `pack verify`, `pack lint`, `pack verify`로 중단된 생성), `2`(사용법 또는 구성 오류. 표준 오류에 한 줄 출력)입니다. `packs.lock`은 공식 저장소에 포함하지 않습니다. 이 파일이나 공식이 아닌 점검 묶음 디렉터리가 공식 저장소에 커밋되면 시험이 실패합니다.
 
@@ -215,7 +238,7 @@ python3 tools/posturectl.py pack remove acme-web
 python3 posture_report.py results/ -o report --title "서버 점검" --cdx
 ```
 
-지정한 경로 아래의 `results.json`을 모두 읽어 `report.html`(한국어, 단일 파일), `matrix.csv`, `findings.csv`를 생성합니다. `--cdx`를 지정하면 CycloneDX 1.7 형식의 `posture.cdx.json`도 생성합니다. 보고서 도구는 자산 ID(지정하지 않았으면 호스트 이름)로 호스트를 구분하고, 같은 ID의 결과가 여럿이면 가장 최근 결과만 사용합니다. 이름이 같은 서버의 결과가 합쳐지지 않도록 서버마다 고유한 `--asset-id`를 지정해 주세요. Python 3 표준 라이브러리만 사용합니다. 결과의 `pack`, `refs`, `profiles`, `tool.build` 값이 `schema/posture-result.schema.json`의 형식과 맞지 않으면 보고서 도구는 표준 오류에 한 줄을 출력하고 파일을 생성하지 않습니다.
+지정한 경로 아래의 `results.json`을 모두 읽어 `report.html`(한국어, 단일 파일), `matrix.csv`, `findings.csv`를 생성합니다. `--cdx`를 지정하면 CycloneDX 1.7 형식의 `posture.cdx.json`도 생성합니다. 보고서 도구는 자산 ID(지정하지 않았으면 호스트 이름)로 호스트를 구분하고, 같은 ID의 결과가 여럿이면 가장 최근 결과만 사용합니다. 이름이 같은 서버의 결과가 합쳐지지 않도록 서버마다 고유한 `--asset-id`를 지정해 주세요. Python 3 표준 라이브러리만 사용합니다. 보고서 도구와 같은 디렉터리에 `schema/posture-result.schema.json`이 있어야 하며, 이 파일이 없으면 표준 오류에 한 줄을 출력하고 종료합니다. 한국어 항목 문구는 같은 디렉터리의 `catalog/`에서 읽으며, `catalog/`가 없으면 모든 결과에 결과 파일에 기록된 항목 이름을 표시합니다. 결과의 `pack`, `refs`, `profiles`, `tool.build` 값이 `schema/posture-result.schema.json`의 형식과 맞지 않으면 보고서 도구는 표준 오류에 한 줄을 출력하고 파일을 생성하지 않습니다.
 
 보고서는 점검 묶음과 빌드 정보를 다음과 같이 표시합니다.
 
@@ -223,8 +246,9 @@ python3 posture_report.py results/ -o report --title "서버 점검" --cdx
 - **같은 ID의 항목**: 다른 점검 묶음이나 다른 빌드의 항목이 공식 항목과 같은 ID를 사용하면 별도의 행으로 표시합니다. 이때 공식 빌드의 행은 ID만 표시하고, 나머지 행은 `<ID> (<점검 묶음>)`으로 표시합니다.
 - **점검 스크립트 빌드 정보**: `tool.build.official: false`인 결과가 있으면 `report.html`에 「점검 스크립트 빌드 정보」 절이 생기며, 해당 서버별로 결과에 기록된 점검 묶음의 ID, 버전, SHA-256을 표시합니다. `tool.build.official: false`인 결과의 항목 상세에는 그 사실을 알리는 문장이 표시됩니다.
 - **열**: `report.html`의 점검 대상 표에는 `--profile`로 실행한 결과가 있을 때 「프로필」 열이 생깁니다. `findings.csv`에는 결과에 `profiles`(빈 목록 제외), `pack`, `refs`가 있을 때 각각 「프로필」, 「점검 묶음」, 「참조」 열이 추가됩니다. 항목 상세에는 「점검 묶음 <ID>」와 「참조 <체계>: <참조 ID>」가 표시됩니다.
-- **KISA 고지**: KISA 상세가이드에 관한 고지 문구, 항목 코드 출처 문장, 가이드 링크는 `kisa-2026` 점검 묶음의 결과나 릴리스 1.0.0의 결과가 있을 때만 표시합니다. 그 밖의 보고서에는 가이드를 언급하지 않는 고지 문구를 표시합니다.
-- **CycloneDX**: 공식 점검 묶음의 점검 항목 기준은 `definitions.standards`에 RoundBird 소유로 기록하며, KISA 상세가이드 참고 점검 항목 기준에만 가이드 링크를 붙입니다. 다른 점검 묶음의 항목과 `tool.build.official: false`인 빌드의 항목은 점검 묶음별 기준 `std:pack:<ID>`에 기록하며, 그 설명에 결과 파일에 기록된 버전과 SHA-256을 모두 나열합니다. 버전이 하나이면 `version` 필드에도 기록합니다. 서버 구성요소에는 `hexamind:posture:buildOfficial`과 점검 묶음별 `hexamind:posture:pack:<ID>`(값 `<버전>@<SHA-256>`) 속성을, 점검 항목에는 `hexamind:posture:pack`과 `hexamind:posture:ref:<체계>` 속성을 기록합니다.
+- **KISA 고지**: `report.html`은 `kisa-2026` 점검 묶음의 결과나 릴리스 1.0.0의 결과가 있을 때 KISA 상세가이드에 관한 고지 문구를 표시합니다. 그 밖의 보고서에는 가이드를 언급하지 않는 고지 문구를 표시합니다.
+- **가이드 출처**: `report.html`의 항목 코드 출처 문장과 `posture.cdx.json`의 가이드 링크는 `tool.build.official: true`를 기록한 점검 스크립트의 `kisa-2026` 점검 묶음 결과나 릴리스 1.0.0의 결과가 있을 때만 표시합니다.
+- **CycloneDX**: 공식 점검 묶음의 점검 항목 기준은 `definitions.standards`에 RoundBird 소유로 기록하며, `tool.build.official: true`를 기록한 점검 스크립트의 결과와 릴리스 1.0.0의 결과 항목을 담습니다. KISA 상세가이드 참고 점검 항목 기준에만 가이드 링크를 붙입니다. 다른 점검 묶음의 항목과 `tool.build.official: false`인 빌드의 항목은 점검 묶음별 기준 `std:pack:<ID>`에 기록하며, 그 설명에 결과 파일에 기록된 버전과 SHA-256을 모두 나열합니다. 버전이 하나이면 `version` 필드에도 기록합니다. 서버 구성요소에는 `hexamind:posture:buildOfficial`과 점검 묶음별 `hexamind:posture:pack:<ID>`(값 `<버전>@<SHA-256>`) 속성을, 점검 항목에는 `hexamind:posture:pack`과 `hexamind:posture:ref:<체계>` 속성을 기록합니다.
 
 ## 요구 사항
 
@@ -233,7 +257,7 @@ python3 posture_report.py results/ -o report --title "서버 점검" --cdx
 | `posture_check.sh` | bash 4.2 이상, coreutils, grep, sed, awk, find. jq와 Python은 필요하지 않습니다 |
 | `posture_check.ps1` | Windows PowerShell 5.1(64비트 Windows에서는 64비트 PowerShell) |
 | `posture_report.py` | Python 3(표준 라이브러리만) |
-| `tools/*.py` | Python 3(표준 라이브러리만). git 저장소에서 점검 묶음을 추가할 때는 `git` 프로그램도 필요 |
+| `tools/*.py` | Python 3.9 이상(표준 라이브러리만). CI는 Python 3.9에서 이 파일을 컴파일하고 생성기, `pack list`, `pack lint`를 실행합니다. git 저장소에서 점검 묶음을 추가할 때는 `git` 프로그램도 필요 |
 
 ## 알려진 한계
 

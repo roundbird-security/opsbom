@@ -35,7 +35,9 @@ change or otherwise have the right to submit it under that license. There is no 
   [posture/packs/README.md](posture/packs/README.md).
 - Generated files are not edited by hand: `posture/posture_check.sh`, `posture/posture_check.ps1`,
   `posture/catalog/kisa-*.tsv` and `posture/tests/expect/*.expect` are written by
-  `posture/tools/build_posture.py` from `posture/src/` and `posture/packs/`.
+  `posture/tools/build_posture.py` from `posture/src/` (core fragments and `identity.tsv`) and
+  `posture/packs/`.
+- The posture tools under `posture/tools/` run on Python 3.9 or later with the standard library only.
 - `posture/packs.lock` and packs other than those of `posture/packs/official.txt` are not committed to this
   repository.
 
@@ -46,6 +48,7 @@ bash -n rsbom_builder.sh && bash -n obom/obom-convert.sh
 bash tests/run.sh                                  # collector and converter fixtures; needs bash and jq
 bash tests/ps1/run.sh                              # Windows collector allowance logic with stubbed cmdlets; needs docker
 python3 posture/tools/build_posture.py --check     # posture checkers, catalog and expect files match their sources
+python3 posture/tools/build_catalog.py --check     # the same, with the item and control counts
 bash posture/tests/unit-build.sh                   # posture generator, packs, profiles and result fields
 bash posture/tests/unit-posturectl.sh              # posture pack tool and static pack checks; needs git
 python3 posture/tools/posturectl.py pack lint kisa-2026 && python3 posture/tools/posturectl.py pack lint opsbom-x
@@ -74,10 +77,12 @@ git ls-files -z '*.sh' ':(exclude)posture/src' ':(exclude)posture/packs' | xargs
 ```
 
 The workflow in `.github/workflows/ci.yml` runs on every push and pull request to `main`:
-ShellCheck, PSScriptAnalyzer, `tests/run.sh`, `tests/ps1/run.sh`, `posture/tools/build_catalog.py --check`,
+ShellCheck, PSScriptAnalyzer, `tests/run.sh`, `tests/ps1/run.sh`, the posture tools under Python 3.9 (each file
+of `posture/tools/` compiled, then `build_posture.py --check`, `posturectl.py pack list` and `pack lint` of the two
+official packs), `posture/tools/build_catalog.py --check`,
 `posture/tools/build_posture.py --check`, `posture/tests/unit-build.sh`, `posture/tests/unit-posturectl.sh`,
 `posturectl pack lint` of the two official packs, the posture masking and helper unit scripts and the wording
-sweep. `tests/e2e.sh`, `posture/tests/run-tests.sh`,
+sweep. `posture/tests/validate_results.py --self-test`, `tests/e2e.sh`, `posture/tests/run-tests.sh`,
 `posture/tests/win/unit.sh` and the Windows VM tests are run by hand. `posture/tests/run-tests.sh`
 keeps the images it builds (`posture-test:*`), and `posture/tests/win/unit.sh` stores the analyzer
 module under `~/.cache/posture-pwsh-modules`.

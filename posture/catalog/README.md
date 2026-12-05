@@ -27,9 +27,10 @@ Every other column (`title_en`, `criterion_ko`, `note_ko`, `risk`, `risk_reason_
 by RoundBird and describes what the script checks; it is not the guide's wording and does not replace it.
 The catalog is not issued, reviewed or endorsed by KISA.
 
-`python3 tools/build_posture.py` (or `tools/build_catalog.py`) writes the `CATALOG` blocks of the checkers and
-these files from the item metas; `--check` (run by the test suites) fails when a generated file is stale, a row is
-malformed or a check function is missing.
+`python3 tools/build_posture.py` (or `tools/build_catalog.py`) writes these files from the item metas. It also
+writes the `CATALOG` blocks of the checkers from the item metas, the pack descriptions, profiles and mappings, and
+the result identifiers and notices of `src/linux/identity.tsv` and `src/windows/identity.tsv`. `--check` (run by
+the test suites and by CI) fails when a generated file is stale, a row is malformed or a check function is missing.
 
 ## Two independent axes
 
