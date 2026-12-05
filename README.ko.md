@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b>Linux·Windows 호스트용 운영 명세서(OBOM) 수집기</b><br>
-  스크립트를 한 번 실행하면 설치된 패키지, 열린 포트, 호스트 방화벽 상태를<br>
+  <b>Linux·Windows 호스트용 운영 명세서(OBOM) 수집기와 서버 보안 설정 자동 점검 스크립트</b><br>
+  수집기를 한 번 실행하면 설치된 패키지, 열린 포트, 호스트 방화벽 상태를<br>
   <a href="https://cyclonedx.org/">CycloneDX</a> 1.7 파일 하나로 기록합니다.
 </p>
 
@@ -38,7 +38,7 @@
   보안 에이전트 동작 여부는 이름 대조 결과이며, 이때 `false`의 뜻은 [참조 문서](docs/reference.ko.md#보안-에이전트-동작-여부)에 있습니다.
 
 opsbom은 Hexamind Platform을 판매하는 라운드버드가 관리합니다. Hexamind Platform으로 전송하는 기능은 선택 사항이며, 기본 설정에서는 전송하지 않습니다.
-`rsbom_builder`는 수집기의 기존 파일 이름이고, `hexamind:obom:`은 산출물 속성의 네임스페이스입니다.
+수집기 파일 이름은 이전 이름인 `rsbom_builder`를 그대로 사용하며, `hexamind:obom:`은 산출물 속성의 네임스페이스입니다.
 
 ## 빠른 시작
 
@@ -122,7 +122,7 @@ sudo bash rsbom_builder.sh -o srv.json --asset-id srv-01 --no-hostname --no-fing
 | 용도 | Linux | Windows |
 |---|---|---|
 | 산출물 경로 | `-o`, `--output` | `-OutputFile` |
-| 호스트에 기록할 이름 | `--env-name` | `-EnvName` |
+| 산출물에 기록할 호스트 이름 | `--env-name` | `-EnvName` |
 | 자산 ID | `--asset-id` | `-AssetId` |
 | 호스트 이름을 기록하지 않음 | `--no-hostname` | `-NoHostname` |
 | 기기 지문을 기록하지 않음 | `--no-fingerprint` | `-NoFingerprint` |
@@ -135,7 +135,9 @@ sudo bash rsbom_builder.sh -o srv.json --asset-id srv-01 --no-hostname --no-fing
 
 ## 보안 설정 점검
 
-`posture/`는 수집기와 분리된 읽기 전용 설정 점검 도구이며, Linux, Windows Server, Windows 10·11을 대상으로 합니다. 점검 항목은 KISA(한국인터넷진흥원) 상세가이드를 참고해 작성했습니다(KISA 상세가이드를 참고한 자동 점검 스크립트). 수집기 없이 동작하고, 스크립트가 직접 여는 네트워크 연결이 없으며, 결과를 호스트의 디렉터리에 기록합니다. 릴리스 첨부 파일에는 포함되지 않으므로 저장소를 복제하거나 릴리스 태그의 소스 압축 파일을 받아 실행합니다.
+`posture/`는 수집기와 분리된 읽기 전용 설정 점검 도구이며, Linux, Windows Server, Windows 10·11을 대상으로 합니다. KISA 상세가이드를 참고한 자동 점검 스크립트이며, 참고한 가이드는 과학기술정보통신부와 한국인터넷진흥원(KISA)의 「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」 2026년판입니다. Linux는 U-01 ~ U-67과 확장 항목 X-01 ~ X-05, Windows Server는 W-01 ~ W-64, Windows 10·11은 PC-01 ~ PC-18을 점검합니다. 수집기 없이 동작하고, 스크립트가 직접 여는 네트워크 연결이 없으며, 결과를 호스트의 디렉터리에 기록합니다. 점검 스크립트 2개는 릴리스에 서명과 함께 게시되고, 보고서 도구와 카탈로그는 릴리스 태그의 소스 압축 파일과 저장소 복제본에 들어 있습니다.
+
+다음은 저장소를 복제한 경우의 실행 예입니다. 릴리스에서 스크립트만 내려받아 검증하고 실행하는 방법과 실행 위치 조건은 [점검 스크립트 안내](posture/README.ko.md#내려받기와-검증)에 있습니다.
 
 ```sh
 sudo bash posture/posture_check.sh -o /root/posture-H01 --asset-id H01
@@ -146,10 +148,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File posture\posture_check.ps1 -o
 ```
 
 - 상태 값은 `PASS`, `FAIL`, `MANUAL`, `NA`, `ERROR`입니다. 읽지 못했거나 판단할 수 없는 항목은 `PASS`가 아니라 `MANUAL`입니다.
-- 점검 결과는 OBOM보다 자세합니다. 계정·그룹 이름, 파일 경로, 공유 이름을 기록합니다. IP 주소는 기본으로 가리며, `--mask-hostname`(`-MaskHostname`)을 지정하면 호스트 이름도 가립니다.
+- 점검 결과는 OBOM보다 자세합니다. 계정·그룹 이름, 파일 경로, 공유 이름을 기록합니다. IP 주소는 기본으로 가리며, `--asset-id`와 함께 `--mask-hostname`(`-MaskHostname`)을 지정하면 호스트 이름도 가립니다.
 - 점검 결과는 한 시점에 한 호스트를 자동으로 점검한 결과입니다. 법령, 규정, 평가 제도에 따른 판정이 아니며, opsbom은 KISA나 그 밖의 기관이 발행, 검토, 보증한 것이 아닙니다([NOTICE](NOTICE)).
 
-점검 항목, 결과 형식, 보고서 도구, 알려진 한계는 [posture/README.md](posture/README.md)(영문)에 있습니다.
+점검 항목, 옵션, 결과에 기록되는 내용, 보고서 도구, 알려진 한계는 [점검 스크립트 안내](posture/README.ko.md)에 있습니다. 시험 방법과 항목 추가 방법은 [posture/README.md](posture/README.md)(영문)에 있습니다.
 
 ## Hexamind Platform으로 결과 보내기
 
@@ -159,7 +161,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File posture\posture_check.ps1 -o
 HX_API_KEY_FILE=/etc/opsbom/key HX_ENDPOINT=https://<Hexamind 주소> bash rsbom_builder.sh
 ```
 
-키 파일에는 수집용 자격증명만 기록합니다. 키 파일은 root 또는 수집기를 실행하는 사용자가 소유한 일반 파일이어야 하며, 그룹과 다른 사용자에게 쓰기 권한이 없어야 합니다(예: 권한 600). 명령줄에 입력한 키는 셸 기록에 남습니다. 두 값이 모두 있을 때만 전송합니다. 호스트 이름, 기기 지문, 자산 ID가 모두 없는 결과는 전송하지 않습니다. 전송 설정과 종료 코드는 [참조 문서](docs/reference.ko.md#hexamind-platform으로-전송)에 있습니다.
+키 파일에는 수집용 자격증명만 기록합니다. 키 파일은 root 또는 수집기를 실행하는 사용자가 소유한 일반 파일이어야 하며, 그룹과 다른 사용자에게 쓰기 권한이 없어야 합니다(예: 권한 600). 명령줄에 입력한 키는 셸 기록에 남습니다. 전송 주소와 키가 모두 지정됐을 때만 전송합니다. 호스트 이름, 기기 지문, 자산 ID가 모두 없는 결과는 전송하지 않습니다. 전송 설정과 종료 코드는 [참조 문서](docs/reference.ko.md#hexamind-platform으로-전송)에 있습니다.
 
 ## 배포본 검증
 
@@ -177,7 +179,7 @@ openssl dgst -sha256 -verify rsbom-dist-pubkey.pem -signature <파일>.sig <파�
 | Linux 수집기 | bash 4.2, jq 1.5. 열린 포트 수집에는 `ss`(iproute2) 또는 `netstat`(net-tools) | OpenSSL 1.1.1, curl 7.55 |
 | Windows 수집기 | PowerShell 5.1 | .NET Framework 4.7.2 |
 | osquery 변환기 | osquery, bash, jq | OpenSSL 1.1.1, curl 7.55 |
-| 설정 점검 | bash 4.2와 coreutils(Linux), Windows PowerShell 5.1(Windows) | 전송하지 않음 |
+| 설정 점검 | bash 4.2, coreutils, grep, sed, awk, find(Linux), Windows PowerShell 5.1(Windows) | 전송하지 않음 |
 | 점검 보고서 | Python 3(표준 라이브러리만) | 전송하지 않음 |
 
 표의 버전은 최소 버전입니다. `ss`와 `netstat`이 모두 없으면 수집기가 경고를 출력하고 열린 포트를 미측정으로 기록합니다. Linux 수집기를 실행하는 모든 호스트에 jq가 필요하며, CentOS 7에서는 jq를 EPEL에서만 설치할 수 있습니다. [빠른 시작](#빠른-시작)의 배포본 확인 명령에는 OpenSSL과 curl이 필요하며, 최소 구성 컨테이너 이미지에는 둘 다 들어 있지 않습니다. 스크립트별 시험 환경은 [시험한 플랫폼](docs/reference.ko.md#시험한-플랫폼)에 있습니다. 시험은 컨테이너와 가상 머신에서 수행했으며, 실제 운영 서버, 도메인 가입 서버, EDR이 동작하는 서버에서는 수행하지 않았습니다.
@@ -188,7 +190,7 @@ openssl dgst -sha256 -verify rsbom-dist-pubkey.pem -signature <파일>.sig <파�
 
 ## 라이선스
 
-opsbom은 [Apache License 2.0](LICENSE)으로 배포합니다. `CODE_OF_CONDUCT.md`는 예외로 Contributor Covenant 2.1 원문이며 CC BY 4.0을 따릅니다. 설정 점검이 참고한 가이드와 라이선스가 다루지 않는 범위는 [NOTICE](NOTICE)에 있습니다.
+opsbom은 [Apache License 2.0](LICENSE)으로 배포합니다. `CODE_OF_CONDUCT.md`는 예외로 Contributor Covenant 2.1 원문이며 CC BY 4.0을 따릅니다. 설정 점검이 참고한 가이드의 출처와 Apache License 2.0이 적용되지 않는 범위는 [NOTICE](NOTICE)에 있습니다.
 
 ---
 
