@@ -33,7 +33,9 @@ ignored; in a list file an entry listed twice is an error. A pack without a <pla
 that checker. Nothing else may be in a pack directory, and no entry in it may be a symbolic link.
 
 Every fragment starts with the copyright and SPDX lines (after the shebang in the first core fragment). The first
-fragment keeps them and every other fragment loses them, so the checker carries them once.
+fragment keeps them and every other fragment loses them, so the checker carries them once. A pack fragment may
+instead start with "# Copyright <year> <holder>" and "# SPDX-License-Identifier: <the license of pack.tsv>"; such a
+header is kept in the checker, so that the notice of a pack from another publisher stays with its code.
 
 The CATALOG block of a checker is generated from the selected packs and holds, for that platform:
   CATALOG         id|severity|category|policy|control|risk|pack|flags|title per item, in build order (packs in
@@ -73,6 +75,8 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HEADER = "# Copyright 2026 RoundBird Inc.\n# SPDX-License-Identifier: Apache-2.0\n"
+# header of a pack fragment: a copyright line (group 1 the year) and the SPDX line (group 2 the license id)
+PACK_HEADER = re.compile(r"# Copyright ([0-9]{4}(?:-[0-9]{4})?) [^\n]+\n# SPDX-License-Identifier: ([^\n]*)\n")
 # platform: checker file name, fragment extension, check function name of an item id, pattern of item
 # function definitions (group 1 is the function name), body of the CATALOG block from its rows
 PLATFORMS = {
@@ -169,10 +173,17 @@ def read_tsv(path, columns):
     return rows
 
 
-def read_fragment(path, first):
+def read_fragment(path, first, license_id=None):
     """Text of one fragment. The first fragment of a checker is kept whole (its header follows an optional
-    shebang); any other fragment must start with the two header lines, which are dropped."""
+    shebang); any other core fragment must start with the two header lines, which are dropped. A pack fragment
+    (license_id = the pack license) must start with a copyright line and the SPDX line of that license; the header
+    is dropped when it is HEADER and kept otherwise."""
     text = read_text(path, "fragment")
+    if license_id is not None:
+        m = PACK_HEADER.match(text)
+        if not m or m.group(2) != license_id:
+            raise LayoutError(f"{show(path)}: does not start with a copyright line and the SPDX line of the pack license {license_id}")
+        return text[len(HEADER):] if text.startswith(HEADER) else text
     head = text.split("\n", 1)[1] if first and text.startswith("#!") and "\n" in text else text
     if not head.startswith(HEADER):
         raise LayoutError(f"{show(path)}: does not start with the copyright and SPDX lines")
@@ -244,10 +255,11 @@ class Pack:
     as a comma separated string), expect (id -> rows), profiles (profile id -> item ids), mappings (framework ->
     item id -> ref ids), variables (Windows vars.txt names), sha256 (pack digest, see the module notes)."""
 
-    def __init__(self, pack_id, known_controls):
-        self.id, self.dir = pack_id, ROOT / "packs" / pack_id
+    def __init__(self, pack_id, known_controls, directory=None):
+        """Read packs/<pack_id>, or directory when given (a pack outside the tree, checked before it is added)."""
+        self.id, self.dir = pack_id, pathlib.Path(directory) if directory else ROOT / "packs" / pack_id
         if not PACK_ID.fullmatch(pack_id) or self.dir.is_symlink() or not self.dir.is_dir():
-            raise LayoutError(f"pack {pack_id} not found under packs/")
+            raise LayoutError(f"pack {pack_id} not found under packs/" if directory is None else f"{show(self.dir)}: pack directory not found")
         self.check_tree()
         self.info = self.read_info()
         self.items, self.meta, self.expect, self.order, self.variables = {}, {}, {}, {}, []
@@ -384,10 +396,10 @@ class Pack:
         for entry in self.order.get(platform, []):
             kind, _, name = entry.partition("/")
             if kind == "lib":
-                texts.append(read_fragment(base / "lib" / name, False))
+                texts.append(read_fragment(base / "lib" / name, False, self.info["license"]))
                 continue
             path = base / "items" / name / f"check.{cfg['ext']}"
-            text = read_fragment(path, False)
+            text = read_fragment(path, False, self.info["license"])
             want, found = cfg["function"](name), cfg["defines"].findall(text)
             if found != [want]:
                 got = ", ".join(found) or "no item function"

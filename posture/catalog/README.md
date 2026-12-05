@@ -62,6 +62,7 @@ The checker only reports the tier (`risk` in each result, `--risk` to select); i
 No primary standard defines a three-tier operational-impact classification, so this is our own
 classification. Cite it as "an operational-impact classification defined with reference to the common practice
 of grouping hardening settings into tiers by their expected impact on operations, NIST SP 800-128 §3.2.2, and
-NIST SP 800-53 Rev.5 CM-3(2), CM-4 and SI-2". Do not write "CIS Level 1 = low", "NIST high"
-or "based on STIG CAT" (STIG CAT I..III rate the severity of a weakness, not the impact of its fix).
+NIST SP 800-53 Rev.5 CM-3(2), CM-4 and SI-2". Do not equate a tier with a level or profile of a published
+hardening benchmark, and do not write "NIST high" or equate a tier with a severity category of a weakness (such a
+category rates the severity of a weakness, not the impact of its fix).
 NIST SP 800-70 Rev.4 was withdrawn on 2026-05-08; cite Rev.5.

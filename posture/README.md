@@ -13,12 +13,17 @@ Read-only configuration check for Linux and Windows hosts, with a report over ma
 | `posture_check.sh` | Linux: check one host, write `results.json` | its output directory |
 | `posture_check.ps1` | Windows: check one host, write `results.json` (same contract) | its output directory |
 | `posture_report.py` | combine many hosts into HTML, CSV and CycloneDX (runs anywhere) | its output directory |
-| `catalog/` | item and control catalog, apply risk rule (`catalog/README.md`) | |
-| `tools/build_catalog.py` | generate the `CATALOG` block of the two checkers from the catalog | the two checkers |
+| `catalog/` | control catalog, generated item catalogs, apply risk rule (`catalog/README.md`) | |
+| `src/` | core fragments of the two checkers (`src/linux/parts/`, `src/windows/parts/`, `assembly.txt`) | |
+| `packs/` | check packs: the items, their catalog rows and profiles ([packs/README.md](packs/README.md)) | |
+| `tools/build_posture.py` | generator: builds the two checkers, the catalog files and the test expect files from `src/` and `packs/` | the generated files |
+| `tools/build_catalog.py` | runs `tools/build_posture.py` and prints the item and control counts | the generated files |
+| `tools/posturectl.py` | build-machine tool: list, add, remove, verify and lint packs, build a checker from a pack selection, create a pack or an item | `packs/`, `packs.lock`, its output directory |
 | `schema/posture-result.schema.json` | contract of `results.json` | |
 
 This version only reads and reports. It contains no tool that changes a host, and the opsbom collector
-(`rsbom_builder.sh`, `rsbom_builder.ps1`) does not call it.
+(`rsbom_builder.sh`, `rsbom_builder.ps1`) does not call it. The tools under `tools/` run on a build machine; a
+checked host needs only the checker file.
 
 ## What is checked
 
@@ -104,12 +109,15 @@ Keep the script in a directory that only root can write to: each item re-execute
 | `--asset-id ID` | record this key instead of the hostname (`[A-Za-z0-9._-]`, up to 64) |
 | `--severity H,M,L` | only items with these importance grades (상/중/하 in the guide) |
 | `--risk low,medium,high` | only items whose fix has this apply risk (`L,M,H` also accepted; see `catalog/README.md`) |
-| `--only IDS` / `--skip IDS` | comma separated item ids; the selection is severity AND risk AND only, minus skip |
+| `--only IDS` / `--skip IDS` | comma separated item ids; the selection is profile AND severity AND risk AND only, minus skip |
+| `--profile LIST` | only items of these profiles, comma separated; an unknown profile is a usage error, found before anything is checked |
 | `--full` | U-15, U-23, U-25 walk every local filesystem (default: system directories only) |
 | `--keep-addresses` | keep IP addresses in evidence |
 | `--mask-hostname` | replace this host's name with `<host>` in evidence; needs `--asset-id` |
 | `--timeout SEC` | time limit per item (default 120, filesystem scans 5x); a timed-out item is `MANUAL` |
 | `--list` / `--version` | print the selected items (id, severity, category, policy, control, risk, title) / version |
+| `--list-profiles` | print the profiles of this checker (id, pack, number of items) |
+| `--list-packs` | print the packs built into this checker (id, version, kind, license, items, sha256) |
 
 Exit code: `0` finished (findings never change it), `2` usage error, `3` output error. A caller should
 read `results.json`, not the exit code, to learn what was checked. Without root the run still finishes;
@@ -133,6 +141,18 @@ decide (judgement, root, time limit), `NA` the service is not in use, `ERROR` th
 Items with `policy: true` also need an interview (patch policy, account review). Each result carries
 `risk` (apply risk) and `control` (platform-neutral control id).
 
+Fields added after release 1.0.0 (results of 1.0.0 do not have them):
+
+| Field | Content |
+|---|---|
+| `profiles` | the `--profile` ids of the run; empty without the option |
+| `tool.build.official` | `true` only for a checker built in place from `packs/official.txt` |
+| `tool.build.packs` | id, version, kind and sha256 of each pack built into the checker |
+| `results[].pack` | id of the pack the item comes from |
+| `results[].refs` | reference ids of the item per framework (`{"<framework>": ["<ref>", ...]}`), only for an item that its pack maps |
+
+With `--profile`, the selection line of `summary.txt` ends with `profile=<ids>`.
+
 ## Run on Windows
 
 ```powershell
@@ -155,7 +175,9 @@ output files and statuses are the Linux ones:
 | `--keep-addresses` | `-KeepAddresses` |
 | `--mask-hostname` | `-MaskHostname` |
 | `--timeout SEC` | `-Timeout SEC` (each item runs in its own runspace; an item past its limit is abandoned and may still finish in the background) |
+| `--profile LIST` | `-Profile LIST` (applied after `-Baseline`) |
 | `--list` / `--version` | `-List` / `-Version` |
+| `--list-profiles` / `--list-packs` | `-ListProfiles` / `-ListPacks` |
 | | `-Baseline auto|server|pc` (default `auto`: server items on Windows Server, PC items otherwise) |
 
 - Local security policy and audit policy are exported into the output directory, read and deleted there.
@@ -184,6 +206,57 @@ not a determination under any law, regulation or evaluation scheme. Properties u
 `hexamind:posture:` namespace (`control`, `applyRisk`, `defaultApplyRisk`, `nist80053`, `hostKey`,
 `platform`, `checkedAsRoot`, `scanMode`). The claim target is a component `host:<key>` of this document.
 
+## Packs and profiles
+
+- **Pack**: a directory below `packs/` with check code for Linux, Windows or both, the catalog row of each item,
+  and profiles. The format is in [packs/README.md](packs/README.md).
+- **Kinds**: a `baseline` pack checks settings against a criterion; an `advisory` pack checks the host for a
+  known weakness. An advisory check inspects the host only: it never runs exploit code and never contacts another
+  host.
+- **Official packs**: `kisa-2026` (U-, W- and PC- items) and `opsbom-x` (X- items), listed in
+  `packs/official.txt`. The released checkers are built from these packs only.
+- **Profile**: a named list of items of one pack, selected with `--profile` (Windows `-Profile`). The official
+  build has `kisa-2026-unix`, `kisa-2026-windows`, `kisa-2026-pc` and `opsbom-x`; `--list-profiles` prints the
+  profiles of the checker at hand.
+- **Packs are built in.** `tools/build_posture.py` writes the code of the selected packs into the checker file.
+  The checker reads no pack file and loads no code at run time.
+- **A pack is code that runs as root** (Administrator on Windows) on the checked host. Read the code of every pack
+  before you build a checker with it.
+- **Added packs**: `tools/posturectl.py pack add` copies a pack from a directory or from a git URL at a tag or
+  commit into `packs/<id>` and records its source, commit and sha256 in `packs.lock`. `posturectl build` runs
+  `pack verify` first and stops when a pack differs from its recorded sha256. A build from any pack set other
+  than `packs/official.txt` goes to `--out-dir` and records `tool.build.official: false` and every pack with its
+  sha256 in each `results.json`; `--list-packs` prints the same packs. The report tool does not show
+  `tool.build.official`.
+- **Static checks** (`posturectl pack lint`) refuse network access, dynamic code, installs, changes to the host
+  and some wording in pack code. They are a filter for review, not a sandbox: a pack that passes them still runs
+  with full rights.
+- **Not provided in this version**: a mapping of items to other standards (a pack may carry its own
+  `mappings/`, shown as `refs`), signatures of packs, a pack registry, and loading of packs at run time.
+
+```sh
+python3 tools/posturectl.py pack list                                   # official and added packs
+python3 tools/posturectl.py pack add ../acme-web                        # from a directory
+python3 tools/posturectl.py pack add https://example.org/acme-web.git --ref v0.1.0
+python3 tools/posturectl.py build --out-dir /tmp/custom                 # official packs, then added packs
+python3 tools/posturectl.py pack remove acme-web
+```
+
+| Command | Effect |
+|---|---|
+| `pack list` | id, version, kind, license, items per platform, sha256 and origin (`official` or the recorded source) of each pack |
+| `pack add SOURCE [--ref REF] [--path DIR] [--replace]` | validate and lint a pack, copy it to `packs/<id>`, record it in `packs.lock`; a git URL needs `--ref` with a tag or a commit (`--path`: the pack directory inside the repository); an official id or an id already present is refused unless `--replace` is given for an added pack |
+| `pack remove ID` | delete `packs/<ID>` and its row; official packs are refused |
+| `pack verify` | compare each added pack with its sha256 in `packs.lock`; report directories that are neither official nor recorded |
+| `pack lint DIR_OR_ID` | the static checks alone (an argument with `/` is a directory) |
+| `build [--packs LIST] --out-dir DIR [--platform linux\|windows]` | `pack verify`, then the generator; default LIST: official packs, then added packs in `packs.lock` order |
+| `new pack ID --kind K --license SPDX [--publisher NAME] [--dir PARENT]` | create `PARENT/ID/pack.tsv` |
+| `new item PACK ID --platform P --control C --severity S --category C --title T [--profile NAME] [--risk R]` | create an item that records `MANUAL` until its check is written, with its meta row, its `order.txt` line and its profile line |
+
+Exit codes of `posturectl`: `0` done, `1` a check failed (`pack verify`, `pack lint`, a build stopped by
+`pack verify`), `2` usage or layout error (one line on stderr). `packs.lock` is not part of the official
+repository; a test fails when it or a pack directory that is not official is committed there.
+
 ## Output contract and versioning
 
 - `results.json` carries `"schema": "opsbom-posture/1"`; the contract is `schema/posture-result.schema.json`.
@@ -203,7 +276,7 @@ not a determination under any law, regulation or evaluation scheme. Properties u
 |---|---|
 | `posture_check.sh` | bash 4.2+, coreutils, grep, sed, awk (mawk is enough), find. Optional: `timeout` (time limits), `setpriv` (rpm queries as root), `iconv` (keeps non-ASCII text), `ionice`. No jq, no Python |
 | `posture_check.ps1` | Windows PowerShell 5.1, 64-bit on 64-bit Windows (the 32-bit host is refused) |
-| `posture_report.py`, `tools/build_catalog.py` | Python 3, standard library |
+| `posture_report.py`, `tools/*.py` | Python 3, standard library; `tools/posturectl.py pack add` from a git URL also needs the `git` program |
 
 ## Known limitations
 
@@ -231,10 +304,11 @@ bash tests/run-tests.sh ubuntu:24.04                      # one image
 POSTURE_NODE_MODULES=/path/to/node_modules bash tests/run-tests.sh   # also validate both schemas
 bash tests/win/unit.sh                                    # Windows checker unit tests in a PowerShell container
 bash tests/unit-mask.sh && bash tests/unit-helpers.sh     # masking and helper functions, no docker
+bash tests/unit-build.sh && bash tests/unit-posturectl.sh  # generator, packs, pack tool and static checks, no docker
 ```
 
-`tests/run-tests.sh`: unit checks (address masking, catalog consistency, selection options, wording
-sweep), then per image in fresh containers: read-only as root (quick and `--full`) and as a normal
+`tests/run-tests.sh`: unit checks (address masking, catalog consistency, checkers built from packs, the pack
+tool and its static checks, selection options, wording sweep), then per image in fresh containers: read-only as root (quick and `--full`) and as a normal
 user, an insecure fixture against `tests/expect/weak.expect` (planted secrets, a planted database
 password in a logging rule and a planted address never reach the output; a multi-byte path cut at the
 evidence limit still gives valid JSON), `--keep-addresses`, a `--severity H --risk low` run, a run
@@ -266,11 +340,22 @@ services and files of its own during the measurement, and the result cannot be a
 
 ## Adding or changing an item
 
-1. Row in `catalog/kisa-unix-2026.tsv`, `kisa-windows-2026.tsv` or `kisa-pc-2026.tsv` (severity,
-   category, policy flag, control, apply risk, English and Korean titles, criterion, caution, apply
-   impact), then `python3 tools/build_catalog.py`. `--check` fails when a block is stale.
-2. Function `c_<ID>` in `posture_check.sh` (or `c_W_xx` / `c_PC_xx` in `posture_check.ps1`) that calls
-   `res STATUS "summary"` once and adds evidence with `ev`. Read-only commands only.
-3. Lines in the matching `tests/expect/*.expect` files with fixture changes that turn the item FAIL and PASS.
-4. Wording: describe a result as matching or not matching a check criterion. `tests/wording_sweep.py`
+Items live in packs; the item contract and the file formats are in [packs/README.md](packs/README.md).
+
+1. A new item: `python3 tools/posturectl.py new item <pack> <ID> --platform linux|windows --control <control>
+   --severity H|M|L --category <category> --title "<English title>"` (`--profile` when the pack has no profile
+   named like the pack). It creates `packs/<pack>/<platform>/items/<ID>/` with a check function that records `MANUAL`, the
+   `meta.tsv` row, the `order.txt` line and the profile line.
+2. Edit `check.sh` or `check.ps1`: the function `c_<ID>` (Windows `c_<ID with - as _>`) calls `res STATUS
+   "summary"` once and adds evidence with `ev`. Read-only commands only.
+3. Edit `meta.tsv` (severity, category, policy flag, control, apply risk, English and Korean titles, criterion,
+   caution, apply impact, flags) and, for an official pack, `expect.tsv` with the statuses that the fixture
+   changes of `tests/fixtures/` give.
+4. `python3 tools/build_posture.py` writes the generated files; `python3 tools/build_posture.py --check` fails
+   when one of them is stale. `python3 tools/posturectl.py pack lint <pack>` runs the static checks.
+5. Wording: describe a result as matching or not matching a check criterion. `tests/wording_sweep.py`
    lists the words that must not appear.
+
+Generated files are never edited by hand: `posture_check.sh`, `posture_check.ps1`, `catalog/kisa-unix-2026.tsv`,
+`catalog/kisa-windows-2026.tsv`, `catalog/kisa-pc-2026.tsv` and `tests/expect/*.expect` (the files named in
+`catalog/aggregates.txt` and `tests/expect/layout.txt`). A build with `--out-dir` writes only the checkers.

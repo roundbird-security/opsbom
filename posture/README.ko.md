@@ -9,13 +9,18 @@ Linux와 Windows 서버의 보안 설정을 읽기 전용으로 점검하고, �
 | `posture_check.sh` | Linux 호스트 1대를 점검해 `results.json`을 저장 | 지정한 결과 디렉터리 |
 | `posture_check.ps1` | Windows 호스트 1대를 점검해 `results.json`을 저장(같은 형식) | 지정한 결과 디렉터리 |
 | `posture_report.py` | 여러 호스트의 결과를 HTML, CSV, CycloneDX로 취합. 실행하는 현재 디렉터리와 무관하며, 이 파일과 같은 디렉터리에 `catalog/`가 있어야 합니다 | 지정한 출력 디렉터리 |
-| `catalog/` | 점검 항목 목록, 통제 목록, 조치 위험도 규칙(`catalog/README.md`) | |
+| `catalog/` | 통제 목록, 생성된 점검 항목 목록, 조치 위험도 규칙(`catalog/README.md`) | |
+| `src/` | 두 점검 스크립트의 공통 코드 조각(`src/linux/parts/`, `src/windows/parts/`, `assembly.txt`) | |
+| `packs/` | 점검 묶음. 점검 항목의 코드, 항목 목록의 행, 프로필을 담습니다. 작성 방법은 [packs/README.md](packs/README.md)(영문)에 있습니다 | |
+| `tools/build_posture.py` | `src/`와 `packs/`에서 두 점검 스크립트, 점검 항목 목록 파일, 시험 기대값 파일을 생성 | 생성 대상 파일 |
+| `tools/build_catalog.py` | `tools/build_posture.py`를 실행하고 항목 수와 통제 수를 출력 | 생성 대상 파일 |
+| `tools/posturectl.py` | 빌드용 컴퓨터에서 점검 묶음을 조회, 추가, 제거, 검증, 정적 검사하고, 선택한 점검 묶음으로 점검 스크립트를 생성하며, 새 점검 묶음과 항목의 기본 파일을 생성 | `packs/`, `packs.lock`, 지정한 출력 디렉터리 |
 | `schema/posture-result.schema.json` | `results.json`의 형식 정의 | |
 
 - **통제**: 여러 운영체제의 점검 항목을 공통 주제로 묶은 분류입니다(예: 비밀번호 정책, 계정 잠금).
 - **조치 위험도**: 해당 항목을 조치(설정 변경)할 때 운영 중인 서비스에 영향을 줄 가능성입니다(`low`, `medium`, `high`). 취약점의 위험도가 아닙니다. 판정 규칙은 `catalog/README.md`에 있습니다.
 
-현재 판은 설정을 읽고 보고하는 기능만 제공합니다. 호스트의 설정을 변경하는 도구는 포함하지 않습니다. 같은 저장소의 운영 명세서 수집기(`rsbom_builder.sh`, `rsbom_builder.ps1`, [상위 README](../README.ko.md) 참고)와는 별개이며, 수집기가 점검 스크립트를 호출하지 않습니다.
+현재 판은 설정을 읽고 보고하는 기능만 제공합니다. 호스트의 설정을 변경하는 도구는 포함하지 않습니다. 같은 저장소의 운영 명세서 수집기(`rsbom_builder.sh`, `rsbom_builder.ps1`, [상위 README](../README.ko.md) 참고)와는 별개이며, 수집기가 점검 스크립트를 호출하지 않습니다. `tools/` 아래의 도구는 빌드용 컴퓨터에서 실행합니다. 점검 대상 호스트에는 점검 스크립트 파일만 있으면 됩니다.
 
 ## 점검 항목
 
@@ -106,11 +111,16 @@ sudo bash posture_check.sh -o /root/posture-H01 --asset-id H01
 | `--severity H,M,L` | 지정한 중요도(가이드의 상, 중, 하)의 항목만 점검 |
 | `--risk low,medium,high` | 조치 위험도가 지정한 값인 항목만 점검 |
 | `--only IDS`, `--skip IDS` | 점검하거나 제외할 항목 ID(쉼표로 구분) |
+| `--profile LIST` | 지정한 프로필의 항목만 점검(쉼표로 구분). 없는 프로필을 지정하면 점검을 시작하기 전에 사용법 오류로 종료 |
 | `--full` | U-15, U-23, U-25가 모든 로컬 파일시스템을 검사(기본은 시스템 디렉터리만. 검사한 범위는 해당 항목의 증적에 기록) |
 | `--keep-addresses` | 증적의 IP 주소를 유지 |
 | `--mask-hostname` | 증적의 호스트 이름을 `<host>`로 대체(`--asset-id` 필요) |
 | `--timeout SEC` | 항목별 제한 시간(기본 120초, 파일시스템 검사는 5배). 제한 시간을 넘긴 항목은 `MANUAL` |
 | `--list`, `--version` | 선택된 항목 목록 출력, 버전 출력 |
+| `--list-profiles` | 점검 스크립트에 들어 있는 프로필 목록(ID, 점검 묶음, 항목 수) 출력 |
+| `--list-packs` | 점검 스크립트에 들어 있는 점검 묶음 목록(ID, 버전, 종류, 라이선스, 항목 수, SHA-256) 출력 |
+
+점검할 항목은 `--profile`, `--severity`, `--risk`, `--only` 조건에 모두 해당하는 항목에서 `--skip`으로 지정한 항목을 제외해 정합니다.
 
 종료 코드는 `0`(완료. 점검 결과와 무관), `2`(사용법 오류), `3`(결과 기록 오류)입니다. 점검 결과는 종료 코드가 아니라 `results.json`에서 확인합니다. root 권한이 없어도 실행은 완료되며, root가 필요한 항목은 `MANUAL`로 기록됩니다.
 
@@ -133,6 +143,18 @@ sudo bash posture_check.sh -o /root/posture-H01 --asset-id H01
 | `NA` | 해당 서비스를 사용하지 않음 |
 | `ERROR` | 항목의 점검 실행이 비정상 종료 |
 
+1.0.0 이후에 추가된 필드는 다음과 같습니다. 1.0.0의 결과에는 이 필드가 없습니다.
+
+| 필드 | 내용 |
+|---|---|
+| `profiles` | 실행할 때 지정한 `--profile` ID 목록. 옵션을 지정하지 않으면 빈 목록 |
+| `tool.build.official` | `packs/official.txt`의 점검 묶음으로 저장소 안에서 생성한 스크립트일 때만 `true` |
+| `tool.build.packs` | 스크립트에 포함된 점검 묶음별 ID, 버전, 종류, SHA-256 |
+| `results[].pack` | 항목이 속한 점검 묶음의 ID |
+| `results[].refs` | 다른 체계의 참조 ID(체계별 목록). 점검 묶음이 참조 ID를 지정한 항목에만 기록 |
+
+`--profile`을 지정하면 `summary.txt`의 선택 조건 줄 끝에 `profile=<ID>`가 기록됩니다.
+
 ## Windows에서 실행
 
 ```powershell
@@ -141,8 +163,42 @@ powershell -NoProfile -ExecutionPolicy Bypass -File posture_check.ps1 -o C:\post
 
 - Windows PowerShell 5.1에서 실행합니다. Windows Server 2016 이상과 Windows 10, 11에는 5.1이 기본으로 들어 있어 추가 설치가 필요하지 않습니다. 그 이전 버전의 Windows에서는 시험하지 않았습니다.
 - 관리자 권한 콘솔에서 실행해야 전체 결과를 얻습니다. 일반 사용자로 실행해도 완료되며, 관리자 권한이 필요한 항목은 `MANUAL`로 기록됩니다.
-- 결과 디렉터리 옵션은 `-OutputDir DIR`이고 `-o DIR`로 줄여 지정합니다. 나머지 옵션은 Linux와 같은 뜻이며 이름만 다릅니다(`-AssetId`, `-Severity`, `-Risk`, `-Only`, `-Skip`, `-Full`, `-KeepAddresses`, `-MaskHostname`, `-Timeout`, `-List`, `-Version`). `-Baseline auto|server|pc`로 서버 항목과 PC 항목을 직접 선택합니다.
+- 결과 디렉터리 옵션은 `-OutputDir DIR`이고 `-o DIR`로 줄여 지정합니다. 나머지 옵션은 Linux와 같은 뜻이며 이름만 다릅니다(`-AssetId`, `-Severity`, `-Risk`, `-Only`, `-Skip`, `-Profile`, `-Full`, `-KeepAddresses`, `-MaskHostname`, `-Timeout`, `-List`, `-ListProfiles`, `-ListPacks`, `-Version`). `-Profile`은 `-Baseline`으로 선택한 항목 안에서 적용됩니다. `-Baseline auto|server|pc`로 서버 항목과 PC 항목을 직접 선택합니다.
 - 생성되는 파일, 상태 값, 종료 코드는 Linux와 같습니다. 결과 디렉터리에는 SYSTEM, Administrators, 스크립트를 실행한 사용자만 접근 권한이 있습니다.
+
+## 점검 묶음과 프로필
+
+- **점검 묶음**: `packs/` 아래의 디렉터리 하나입니다. Linux와 Windows의 점검 코드, 항목별 목록 행, 프로필을 담습니다. 형식은 [packs/README.md](packs/README.md)(영문)에 있습니다.
+- **종류**: `baseline`은 설정을 판정 기준과 비교하는 점검 묶음이고, `advisory`는 알려진 취약점이 호스트에 있는지 확인하는 점검 묶음입니다. `advisory` 점검은 호스트를 조회하기만 하며, 공격 코드를 실행하거나 다른 호스트에 연결하지 않습니다.
+- **공식 점검 묶음**: `kisa-2026`(U, W, PC 항목)과 `opsbom-x`(X 항목)이며 `packs/official.txt`에 등록돼 있습니다. 릴리스로 배포하는 점검 스크립트는 이 두 점검 묶음으로만 생성합니다.
+- **프로필**: 점검 묶음 하나에 속한 항목 목록에 이름을 붙인 것입니다. `--profile`(Windows는 `-Profile`)로 선택합니다. 공식 빌드의 프로필은 `kisa-2026-unix`, `kisa-2026-windows`, `kisa-2026-pc`, `opsbom-x`이며, 각 스크립트의 프로필은 `--list-profiles`로 확인합니다.
+- **점검 묶음은 생성 시점에만 포함됩니다.** `tools/build_posture.py`가 선택한 점검 묶음의 코드를 점검 스크립트 파일에 넣습니다. 점검 스크립트는 실행 중에 점검 묶음 파일을 읽거나 다른 곳의 코드를 불러오지 않습니다.
+- **점검 묶음은 점검 대상 호스트에서 root(Windows는 Administrator) 권한으로 실행되는 코드입니다.** 점검 스크립트를 생성하기 전에 포함할 점검 묶음의 코드를 모두 검토해 주세요.
+- **점검 묶음 추가**: `tools/posturectl.py pack add`는 디렉터리 또는 git 저장소의 태그나 커밋에서 점검 묶음을 `packs/<id>`로 복사하고, 출처, 커밋, SHA-256을 `packs.lock`에 기록합니다. `posturectl build`는 먼저 `pack verify`를 실행하며, 기록한 SHA-256과 다른 점검 묶음이 있으면 생성을 중단합니다.
+- **공식 빌드가 아닌 스크립트의 표시**: `packs/official.txt`와 다른 조합으로 생성한 점검 스크립트는 `--out-dir`로 지정한 디렉터리에만 기록됩니다. 공식 빌드가 아닌 점검 스크립트는 모든 `results.json`에 `tool.build.official: false`와 포함된 점검 묶음별 SHA-256을 기록하며, `--list-packs`도 같은 점검 묶음 목록을 출력합니다. 보고서 도구는 `tool.build.official` 값을 표시하지 않습니다.
+- **정적 검사**: `posturectl pack lint`는 점검 묶음 코드의 네트워크 접근, 동적 코드 실행, 설치, 호스트 변경, 일부 표현을 찾아 거부합니다. 검토를 보조하는 검사이며 코드의 실행을 격리하지 않습니다. 검사를 통과한 점검 묶음도 전체 권한으로 실행됩니다.
+- **현재 판에서 제공하지 않는 기능**: 점검 항목과 다른 표준의 대응표, 점검 묶음 서명, 점검 묶음 등록소, 실행 시점의 점검 묶음 불러오기. 점검 묶음은 자체 `mappings/`에 다른 체계의 참조 ID를 둘 수 있으며, 이 값은 결과에 `refs`로 기록됩니다.
+
+```sh
+python3 tools/posturectl.py pack list                                   # 공식 점검 묶음과 추가한 점검 묶음
+python3 tools/posturectl.py pack add ../acme-web                        # 디렉터리에서 추가
+python3 tools/posturectl.py pack add https://example.org/acme-web.git --ref v0.1.0
+python3 tools/posturectl.py build --out-dir /tmp/custom                 # 공식 점검 묶음, 이어서 추가한 점검 묶음
+python3 tools/posturectl.py pack remove acme-web
+```
+
+| 명령 | 동작 |
+|---|---|
+| `pack list` | 점검 묶음별 ID, 버전, 종류, 라이선스, 플랫폼별 항목 수, SHA-256, 출처(`official` 또는 기록한 출처) 출력 |
+| `pack add SOURCE [--ref REF] [--path DIR] [--replace]` | 점검 묶음을 검증하고 정적 검사한 뒤 `packs/<id>`로 복사하고 `packs.lock`에 기록. git URL은 `--ref`로 태그나 커밋을 지정해야 함(`--path`: 저장소 안의 점검 묶음 디렉터리). 공식 ID와 이미 있는 ID는 거부하며, 추가한 점검 묶음은 `--replace`로 교체 |
+| `pack remove ID` | `packs/<ID>`와 `packs.lock`의 해당 행을 삭제. 공식 점검 묶음은 거부 |
+| `pack verify` | 추가한 점검 묶음의 SHA-256을 `packs.lock`과 비교하고, 공식 점검 묶음도 아니고 기록도 없는 디렉터리를 보고 |
+| `pack lint DIR_OR_ID` | 정적 검사만 실행(`/`가 들어간 인자는 디렉터리로 처리) |
+| `build [--packs LIST] --out-dir DIR [--platform linux\|windows]` | `pack verify`를 실행한 뒤 생성기를 실행. 기본 LIST는 공식 점검 묶음, 이어서 `packs.lock` 순서의 추가 점검 묶음 |
+| `new pack ID --kind K --license SPDX [--publisher NAME] [--dir PARENT]` | `PARENT/ID/pack.tsv` 생성 |
+| `new item PACK ID --platform P --control C --severity S --category C --title T [--profile NAME] [--risk R]` | 점검 코드를 작성하기 전까지 `MANUAL`을 기록하는 항목과 그 목록 행, `order.txt` 행, 프로필 행 생성 |
+
+`posturectl`의 종료 코드는 `0`(완료), `1`(검사 실패: `pack verify`, `pack lint`, `pack verify`로 중단된 생성), `2`(사용법 또는 구성 오류. 표준 오류에 한 줄 출력)입니다. `packs.lock`은 공식 저장소에 포함하지 않습니다. 이 파일이나 공식이 아닌 점검 묶음 디렉터리가 공식 저장소에 커밋되면 시험이 실패합니다.
 
 ## 여러 서버의 결과를 보고서로 취합
 
@@ -162,6 +218,7 @@ python3 posture_report.py results/ -o report --title "서버 점검" --cdx
 | `posture_check.sh` | bash 4.2 이상, coreutils, grep, sed, awk, find. jq와 Python은 필요하지 않습니다 |
 | `posture_check.ps1` | Windows PowerShell 5.1(64비트 Windows에서는 64비트 PowerShell) |
 | `posture_report.py` | Python 3(표준 라이브러리만) |
+| `tools/*.py` | Python 3(표준 라이브러리만). git 저장소에서 점검 묶음을 추가할 때는 `git` 프로그램도 필요 |
 
 ## 알려진 한계
 
@@ -172,4 +229,4 @@ python3 posture_report.py results/ -o report --title "서버 점검" --cdx
 - **Linux 배포판**: Debian·Ubuntu 계열과 RHEL 계열을 대상으로 합니다. 그 밖의 배포판에서도 실행되지만 `MANUAL` 결과가 더 많습니다.
 - **로그온한 사용자만(Windows)**: 사용자별 설정과 사용자별 설치 프로그램은 점검 시점에 로그온해 있는 사용자의 프로필에서만 읽습니다. 로그온하지 않은 사용자의 설정은 점검하지 않습니다.
 
-시험 방법, 결과 형식의 버전 규칙, 항목 추가 방법은 [영문 문서](README.md)에 있습니다.
+시험 방법, 결과 형식의 버전 규칙, 항목 추가 방법은 [영문 문서](README.md)에 있습니다. 점검 묶음의 파일 형식, 항목 작성 규칙, 정적 검사 규칙은 [packs/README.md](packs/README.md)(영문)에 있습니다. 생성 대상 파일(`posture_check.sh`, `posture_check.ps1`, `catalog/kisa-*.tsv`, `tests/expect/*.expect`)은 직접 수정하지 않고 `tools/build_posture.py`로 생성합니다.

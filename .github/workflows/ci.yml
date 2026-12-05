@@ -74,6 +74,14 @@ jobs:
       - name: posture checker build tool
         run: bash posture/tests/unit-build.sh
 
+      - name: posture pack tool
+        run: bash posture/tests/unit-posturectl.sh
+
+      - name: posture static checks of the official packs
+        run: |
+          python3 posture/tools/posturectl.py pack lint kisa-2026
+          python3 posture/tools/posturectl.py pack lint opsbom-x
+
       - name: posture address masking
         run: bash posture/tests/unit-mask.sh
 
