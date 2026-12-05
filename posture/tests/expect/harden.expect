@@ -1,0 +1,38 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# id status [family] - status after fixtures/harden.sh
+U-01 PASS
+U-02 PASS
+U-03 PASS
+U-06 PASS
+U-11 PASS
+U-12 PASS
+U-13 PASS
+U-15 PASS
+U-18 PASS
+U-21 PASS
+U-23 PASS
+U-28 MANUAL   # ufw is configured but no ruleset is loaded in the container: configuration files alone are not a PASS
+U-30 PASS
+U-32 PASS
+U-35 PASS
+U-37 PASS
+U-46 PASS debian
+U-47 PASS debian
+U-48 PASS debian
+U-50 PASS debian
+U-51 PASS debian
+U-53 PASS
+U-54 PASS
+U-56 PASS
+U-57 PASS
+U-58 FAIL
+U-59 PASS
+U-60 MANUAL
+U-61 MANUAL
+U-62 PASS
+U-63 PASS
+U-67 PASS
+X-02 PASS
+X-03 PASS
+X-04 PASS

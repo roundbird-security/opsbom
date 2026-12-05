@@ -1,0 +1,21 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# id status [family] - status after tests/win/fixtures/harden.ps1 on a Windows 10/11 base; family limits the
+# line to bases with that tag (base name, server/pc, en/ko). PC-13 depends on the signature date and is left out.
+PC-01 PASS
+PC-02 PASS
+PC-03 PASS
+PC-04 PASS
+PC-05 PASS
+PC-06 PASS
+PC-07 PASS
+PC-08 PASS
+PC-09 PASS
+PC-10 MANUAL
+PC-11 MANUAL
+PC-12 PASS
+PC-14 PASS
+PC-15 PASS
+PC-16 PASS
+PC-17 PASS
+PC-18 PASS

@@ -1,0 +1,16 @@
+public (active)
+  target: default
+  icmp-block-inversion: no
+  interfaces: eth0
+  sources: 
+  services: 
+  ports: 9000-9010/tcp
+  protocols: 
+  forward: yes
+  masquerade: no
+  forward-ports: 
+	port=8081:proto=tcp:toport=8080:toaddr=
+  source-ports: 
+  icmp-blocks: 
+  rich rules: 
+	rule family="ipv4" port port="8080" protocol="tcp" accept

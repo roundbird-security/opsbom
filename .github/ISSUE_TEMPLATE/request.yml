@@ -1,0 +1,22 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+name: Change request
+description: A value to collect, a check to add, or a platform to support
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: The situation in which the current scripts fall short
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: Proposed change
+      description: For a new value, say where the script would read it from and whether it identifies the host
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and version it applies to

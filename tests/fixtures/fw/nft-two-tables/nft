@@ -1,0 +1,12 @@
+table inet filter {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		tcp dport 22 accept
+	}
+}
+table ip blocklist {
+	chain input {
+		type filter hook input priority -10; policy accept;
+		tcp dport 22 drop
+	}
+}

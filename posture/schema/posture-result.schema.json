@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/roundbird-security/opsbom/blob/main/posture/schema/posture-result.schema.json",
+  "title": "opsbom-posture result",
+  "description": "results.json written by posture_check.sh or posture_check.ps1 for one host and one run (contract id opsbom-posture/1; the versioning rule is in posture/README.md). tests/validate_results.py checks the same contract without a schema library.",
+  "type": "object",
+  "required": ["schema", "tool", "baseline", "host", "run", "summary", "results"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "opsbom-posture/1" },
+    "tool": {
+      "type": "object", "required": ["name", "version"], "additionalProperties": false,
+      "properties": { "name": { "const": "opsbom-posture" }, "version": { "type": "string" } }
+    },
+    "baseline": {
+      "type": "object", "required": ["id"], "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "description": "opsbom check set written with reference to the KISA guide: OPSBOM-KISA-REF-UNIX-2026 for items U-01..U-67, OPSBOM-KISA-REF-WIN-2026 for W-01..W-64, OPSBOM-KISA-REF-PC-2026 for PC-01..PC-18" },
+        "extension": { "type": "string", "description": "OPSBOM-X-1 for items X-01..X-05" }
+      }
+    },
+    "host": {
+      "type": "object",
+      "required": ["key", "keyIsAssetId", "osId", "osVersion", "osName", "osFamily", "kernel", "arch", "platform", "root"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "description": "--asset-id when given, otherwise the hostname" },
+        "keyIsAssetId": { "type": "boolean" },
+        "osId": { "type": "string" }, "osVersion": { "type": "string" }, "osName": { "type": "string" },
+        "osFamily": { "enum": ["debian", "rhel", "windows", "other"] },
+        "kernel": { "type": "string" }, "arch": { "type": "string" },
+        "platform": { "enum": ["container", "ec2", "vm", "physical", "unknown"] },
+        "root": { "type": "boolean", "description": "false: items that need root (Windows: an elevated administrator) are MANUAL" },
+        "domainJoined": { "type": "boolean", "description": "Windows only: the host is a domain member, so Group Policy may override local settings" }
+      }
+    },
+    "run": {
+      "type": "object",
+      "required": ["started", "finished", "mode", "severity", "risk", "only", "skip", "keepAddresses", "timeoutSeconds"],
+      "additionalProperties": false,
+      "properties": {
+        "started": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+        "finished": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+        "mode": { "enum": ["quick", "full"] },
+        "severity": { "type": "string", "pattern": "^([HML](,[HML]){0,2})?$", "description": "--severity selection; empty = all" },
+        "risk": { "type": "string", "pattern": "^([LMH](,[LMH]){0,2})?$", "description": "--risk selection; empty = all" },
+        "only": { "type": "string" }, "skip": { "type": "string" },
+        "keepAddresses": { "type": "boolean" },
+        "maskHostname": { "type": "boolean", "description": "--mask-hostname: this host's name is replaced by <host> in evidence" },
+        "timeoutSeconds": { "type": "integer", "minimum": 5 }
+      }
+    },
+    "summary": {
+      "type": "object", "required": ["PASS", "FAIL", "MANUAL", "NA", "ERROR"], "additionalProperties": false,
+      "properties": {
+        "PASS": { "type": "integer" }, "FAIL": { "type": "integer" }, "MANUAL": { "type": "integer" },
+        "NA": { "type": "integer" }, "ERROR": { "type": "integer" }
+      }
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "severity", "category", "policy", "control", "risk", "title", "status", "summary", "durationMs", "evidence"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^(?:[A-Z]|PC)-[0-9]{2}$" },
+          "severity": { "enum": ["H", "M", "L"] },
+          "category": { "enum": ["account", "file", "service", "patch", "log", "security", "ext"] },
+          "policy": { "type": "boolean", "description": "true: an interview is needed beyond the technical result" },
+          "control": { "type": "string", "pattern": "^[A-Z]+(-[A-Z]+)*$", "description": "platform-neutral control id (catalog/controls.tsv)" },
+          "risk": { "enum": ["L", "M", "H"], "description": "operational impact of applying the fix: L low, M medium, H high" },
+          "title": { "type": "string" },
+          "status": {
+            "enum": ["PASS", "FAIL", "MANUAL", "NA", "ERROR"],
+            "description": "PASS the setting matches the check criterion; FAIL it does not; MANUAL could not be decided automatically (also: not root, time limit, no enforceable time limit); NA service not in use; ERROR the item itself failed. A status is an automated check result, not a determination under any law, regulation or evaluation scheme"
+          },
+          "summary": { "type": "string" },
+          "durationMs": { "type": "integer" },
+          "evidence": {
+            "type": "array", "maxItems": 201,
+            "items": { "type": "string", "maxLength": 300 },
+            "description": "file metadata, setting names and values, account, group and host names; addresses masked unless keepAddresses; no password hashes, SNMP community strings or credential file contents"
+          }
+        }
+      }
+    }
+  }
+}

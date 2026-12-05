@@ -1,0 +1,61 @@
+# Catalog
+
+| File | Content |
+|---|---|
+| `kisa-unix-2026.tsv` | Unix items U-01..U-67 and extension items X-01..X-05. Source of the `CATALOG` block in `posture_check.sh` |
+| `kisa-windows-2026.tsv` | Windows server items W-01..W-64 (guide target up to Windows Server 2022; 2025 is checked with the same criteria) |
+| `kisa-pc-2026.tsv` | Windows PC items PC-01..PC-18 (guide target Windows 10 and 11). With the Windows server items, source of the `CATALOG` block in `posture_check.ps1` |
+| `controls.tsv` | Platform-neutral controls with a default apply risk and NIST SP 800-53 Rev.5 references, shared by all catalogs |
+| `categories.ko.tsv` | Korean category names for the report |
+
+## Source and attribution
+
+The U-, W- and PC- items are automated checks written with reference to the 2026 edition of the KISA
+critical information infrastructure technical vulnerability analysis and evaluation guide
+(「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」, Ministry of Science and ICT and KISA).
+Item codes, the Korean item names (`title_ko`) and the importance grades (`severity`) follow that guide.
+Every other column (`title_en`, `criterion_ko`, `note_ko`, `risk`, `risk_reason_ko`, `control`) is written
+by RoundBird and describes what the script checks; it is not the guide's wording and does not replace it.
+The catalog is not issued, reviewed or endorsed by KISA.
+
+`python3 tools/build_catalog.py` writes the blocks; `--check` (run by the test suites) fails when a block is
+stale, a row is malformed or a check function is missing. A later catalog (for example `kisa-network-2026.tsv`
+for N-xx) reuses the same control ids, so its items get the same apply risk rule.
+
+## Two independent axes
+
+- **severity** (H/M/L): the importance grade the KISA guide gives the item (상/중/하).
+- **risk** (L/M/H): the operational impact of applying the fix to existing applications and services.
+
+## Apply risk rule
+
+Take the first tier whose question is answered yes:
+
+| Tier | Question |
+|---|---|
+| High | Does the fix change network reach or the access and authentication path (who connects from where, how)? Does it replace the kernel or OS, or need a reboot? Does it stop a service other systems rely on (sharing, authentication, monitoring)? |
+| Medium | Does it change what particular accounts, groups, privileges, scheduled jobs or clients can do? Must use be confirmed before applying? Does it need a package update or a service restart? Does it delete data? |
+| Low | Does it apply from the next event (next password change, next login), or change only permissions, wording or records of administrative files, and can it be undone at once by restoring the file? |
+
+An item's risk is its control's default unless the item row says otherwise and why
+(`risk_reason_ko` explains the impact for every item). The tier is for a typical host where the item
+fails and the standard fix is applied; adjust per asset in the apply plan (for example NFS on a NAS).
+
+Procedure per tier, for the hardening plan:
+
+| Tier | Procedure | Reference |
+|---|---|---|
+| Low | approve as a bundle, back up the files, apply, check again | NIST SP 800-128 §3.3.2 (pre-approved changes) |
+| Medium | confirm use per host, apply to a representative host first, then widen; rollback ready | NIST SP 800-53 Rev.5 CM-3(2), CM-4 |
+| High | impact analysis, test (test host or one representative), window, notice, rollback plan, staged rollout | NIST SP 800-53 Rev.5 CM-4(1), SI-2; NIST SP 800-40 Rev.4; NIST SP 800-41 Rev.1 |
+
+The checker only reports the tier (`risk` in each result, `--risk` to select); it changes nothing on the host.
+
+## How to cite it
+
+No primary standard defines a three-tier operational-impact classification, so this is our own
+classification. Cite it as "an operational-impact classification defined with reference to the CIS
+Benchmarks Level 1/Level 2 profile concept and per-recommendation impact statements, NIST SP 800-128
+§3.2.2, and NIST SP 800-53 Rev.5 CM-3(2), CM-4 and SI-2". Do not write "CIS Level 1 = low", "NIST high"
+or "based on STIG CAT" (STIG CAT I..III rate the severity of a weakness, not the impact of its fix).
+NIST SP 800-70 Rev.4 was withdrawn on 2026-05-08; cite Rev.5.

@@ -1,0 +1,66 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+name: Bug report
+description: A script fails, or its output is wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems do not belong here. Report them privately as described in SECURITY.md.
+        Collector and checker output describes your host. Remove host names, account names and
+        anything else you do not want public before you paste it.
+  - type: dropdown
+    id: script
+    attributes:
+      label: Script
+      options:
+        - rsbom_builder.sh
+        - rsbom_builder.ps1
+        - obom/obom-convert.sh or the osquery pack
+        - posture/posture_check.sh
+        - posture/posture_check.ps1
+        - posture/posture_report.py
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of --version (Linux) or -Version (Windows); for posture_report.py, the version of posture_check
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and version
+      placeholder: Ubuntu 24.04, Rocky Linux 9.4, Windows Server 2022
+    validations:
+      required: true
+  - type: input
+    id: privilege
+    attributes:
+      label: Privilege
+      placeholder: root, sudo, normal user, elevated console
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command and options. Do not include an API key.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The messages the script printed, and the part of the output that is wrong
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true

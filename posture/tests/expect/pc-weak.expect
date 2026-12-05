@@ -1,0 +1,21 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# id status [family] - status after tests/win/fixtures/weak.ps1 on a Windows 10/11 base; family limits the line
+# to bases with that tag (base name, server/pc, en/ko). PC-13 depends on the signature date and is left out.
+PC-01 FAIL
+PC-02 FAIL
+PC-03 FAIL
+PC-04 FAIL
+PC-05 MANUAL
+PC-06 MANUAL
+PC-07 PASS
+PC-08 PASS
+PC-09 FAIL
+PC-10 FAIL
+PC-11 MANUAL
+PC-12 FAIL
+PC-14 PASS
+PC-15 FAIL
+PC-16 FAIL
+PC-17 FAIL
+PC-18 FAIL

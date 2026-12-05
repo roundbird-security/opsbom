@@ -1,0 +1,66 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# id status [family] - status after fixtures/weak.sh; family limits the line to debian or rhel images
+U-01 FAIL
+U-02 FAIL
+U-03 FAIL
+U-04 FAIL
+U-05 FAIL
+U-06 FAIL
+U-07 FAIL
+U-10 FAIL
+U-11 FAIL
+U-12 FAIL
+U-13 FAIL
+U-14 FAIL
+U-15 FAIL
+U-16 FAIL
+U-17 FAIL
+U-18 FAIL
+U-19 FAIL
+U-22 FAIL
+U-23 MANUAL
+U-24 FAIL
+U-25 MANUAL
+U-26 MANUAL
+U-27 FAIL
+U-28 MANUAL
+U-29 FAIL
+U-30 FAIL
+U-31 FAIL
+U-32 FAIL
+U-33 MANUAL
+U-34 FAIL
+U-35 FAIL
+U-36 FAIL
+U-37 FAIL
+U-38 FAIL
+U-39 MANUAL
+U-40 FAIL
+U-41 FAIL
+U-42 FAIL
+U-43 FAIL
+U-44 FAIL
+U-46 FAIL debian
+U-47 PASS debian
+U-48 FAIL debian
+U-50 FAIL debian
+U-51 PASS debian
+U-52 FAIL
+U-53 FAIL
+U-54 FAIL
+U-55 FAIL
+U-56 FAIL
+U-57 FAIL
+U-58 FAIL
+U-59 FAIL
+U-60 FAIL
+U-61 FAIL
+U-62 FAIL
+U-63 FAIL
+U-64 MANUAL debian   # version not in the support table, update simulation unavailable
+X-01 MANUAL
+X-02 FAIL
+X-03 FAIL
+X-04 FAIL
+X-05 MANUAL

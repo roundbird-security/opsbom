@@ -1,0 +1,23 @@
+<!-- Copyright 2026 RoundBird Inc. SPDX-License-Identifier: Apache-2.0. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="414" viewBox="0 0 960 414" role="img" aria-label="opsbom in three steps: collect the host, check whether a package is installed, list listening ports with bind scope and inbound allowance">
+<rect width="960" height="414" rx="8" fill="#0d1117"/>
+<rect width="960" height="32" rx="8" fill="#161b22"/><rect y="24" width="960" height="8" fill="#161b22"/>
+<circle cx="20" cy="16" r="5" fill="#484f58"/><circle cx="38" cy="16" r="5" fill="#484f58"/><circle cx="56" cy="16" r="5" fill="#484f58"/>
+<text x="480" y="20" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" text-anchor="middle">opsbom: collect a host, then query cdx.json</text>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,&quot;Liberation Mono&quot;,monospace" font-size="13">
+<text x="22" y="56" fill="#8b949e"># 1. Collect this host: OS, installed packages, listening ports, firewall rules</text>
+<text x="22" y="77" fill="#f0f6fc" font-weight="600">$ sudo bash rsbom_builder.sh --ports-process</text>
+<text x="22" y="98" fill="#c9d1d9">[*] firewall=true, publicIp=not-collected, importance=not-set, ipsIds=false, edrXdr=true, lastPatchDate=2026-10-01</text>
+<text x="22" y="119" fill="#c9d1d9">[*] components(system)=1284, components(extra)=1, services=4</text>
+<text x="22" y="140" fill="#c9d1d9">[+] CycloneDX 1.7 OBOM generated at cdx.json</text>
+<text x="22" y="182" fill="#8b949e"># 2. Is the affected package installed here, and which exact build?</text>
+<text x="22" y="203" fill="#f0f6fc" font-weight="600">$ jq -r &#x27;.components[] | select(.name == &quot;openssl&quot;) | .purl&#x27; cdx.json</text>
+<text x="22" y="224" fill="#c9d1d9">pkg:deb/ubuntu/openssl@3.0.13-0ubuntu3.4?arch=amd64&amp;distro=ubuntu-24.04</text>
+<text x="22" y="266" fill="#8b949e"># 3. What does the host listen on, and do its firewall rules let traffic in?</text>
+<text x="22" y="287" fill="#f0f6fc" font-weight="600">$ jq -r &#x27;...&#x27; cdx.json | column -t</text>
+<text x="22" y="308" fill="#8b949e">PORT      PROCESS   BIND      INBOUND</text>
+<text x="22" y="329" fill="#c9d1d9">tcp/22    sshd      any       restricted</text>
+<text x="22" y="350" fill="#c9d1d9">tcp/443   nginx     any       open-any</text>
+<text x="22" y="371" fill="#c9d1d9">tcp/5432  postgres  loopback  blocked</text>
+<text x="22" y="392" fill="#c9d1d9">udp/123   chronyd   any       unknown</text>
+</g></svg>

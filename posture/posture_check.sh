@@ -1,0 +1,2157 @@
+#!/usr/bin/env bash
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# opsbom posture check for Linux (posture_check.sh)
+# Read-only Linux configuration check, written with reference to the KISA guide
+# (KISA 상세가이드를 참고한 자동 점검 스크립트). Not issued, reviewed or endorsed by KISA or any
+# authority; a result is not a determination under any law, regulation or evaluation scheme.
+#
+# Usage: sudo bash posture_check.sh [options]
+#   -o, --out DIR      output directory, must not exist (default ./posture-<host>-<UTC time>)
+#   --asset-id ID      record this key instead of the hostname ([A-Za-z0-9._-], up to 64)
+#   --only IDS         run only these items, comma separated (e.g. U-01,U-18)
+#   --skip IDS         skip these items
+#   --severity LIST    run only items of these severities: H,M,L
+#   --risk LIST        run only items whose fix has this operational risk: low,medium,high
+#   --full             scan every local filesystem for U-15 U-23 U-25 (default: system directories)
+#   --keep-addresses   keep IP addresses in evidence (masked by default)
+#   --mask-hostname    replace this host's name with <host> in evidence; needs --asset-id
+#   --timeout SEC      time limit per item (default 120)
+#   --list             print the selected items and exit
+#   --version          print the version and exit
+#
+# Changes nothing on the host. Writes results.json, results.csv and summary.txt to the output directory.
+# Exit: 0 finished (findings do not change the exit code), 2 usage error, 3 output error
+# More: https://github.com/roundbird-security/opsbom/blob/main/posture/README.md
+# ---- end of help
+# --help does not print lines 1 to 4; keep the license header and the title line above at four lines.
+#
+# Built-in items:
+#   U-01..U-67  automated checks written with reference to the Unix server section of the KISA
+#               critical information infrastructure technical vulnerability analysis and
+#               evaluation guide, 2026 edition (item codes, titles and grades follow the guide)
+#   X-01..X-05  opsbom extension items (container runtime, SSH, credentials, exposure)
+# The selection is --severity AND --risk AND --only, minus --skip. --risk also accepts L,M,H.
+#
+# Needs bash 4.2 or later, coreutils, grep, sed, awk and find. awk programs stay within what mawk
+# supports (no gawk extensions). Optional: timeout (time limit per item), setpriv (rpm queries as
+# root), iconv (keeps non-ASCII text), ionice. No jq, no Python.
+#
+# How a run works: the main process creates the output directory and its work directory .work, takes
+# one snapshot of processes, listening ports and socket owners there, then runs each selected item by
+# re-executing this file under timeout with the internal options --run-one ID --work DIR. The child
+# writes ID.status, ID.summary and ID.evidence into the work directory; the main process assembles
+# results.json, results.csv and summary.txt from them and removes the work directory. Filesystem scans
+# (U-15 U-23 U-25) get 5x the time limit. Without the timeout command, or when the script is not run
+# from a file, items run in a subshell without a time limit and the three filesystem scans are not run
+# (MANUAL). Keep this file in a directory that only root can write to: each item re-executes it.
+#
+# Behaviour: writes only inside the output directory, whose parent must exist; runs no command
+# that installs, starts, stops or reloads a package or service; package managers run only in
+# simulation with cache writes disabled; asks for the lowest CPU and I/O priority. Does not
+# record password hashes, SNMP community strings, or the content of credential files; database
+# and password parameters in logging rules are replaced before they are recorded. Account and
+# group names, share and export lines stay in the output, and so do host names unless
+# --mask-hostname is given (see README, "What reaches the output").
+#
+# Results: each item records PASS, FAIL, MANUAL or NA with res (the first call wins). A value that could
+# not be read, an undecided service and a missing tool give MANUAL, never PASS; an item that ends without
+# calling res, or whose child fails, is ERROR; an item past its time limit is MANUAL.
+#
+# Output directory (mode 700, files 600): results.json (schema opsbom-posture/1, contract in
+# schema/posture-result.schema.json), results.csv, summary.txt, and stderr.log when an item wrote to
+# stderr.
+# Exit: 0 finished (findings do not change the exit code), 2 usage error, 3 output error,
+# 130 interrupted (INT, TERM or HUP)
+# shellcheck disable=SC2046  # pam_files_* return file lists that are split on purpose
+set -u
+# byte-wise text handling (cut -c and tr count bytes), owner-only new files, and system directories
+# ahead of the inherited PATH
+export LC_ALL=C
+umask 077
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
+
+POSTURE_CHECK_VERSION="1.0.0"
+SCHEMA_ID="opsbom-posture/1"
+BASELINE_ID="OPSBOM-KISA-REF-UNIX-2026"
+EXTENSION_ID="OPSBOM-X-1"
+
+# die MESSAGE [CODE] - message on stderr, exit CODE (default 2, usage error); log - progress line on stderr
+die()  { printf '[-] %s\n' "$1" >&2; exit "${2:-2}"; }
+log()  { printf '[*] %s\n' "$*" >&2; }
+
+# ---------------------------------------------------------------- catalog
+# id|severity(H/M/L)|category|policy(1 = needs interview beyond the technical check)|control|risk(L/M/H)|title
+# severity: importance grade given in the KISA guide. risk: operational impact of applying the fix (catalog/README.md).
+# BEGIN CATALOG (generated by tools/build_catalog.py from catalog/kisa-unix-2026.tsv; do not edit)
+CATALOG='U-01|H|account|0|AUTH-REMOTE-ADMIN|M|Restrict direct root login over remote terminals
+U-02|H|account|0|AUTH-PW|L|Password policy (complexity, age, history)
+U-03|H|account|0|AUTH-LOCKOUT|M|Account lockout threshold
+U-04|H|account|0|AUTH-PW|L|Protect password file (shadow passwords)
+U-05|H|account|0|ACCT-UNIQUE|M|No UID 0 account other than root
+U-06|H|account|0|PRIV-ADMIN|M|Restrict su to a designated group
+U-07|L|account|1|ACCT-LIFECYCLE|M|Remove unnecessary accounts
+U-08|M|account|1|PRIV-ADMIN|M|Minimal members in administrator groups
+U-09|L|account|1|ACCT-LIFECYCLE|L|No unnecessary groups
+U-10|M|account|0|ACCT-UNIQUE|M|No duplicate UIDs
+U-11|L|account|0|ACCT-LIFECYCLE|M|Non-login shell for accounts that do not log in
+U-12|L|account|0|AUTH-SESSION|L|Session timeout
+U-13|M|account|0|AUTH-PW|L|Secure password hashing algorithm
+U-14|H|file|0|FILE-SYSCONF|L|root PATH does not include the current directory
+U-15|H|file|0|FILE-HYGIENE|M|No files without an owner
+U-16|H|file|0|FILE-SYSCONF|L|/etc/passwd owner and permissions
+U-17|H|file|0|FILE-SYSCONF|L|System start-up script owner and permissions
+U-18|H|file|0|FILE-SYSCONF|M|/etc/shadow owner and permissions
+U-19|H|file|0|FILE-SYSCONF|L|/etc/hosts owner and permissions
+U-20|H|file|0|FILE-SYSCONF|L|(x)inetd and systemd configuration owner and permissions
+U-21|H|file|0|LOG-PROTECT|L|(r)syslog configuration owner and permissions
+U-22|H|file|0|FILE-SYSCONF|L|/etc/services owner and permissions
+U-23|H|file|0|PRIV-EXEC|M|SUID and SGID files
+U-24|H|file|0|FILE-SYSCONF|L|User environment file owner and permissions
+U-25|H|file|1|FILE-HYGIENE|M|World-writable files
+U-26|H|file|0|FILE-HYGIENE|L|Non-device files in /dev
+U-27|H|file|0|CRED-PROTECT|L|.rhosts and hosts.equiv
+U-28|H|file|0|NET-ACCESS|H|Host access restriction by address and port
+U-29|L|file|0|FILE-SYSCONF|L|hosts.lpd owner and permissions
+U-30|M|file|0|FILE-DEFAULT-PERM|M|UMASK
+U-31|M|file|0|FILE-SYSCONF|L|Home directory owner and permissions
+U-32|M|file|0|ACCT-LIFECYCLE|L|Home directories exist
+U-33|L|file|1|FILE-HYGIENE|M|Hidden files and directories
+U-34|H|service|0|SVC-LEGACY|L|Finger service disabled
+U-35|H|service|0|SVC-SHARED-INFRA|H|No anonymous access to shared services
+U-36|H|service|0|SVC-LEGACY|M|r-services disabled
+U-37|H|service|0|PRIV-EXEC|M|cron and at permissions
+U-38|H|service|0|SVC-LEGACY|L|DoS-prone simple services disabled
+U-39|H|service|1|SVC-SHARED-INFRA|H|Unnecessary NFS services disabled
+U-40|H|service|0|SVC-SHARED-INFRA|H|NFS access control
+U-41|H|service|0|SVC-LEGACY|M|automount disabled
+U-42|H|service|0|SVC-LEGACY|M|Unnecessary RPC services disabled
+U-43|H|service|0|SVC-SHARED-INFRA|H|NIS disabled
+U-44|H|service|0|SVC-LEGACY|M|tftp and talk disabled
+U-45|H|service|1|PATCH|M|Mail service version
+U-46|H|service|0|PRIV-ADMIN|L|Prevent normal users from running the mail queue
+U-47|H|service|0|SVC-CONFIG|H|Mail relay restriction
+U-48|M|service|0|SVC-CONFIG|L|EXPN and VRFY restriction
+U-49|H|service|1|PATCH|M|DNS service patch level
+U-50|H|service|0|SVC-CONFIG|M|DNS zone transfer restriction
+U-51|M|service|0|SVC-CONFIG|M|DNS dynamic update restriction
+U-52|M|service|0|SVC-LEGACY|M|Telnet disabled
+U-53|L|service|0|SVC-CONFIG|L|FTP banner information
+U-54|M|service|0|NET-CRYPTO|H|Unencrypted FTP disabled
+U-55|M|service|0|ACCT-LIFECYCLE|L|FTP account shell
+U-56|L|service|0|SVC-CONFIG|M|FTP access control
+U-57|M|service|0|PRIV-ADMIN|L|FTP root login blocked
+U-58|M|service|0|SVC-SHARED-INFRA|H|SNMP service not running
+U-59|H|service|0|SVC-SHARED-INFRA|H|SNMP version 3
+U-60|M|service|0|SVC-SHARED-INFRA|M|SNMP community string strength
+U-61|H|service|0|SVC-SHARED-INFRA|M|SNMP access control
+U-62|L|service|0|NOTICE|L|Login warning banners
+U-63|M|service|0|PRIV-ADMIN|L|sudoers owner and permissions
+U-64|H|patch|1|PATCH|H|Security patches and supported OS
+U-65|M|log|0|LOG-TIME|L|Time synchronization
+U-66|M|log|1|LOG-POLICY|L|System logging
+U-67|M|log|0|LOG-PROTECT|M|Log file owner and permissions
+X-01|M|ext|1|PRIV-ADMIN|M|Members of container runtime groups (root equivalent)
+X-02|H|ext|0|NET-ACCESS|H|Container runtime API not exposed without TLS
+X-03|M|ext|0|AUTH-REMOTE-METHOD|H|SSH password and empty-password authentication
+X-04|H|ext|0|CRED-PROTECT|L|Private keys and credential files not readable by others
+X-05|M|ext|1|NET-ACCESS|H|Services listening on all interfaces'
+# END CATALOG
+
+# catalog_ids - item ids of the built-in catalog, one per line
+catalog_ids() { printf '%s\n' "$CATALOG" | cut -d'|' -f1; }
+
+# norm_list KIND VALUE - normalize a --severity / --risk list to ",H,M," form; empty output means invalid
+norm_list() {
+  local out="" v
+  for v in $(printf '%s' "$2" | tr ',' ' '); do
+    v="$(printf '%s' "$v" | tr 'a-z' 'A-Z')"
+    case "$1:$v" in
+      severity:H|severity:HIGH) v=H ;; severity:M|severity:MEDIUM) v=M ;; severity:L|severity:LOW) v=L ;;
+      risk:L|risk:LOW) v=L ;; risk:M|risk:MEDIUM) v=M ;; risk:H|risk:HIGH) v=H ;;
+      *) return 1 ;;
+    esac
+    case "$out" in *",$v,"*) ;; *) out="${out:-,}$v," ;; esac
+  done
+  printf '%s' "$out"
+}
+# selected ID SEVERITY RISK - item is in the --severity, --risk and --only selection and not skipped
+selected() {
+  if [ -n "$SEV_SEL" ]; then case "$SEV_SEL" in *",$2,"*) ;; *) return 1 ;; esac; fi
+  if [ -n "$RISK_SEL" ]; then case "$RISK_SEL" in *",$3,"*) ;; *) return 1 ;; esac; fi
+  if [ -n "$ONLY" ]; then case ",$ONLY," in *",$1,"*) ;; *) return 1 ;; esac; fi
+  if [ -n "$SKIP" ]; then case ",$SKIP," in *",$1,"*) return 1 ;; esac; fi
+  return 0
+}
+# selected_catalog - catalog lines of the selected items, in catalog order
+selected_catalog() { printf '%s\n' "$CATALOG" | while IFS='|' read -r id sev cat pol ctl risk title; do selected "$id" "$sev" "$risk" && printf '%s\n' "$id|$sev|$cat|$pol|$ctl|$risk|$title"; done; }
+
+# ---------------------------------------------------------------- arguments
+OUT_DIR=""; ASSET_ID=""; ONLY=""; SKIP=""; FULL=0; KEEP_ADDR=0; MASK_HOST=0; TIMEOUT=120; SEVERITY=""; RISK=""; LIST=0
+RUN_ONE=""; WORK_DIR=""; SEV_SET=0; RISK_SET=0
+while [ $# -gt 0 ]; do
+  # an option that takes a value must not be the last argument (shift 2 would fail and loop forever)
+  case "$1" in -o|--out|--asset-id|--only|--skip|--severity|--risk|--timeout|--run-one|--work) [ $# -ge 2 ] || die "$1 needs a value" ;; esac
+  case "$1" in
+    -o|--out) OUT_DIR="${2:-}"; shift 2 ;;
+    --asset-id) ASSET_ID="${2:-}"; shift 2 ;;
+    --only) ONLY="${2:-}"; shift 2 ;;
+    --skip) SKIP="${2:-}"; shift 2 ;;
+    --severity) SEVERITY="${2:-}"; SEV_SET=1; shift 2 ;;
+    --risk) RISK="${2:-}"; RISK_SET=1; shift 2 ;;
+    --full) FULL=1; shift ;;
+    --keep-addresses) KEEP_ADDR=1; shift ;;
+    --mask-hostname) MASK_HOST=1; shift ;;
+    --timeout) TIMEOUT="${2:-}"; shift 2 ;;
+    --list) LIST=1; shift ;;
+    --version) printf 'opsbom-posture %s\n' "$POSTURE_CHECK_VERSION"; exit 0 ;;
+    --run-one) RUN_ONE="${2:-}"; shift 2 ;;          # internal: run one item in a child
+    --work) WORK_DIR="${2:-}"; shift 2 ;;            # internal: shared work directory
+    # --help prints this file's header from line 5 up to the "---- end of help" marker
+    -h|--help) awk 'NR<5 {next} /^# ---- end of help/ {exit} {sub(/^# ?/, ""); print}' "$0"; exit 0 ;;
+    *) die "unknown option: $1 (see --help)" ;;
+  esac
+done
+case "$TIMEOUT" in ''|*[!0-9]*) die "--timeout needs a number of seconds" ;; esac
+[ "${#TIMEOUT}" -le 5 ] || die "--timeout: use at most 5 digits"
+TIMEOUT=$((10#$TIMEOUT))   # leading zeros would be read as octal later
+[ "$TIMEOUT" -ge 5 ] || die "--timeout must be at least 5 seconds"
+if [ -n "$ASSET_ID" ]; then
+  printf '%s' "$ASSET_ID" | grep -Eq '^[A-Za-z0-9._-]{1,64}$' || die "--asset-id: use [A-Za-z0-9._-], up to 64 characters"
+fi
+# --mask-hostname: this host's names (the host name, its first label and fully qualified names from local
+# files) as one alternation for mask(); a child (--run-one) takes it from the parent in PC_MASK_HOST_RE
+MASK_HOST_RE=""
+if [ "$MASK_HOST" = 1 ]; then
+  [ -n "$RUN_ONE" ] || [ -n "$ASSET_ID" ] || die "--mask-hostname needs --asset-id (without it the result is keyed by the hostname)"
+  if [ -n "$RUN_ONE" ]; then MASK_HOST_RE="${PC_MASK_HOST_RE:-}"; else
+  _hn="$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname 2>/dev/null || uname -n)"
+  # fully qualified names from local files only (no name lookup): /etc/hostname and /etc/hosts entries of this host
+  _hf="$(head -n 1 /etc/hostname 2>/dev/null; awk -v s="$(printf '%s' "${_hn%%.*}" | tr 'A-Z' 'a-z')" '{ sub(/#.*/, ""); f = 0
+      for (i = 2; i <= NF; i++) { n = tolower($i); if (n == s || index(n, s ".") == 1) f = 1 }
+      if (f) for (i = 2; i <= NF; i++) if (index(tolower($i), s ".") == 1) print $i }' /etc/hosts 2>/dev/null)"
+  _seen="|"
+  # the names are split on whitespace, never expanded as globs
+  set -f
+  for _n in $_hf "$_hn" "${_hn%%.*}"; do
+    _n="$(printf '%s' "$_n" | tr -d '\000-\037\177 ')"
+    [ "${#_n}" -ge 2 ] || continue
+    case "$_n" in localhost|localhost.*) continue ;; esac
+    case "$_seen" in *"|$_n|"*) continue ;; esac
+    _seen="$_seen$_n|"
+    # the name becomes part of a sed -E expression: regular expression characters and / are escaped
+    _e="$(printf '%s' "$_n" | sed 's/[][\\.*^$()+?{}|/]/\\&/g')"
+    MASK_HOST_RE="${MASK_HOST_RE:+$MASK_HOST_RE|}$_e"
+  done
+  set +f
+  [ -n "$MASK_HOST_RE" ] || die "--mask-hostname: the host name is too short to mask (one character, or localhost)"
+  fi
+fi
+# --only and --skip ids must be catalog ids, compared as fixed strings (not as patterns)
+for _l in "$ONLY" "$SKIP"; do
+  [ -z "$_l" ] && continue
+  for _i in $(printf '%s' "$_l" | tr ',' ' '); do
+    catalog_ids | grep -qxF -- "$_i" || die "unknown item id: $_i"
+  done
+done
+SEV_SEL=""; RISK_SEL=""
+if [ "$SEV_SET" = 1 ]; then SEV_SEL="$(norm_list severity "$SEVERITY")" && [ -n "$SEV_SEL" ] || die "--severity: use H,M,L"; fi
+if [ "$RISK_SET" = 1 ]; then RISK_SEL="$(norm_list risk "$RISK")" && [ -n "$RISK_SEL" ] || die "--risk: use low,medium,high or L,M,H"; fi
+if [ "$LIST" = 1 ]; then selected_catalog | tr '|' '\t'; exit 0; fi
+if [ -z "$RUN_ONE" ] && [ -z "$(selected_catalog)" ]; then die "the selection contains no item"; fi
+
+# ---------------------------------------------------------------- host facts
+IS_ROOT=0; [ "$(id -u)" = 0 ] && IS_ROOT=1
+HAS_SYSTEMD=0; [ -d /run/systemd/system ] && HAS_SYSTEMD=1
+OS_ID=unknown; OS_VERSION=unknown; OS_NAME=unknown; OS_LIKE=""
+if [ -r /etc/os-release ]; then
+  # KEY=value lines are parsed, not sourced: the file is never executed
+  osr() { awk -v k="$1" 'index($0, k "=") == 1 { v = substr($0, length(k) + 2); sub(/[ \t\r]+$/, "", v)
+      if (v ~ /^".*"$/ || v ~ /^\047.*\047$/) v = substr(v, 2, length(v) - 2); gsub(/\\(["$`\\])/, "", v); print v; exit }' /etc/os-release 2>/dev/null; }
+  OS_ID="$(osr ID)"; OS_ID="${OS_ID:-unknown}"
+  OS_VERSION="$(osr VERSION_ID)"; OS_VERSION="${OS_VERSION:-unknown}"
+  OS_NAME="$(osr PRETTY_NAME)"; [ -n "$OS_NAME" ] || OS_NAME="$(osr NAME)"; OS_NAME="${OS_NAME:-unknown}"
+  OS_LIKE="$(osr ID_LIKE)"
+fi
+# OS_FAMILY selects the PAM file names and the package tools: debian, rhel or other
+case " $OS_ID $OS_LIKE " in
+  *" debian "*|*" ubuntu "*) OS_FAMILY=debian ;;
+  *" rhel "*|*" fedora "*|*" centos "*|*" amzn "*) OS_FAMILY=rhel ;;
+  *) OS_FAMILY=other ;;
+esac
+# first id of regular accounts: UID_MIN in /etc/login.defs, default 1000
+UID_MIN=1000
+if [ -r /etc/login.defs ]; then
+  _u="$(awk '$1=="UID_MIN"{print $2}' /etc/login.defs | tail -n1)"
+  case "$_u" in ''|*[!0-9]*) ;; *) UID_MIN="$_u" ;; esac
+fi
+
+# detect_platform - where the host runs: container, ec2, vm, physical or unknown, from container marker
+# files and /proc/1/cgroup, DMI vendor data, the Xen hypervisor UUID and the CPU hypervisor flag
+detect_platform() {
+  if [ -f /.dockerenv ] || [ -f /run/.containerenv ] || grep -qaE '(docker|containerd|kubepods|lxc)' /proc/1/cgroup 2>/dev/null; then
+    echo container; return
+  fi
+  local v; v="$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)$(cat /sys/class/dmi/id/board_asset_tag 2>/dev/null)"
+  case "$v" in *Amazon*|*i-[0-9a-f]*) echo ec2; return ;; esac
+  case "$(cat /sys/hypervisor/uuid 2>/dev/null)" in ec2*) echo ec2; return ;; esac
+  if grep -q '^flags.* hypervisor' /proc/cpuinfo 2>/dev/null; then echo vm; return; fi
+  [ -r /sys/class/dmi/id/sys_vendor ] && { echo physical; return; }
+  echo unknown
+}
+
+# ---------------------------------------------------------------- result helpers (child)
+# result of the item that runs in this process; evidence lines go to EV_FILE, EV_MAX of them at most
+R_STATUS=""; R_SUMMARY=""; EV_FILE=/dev/null; EV_COUNT=0; EV_MAX=200
+
+# res STATUS SUMMARY - the first call wins
+res() { [ -n "$R_STATUS" ] && return 0; R_STATUS="$1"; R_SUMMARY="$2"; }
+
+# mask - stdin: IPv4 and IPv6 addresses replaced by <ipv4> and <ipv6> unless --keep-addresses, and with
+# --mask-hostname this host's names replaced by <host> in any letter case (sed -E and the s///I flag)
+mask() {
+  # the host name stands alone: not joined to letters, digits, underscores or hyphens
+  local h=""
+  if [ -n "${MASK_HOST_RE:-}" ]; then h="s/(^|[^A-Za-z0-9_<-])(${MASK_HOST_RE})([^A-Za-z0-9_-]|\$)/\\1<host>\\3/gI"; fi
+  if [ "$KEEP_ADDR" = 1 ]; then if [ -n "$h" ]; then sed -E -e "$h" -e "$h"; else cat; fi; return; fi
+  # an address is not joined to letters, digits or dots, and has a hyphen or underscore on one side at most
+  # (keeps versions like pkg-4.1.5.1-24; a trailing dot ends it); each rule runs twice because a match consumes a delimiter
+  local v4='s/(^|[^A-Za-z0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}(\/[0-9]{1,2})?(\.?)([^A-Za-z0-9._-]|$)/\1<ipv4>\4\5/g'
+  local v4b='s/(^|[^A-Za-z0-9._-])([0-9]{1,3}\.){3}[0-9]{1,3}(\/[0-9]{1,2})?([_-])/\1<ipv4>\4/g'
+  sed -E ${h:+-e "$h" -e "$h"} -e "$v4" -e "$v4" -e "$v4b" -e "$v4b" -e "$v4" \
+         -e 's/([0-9A-Fa-f]{1,4}:){6}<ipv4>/<ipv6>/g' \
+         -e 's/([0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}/<ipv6>/g' \
+         -e 's/[0-9A-Fa-f:]*[0-9A-Fa-f]::[0-9A-Fa-f:]*|::[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4})*/<ipv6>/g'
+}
+
+# u8 - stdin to valid UTF-8: LC_ALL=C cuts bytes, so a cut may split a character and file names may
+# hold other encodings; such bytes are dropped (without iconv every non-ASCII byte is dropped)
+if command -v iconv >/dev/null 2>&1 && [ "$(printf 'ok' | iconv -c -f UTF-8 -t UTF-8 2>/dev/null)" = ok ]; then
+  u8() { iconv -c -f UTF-8 -t UTF-8 2>/dev/null; return 0; }
+else
+  u8() { tr -d '\200-\377'; }
+fi
+# redact - stdin: logging rules with database and credential parameters, URL user info and bearer tokens replaced
+redact() {
+  sed -E -e 's/(:om[a-z0-9_]+:).*/\1<parameters not recorded>/' \
+         -e 's/(action|module|input|destination|source)[[:space:]]*\(.*/\1(<parameters not recorded>)/I' \
+         -e 's#([a-z][a-z0-9+.-]*://)[^/@[:space:]"]+@#\1<not recorded>@#Ig' \
+         -e 's/(bearer|basic)[[:space:]]+[^[:space:]"]+/\1 <not recorded>/Ig' \
+         -e 's/(password|passwd|pwd|secret|token|apikey|api_key|uid|user(name)?|httpheadervalue|authorization)[[:space:]]*[=(:][[:space:]]*("[^"]*"?|[^[:space:]);]*)/\1=<not recorded>/Ig'
+}
+# join_stmts - stdin: lines of one statement joined until its parentheses balance (quoted text ignored)
+join_stmts() {
+  awk '{ buf = (buf == "") ? $0 : buf " " $0; n++
+         for (i = 1; i <= length($0); i++) { c = substr($0, i, 1)
+           if (c == "\\" && q) { i++; continue }
+           if (c == "\"") q = !q; else if (!q && c == "(") d++; else if (!q && c == ")") d-- }
+         if (d <= 0 || n >= 100) { print buf; buf = ""; d = 0; q = 0; n = 0 } }
+       END { if (buf != "") print buf }'
+}
+
+# ev LINE... - add evidence lines (addresses masked, control characters removed, 300 bytes max, valid UTF-8);
+# a call inside a pipeline runs in a subshell and does not advance EV_COUNT, so ev_json applies the limit again
+ev() {
+  local line
+  for line in "$@"; do
+    [ "$EV_COUNT" -ge "$EV_MAX" ] && { [ "$EV_COUNT" -eq "$EV_MAX" ] && printf '%s\n' "... (more lines omitted)" >> "$EV_FILE"; EV_COUNT=$((EV_COUNT+1)); return 0; }
+    printf '%s\n' "$line" | tr -d '\000-\010\013-\037\177' | mask | cut -c1-300 | u8 >> "$EV_FILE"
+    EV_COUNT=$((EV_COUNT+1))
+  done
+}
+# mask_prefix - stdin: address prefixes such as 192.168.1. (hosts.allow, exports) replaced unless --keep-addresses
+mask_prefix() {
+  local p='s/(^|[^A-Za-z0-9._-])([0-9]{1,3}\.){1,3}([^A-Za-z0-9._-]|$)/\1<ipv4>\3/g'
+  if [ "$KEEP_ADDR" = 1 ]; then cat; else sed -E -e "$p" -e "$p"; fi
+}
+# ev_lines - evidence from stdin
+ev_lines() { local l; while IFS= read -r l; do ev "$l"; done; }
+
+# esc_name PATH - the path with control characters shown as ?, so that one name stays on one evidence line
+esc_name() { printf '%s' "$1" | tr '\001-\037\177' '?'; }
+# meta PATH - "PATH mode=... owner=... group=..." of PATH (a symbolic link is followed); fails when stat fails
+meta() { local s; s="$(stat -Lc 'mode=%a owner=%U group=%G' "$1" 2>/dev/null)" && [ -n "$s" ] || return 1; printf '%s %s\n' "$(esc_name "$1")" "$s"; }
+# nl_safe - NUL-separated paths to one path per line, a newline inside a name carried as \037 (restore with ${p//$'\037'/$'\n'})
+nl_safe() { tr '\037\n\000' '?\037\n'; }
+# need_file FILE - MANUAL when an account database cannot be read (an empty read is never a PASS)
+need_file() { [ -r "$1" ] && return 0; res MANUAL "$1 is not readable"; return 1; }
+# mode_of / owner_of / group_of PATH - octal mode, owner name and group name (a symbolic link is followed)
+mode_of() { stat -Lc '%a' "$1" 2>/dev/null; }
+owner_of() { stat -Lc '%U' "$1" 2>/dev/null; }
+group_of() { stat -Lc '%G' "$1" 2>/dev/null; }
+# mode_within FILE MAX: no permission bit outside octal MAX (special bits count)
+mode_within() { local m; m="$(mode_of "$1")" || return 2; [ -n "$m" ] || return 2; [ $(( 8#$m & ~8#$2 & 8#7777 )) -eq 0 ]; }
+# other_writable / group_writable PATH - the write bit for others / for the group is set (false when unreadable)
+other_writable() { local m; m="$(mode_of "$1")" || return 1; [ $(( 8#$m & 8#002 )) -ne 0 ]; }
+group_writable() { local m; m="$(mode_of "$1")" || return 1; [ $(( 8#$m & 8#020 )) -ne 0 ]; }
+
+# check_file FILE MAXMODE OWNERS(regex) -> 0 ok, 1 bad, 2 missing; adds evidence
+check_file() {
+  local f="$1" max="$2" owners="${3:-root}" o
+  [ -e "$f" ] || return 2
+  ev "$(meta "$f")"
+  o="$(owner_of "$f")"
+  printf '%s' "$o" | grep -Eqx "$owners" || return 1
+  mode_within "$f" "$max" || return 1
+  return 0
+}
+
+# conf FILE - FILE without comments and blank lines; regular readable files only, first 1 MiB (a FIFO or
+# device must not block or grow); prints nothing and fails otherwise
+conf() { [ -f "$1" ] && [ -r "$1" ] && head -c 1048576 "$1" 2>/dev/null | sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d'; }
+# home_file PATH - a regular file that is not a symbolic link (files under home directories)
+home_file() { [ -f "$1" ] && [ ! -L "$1" ]; }
+# conf_kv FILE KEY - value of "KEY value" or "KEY=value" (last one wins), case-insensitive key
+conf_kv() {
+  [ -r "$1" ] || return 1
+  awk -v k="$2" 'BEGIN{k=tolower(k)} { sub(/#.*/,""); line=$0; gsub(/=/," = ",line); n=split(line,a," ");
+    if (n>=2 && tolower(a[1])==k) { v=(a[2]=="=")?a[3]:a[2]; for(i=(a[2]=="=")?4:3;i<=n;i++) v=v" "a[i]; val=v; found=1 } }
+    END{ if(found){print val} else exit 1 }' "$1"
+}
+
+# is_login_shell SHELL - false for nologin, false, true, sync, shutdown and halt (any directory); an empty
+# shell field counts as a login shell, because login then starts /bin/sh
+is_login_shell() { case "${1##*/}" in nologin|false|true|sync|shutdown|halt|"") [ -z "$1" ] && return 0; return 1 ;; *) return 0 ;; esac; }
+
+# passwd rows as "user:uid:gid:home:shell" (read with IFS=: so that an empty home keeps its place)
+passwd_rows() { awk -F: '{print $1":"$3":"$4":"$6":"$7}' /etc/passwd 2>/dev/null; }
+
+# ---------------------------------------------------------------- service detection
+# Snapshots taken once per run in the work directory, so every item sees the same state and
+# /proc is walked once. Processes of containers on this host are left out: their cgroup names a
+# container scope and differs from ours, and a service inside a container is not a host service.
+# container_cgroup CGROUP - a container scope; the runtime's own services (docker.service, containerd.service) are not
+container_cgroup() { [[ "$1" =~ (/docker/[0-9a-f]{64}|docker-[0-9a-f]+\.scope|libpod-|kubepods|cri-containerd|/lxc/|/lxc\.payload|machine\.slice) ]]; }
+build_proc_snapshot() { # "pid<TAB>comm<TAB>cmdline"; arguments are kept for dockerd only (X-02 reads its -H option)
+  local self_cg="" p c cg cmd args=""
+  IFS= read -r -d '' self_cg < /proc/self/cgroup 2>/dev/null
+  for p in /proc/[0-9]*; do
+    { read -r c < "$p/comm"; } 2>/dev/null || continue
+    cg=""; { IFS= read -r -d '' cg < "$p/cgroup"; } 2>/dev/null
+    if [ "$cg" != "$self_cg" ] && container_cgroup "$cg"; then continue; fi
+    # cmdline is NUL-separated; read it with builtins only (bash 4.2 on Amazon Linux 2 has no mapfile -d)
+    cmd=""; [ "$c" = dockerd ] && { while IFS= read -r -d '' args; do cmd="$cmd $args"; done < "$p/cmdline"; } 2>/dev/null
+    c="${c//$'\t'/ }"; cmd="${cmd# }"; cmd="${cmd//$'\t'/ }"
+    printf '%s\t%s\t%s\n' "${p#/proc/}" "$c" "${cmd:0:400}"
+  done
+}
+build_socket_owners() { # "inode pid" of listening sockets (root only: other users' fds are unreadable)
+  [ "$IS_ROOT" = 1 ] || return 0
+  # GNU find -printf; where find lacks it the list stays empty and port owners are unknown (MANUAL)
+  find /proc/[0-9]*/fd -maxdepth 1 -lname 'socket:\[*' -printf '%h %l\n' 2>/dev/null |
+    sed -nE 's#^/proc/([0-9]+)/fd socket:\[([0-9]+)\]$#\2 \1#p' | sort -u -k1,1
+}
+procs() { # "comm<TAB>cmdline"
+  if [ -f "$WORK_DIR/procs.tsv" ]; then cut -f2- "$WORK_DIR/procs.tsv"; else build_proc_snapshot | cut -f2-; fi
+}
+# proc_running NAME... - a host process whose comm is one of NAME (comm holds 15 characters at most)
+proc_running() { local n; for n in "$@"; do procs | cut -f1 | grep -qx -- "$n" && return 0; done; return 1; }
+
+unit_state() { # prints active / enabled / "" for a unit name (with suffix)
+  local u="$1" s
+  if [ "$HAS_SYSTEMD" = 1 ] && command -v systemctl >/dev/null 2>&1; then
+    [ "$(systemctl is-active "$u" 2>/dev/null)" = active ] && { echo active; return; }
+    s="$(systemctl is-enabled "$u" 2>/dev/null)"
+    case "$s" in enabled|enabled-runtime|alias) echo enabled; return ;; esac
+    return
+  fi
+  # No running systemd (container, chroot): enablement symlinks
+  if ls /etc/systemd/system/*.wants/"$u" >/dev/null 2>&1; then echo enabled; return; fi
+  local base="${u%.*}"
+  if ls /etc/rc[2345].d/S[0-9][0-9]"$base" >/dev/null 2>&1; then echo enabled; return; fi
+}
+# inetd_active / xinetd_active - the super-server process runs or its unit is active or enabled
+inetd_active() { proc_running inetd openbsd-inetd inetutils-inetd || [ -n "$(unit_state inetd.service)$(unit_state openbsd-inetd.service)$(unit_state inetutils-inetd.service)" ]; }
+xinetd_active() { proc_running xinetd || [ -n "$(unit_state xinetd.service)" ]; }
+# inetd_on NAME... - enabled in /etc/inetd.conf or /etc/xinetd.d while that super-server runs or is enabled
+inetd_on() {
+  local n f ia=1 xa=1
+  inetd_active || ia=0; xinetd_active || xa=0
+  [ "$ia" = 1 ] || [ "$xa" = 1 ] || return 1
+  for n in "$@"; do
+    if [ "$ia" = 1 ] && [ -r /etc/inetd.conf ] && conf /etc/inetd.conf | awk -v n="$n" '$1==n{f=1} END{exit !f}'; then ev "inetd: $n enabled"; return 0; fi
+    [ "$xa" = 1 ] || continue
+    for f in /etc/xinetd.d/*; do
+      [ -r "$f" ] || continue
+      if awk -v n="$n" '
+        { sub(/#.*/,"") }
+        $1=="service" { svc=$2; dis="no"; next }
+        $1=="disable" { v=$0; sub(/.*=[ \t]*/,"",v); dis=v }
+        $1=="}" { if (svc==n && dis!="yes") on=1; svc="" }
+        END { exit !on }' "$f"; then ev "xinetd: $n enabled ($f)"; return 0; fi
+    done
+  done
+  return 1
+}
+
+PORTS_CACHE=""
+listen_ports() { # "tcp PORT any|local|addr INODE" from /proc/net (snapshot file when present)
+  [ -f "$WORK_DIR/ports.txt" ] && { cat "$WORK_DIR/ports.txt"; return; }
+  # tcp state 0A is LISTEN, an unconnected udp socket has state 07; the hex port is converted in bash
+  # (mawk has no strtonum); "local" is 127.0.0.1 and ::1 only
+  if [ -z "$PORTS_CACHE" ]; then
+    local proto f pr addr hex inode scope
+    PORTS_CACHE="$(for proto in tcp udp; do for f in /proc/net/$proto /proc/net/${proto}6; do [ -r "$f" ] || continue
+        awk -v p="$proto" 'NR>1 { st=$4; if ((p=="tcp" && st=="0A") || (p=="udp" && st=="07")) { split($2,a,":"); print p" "a[1]" "a[2]" "$10 } }' "$f"; done; done |
+      while read -r pr addr hex inode; do
+        scope=addr
+        case "$addr" in 00000000|00000000000000000000000000000000) scope=any ;;
+          0100007F|00000000000000000000000001000000) scope=local ;; esac
+        printf '%s %d %s %s\n' "$pr" "$((16#$hex))" "$scope" "$inode"
+      done | sort -u)"
+    [ -n "$PORTS_CACHE" ] || PORTS_CACHE="none"
+  fi
+  [ "$PORTS_CACHE" = none ] || printf '%s\n' "$PORTS_CACHE"
+}
+# port_open PROTO PORT - a socket listens on PROTO/PORT, on any address
+port_open() { listen_ports | awk -v p="$1" -v n="$2" '$1==p && $2==n {f=1} END{exit !f}'; }
+# port_owner PROTO PORT - comm of the process holding the socket; "container" when it belongs to a
+# container process; empty when it cannot be identified (not root)
+port_owner() {
+  local inode pid c
+  [ -s "$WORK_DIR/sockowners.txt" ] || return 0
+  for inode in $(listen_ports | awk -v p="$1" -v n="$2" '$1==p && $2==n {print $4}'); do
+    pid="$(awk -v i="$inode" '$1==i {print $2; exit}' "$WORK_DIR/sockowners.txt")"
+    [ -n "$pid" ] || continue
+    c="$(awk -F'\t' -v p="$pid" '$1==p {print $2; exit}' "$WORK_DIR/procs.tsv" 2>/dev/null)"
+    # port forwarders of container runtimes run in the runtime's service cgroup
+    case "$c" in docker-proxy|rootlessport|rootlesskit|slirp4netns) c=container ;; esac
+    echo "${c:-container}"; return
+  done
+}
+
+# svc_on "units" "processes" "ports" - true when any unit is active/enabled, process runs or port listens
+# A port only counts when its owning process is one of the named processes (or any process when
+# none are named); an open port whose owner cannot be identified sets SVC_UNCERTAIN, and one held by
+# a process not named for the service sets SVC_OTHER (both lead to MANUAL instead of "no service").
+SVC_UNCERTAIN=0; SVC_OTHER=0
+# benign_owner PROTO/PORT PROCESS - a known other service on a port that an item checks (tcp/514: syslog over TCP)
+benign_owner() { case "$1:$2" in tcp/514:rsyslogd|tcp/514:syslog-ng) return 0 ;; esac; return 1; }
+svc_on() {
+  local u p s o pr n hit=1 unc=0 oth=0
+  for u in $1; do s="$(unit_state "$u")"; [ -n "$s" ] && { ev "unit $u: $s"; hit=0; }; done
+  for p in $2; do proc_running "$p" && { ev "process $p running"; hit=0; }; done
+  for p in $3; do
+    pr="${p%/*}"; n="${p#*/}"
+    port_open "$pr" "$n" || continue
+    o="$(port_owner "$pr" "$n")"
+    if [ -z "$o" ]; then ev "listening $pr/$n (process not identified; run as root)"; unc=1
+    elif [ "$o" = container ]; then ev "listening $pr/$n (container process)"
+    elif [ -z "$2" ] || printf '%s\n' $2 | grep -qx -- "$o"; then ev "listening $pr/$n ($o)"; hit=0
+    elif [ "$hit" = 0 ] && [ "$o" = systemd ]; then ev "listening $pr/$n (systemd socket of an enabled unit)"
+    elif benign_owner "$pr/$n" "$o"; then ev "listening $pr/$n by $o (not this service)"
+    else ev "listening $pr/$n by $o (not a process known for this service; confirm what it serves)"; oth=1; fi
+  done
+  # the flags matter only when the service itself was not found
+  [ "$hit" = 1 ] && { [ "$unc" = 1 ] && SVC_UNCERTAIN=1; [ "$oth" = 1 ] && SVC_OTHER=1; }
+  return $hit
+}
+# svc_unsure - MANUAL when a checked port was open but its service could not be decided; false when decided
+svc_unsure() {
+  if [ "$SVC_OTHER" = 1 ]; then res MANUAL "A port of this service is open by another process; confirm which service listens on it"
+  elif [ "$SVC_UNCERTAIN" = 1 ]; then res MANUAL "A matching port is open but its process could not be identified (run as root)"
+  else return 1; fi
+}
+# none_found SUMMARY - PASS, or MANUAL when a matching port was open but its service was not decided
+none_found() { svc_unsure || res PASS "$1"; }
+# none_na SUMMARY - NA, or MANUAL when a matching port was open but its service was not decided
+none_na() { svc_unsure || res NA "$1"; }
+
+# ---------------------------------------------------------------- PAM and config helpers
+# pam_files_password / pam_files_auth - PAM files that hold the password / auth stack of OS_FAMILY
+pam_files_password() { if [ "$OS_FAMILY" = rhel ]; then echo /etc/pam.d/system-auth /etc/pam.d/password-auth; else echo /etc/pam.d/common-password; fi; }
+pam_files_auth() { if [ "$OS_FAMILY" = rhel ]; then echo /etc/pam.d/system-auth /etc/pam.d/password-auth; else echo /etc/pam.d/common-auth; fi; }
+# pam_mod_lines TYPE MODULE FILES... - active lines of TYPE using MODULE
+pam_mod_lines() {
+  local t="$1" m="$2" f; shift 2
+  for f in "$@"; do conf "$f" | awk -v t="$t" -v m="$m" '{ ty=$1; sub(/^-/,"",ty); if (ty==t && index($0,m)) print }'; done
+}
+# arg_val LINE KEY - value of KEY=value in a PAM line
+arg_val() { printf '%s\n' "$1" | tr ' \t' '\n\n' | awk -F= -v k="$2" '$1==k {v=$2} END{if(v!="")print v; else exit 1}'; }
+# kv_file FILE KEY - "key = value" style file (pwquality.conf, faillock.conf)
+kv_file() { [ -r "$1" ] && sed -e 's/#.*//' "$1" | awk -F= -v k="$2" '{gsub(/[ \t]/,"",$1); gsub(/^[ \t]+|[ \t]+$/,"",$2)} $1==k {v=$2; f=1} END{if(f)print v; else exit 1}'; }
+# login_defs KEY - value of KEY in /etc/login.defs (last one wins); fails when it is not set
+login_defs() { [ -r /etc/login.defs ] && awk -v k="$1" '$1==k {v=$2} END{if(v!="")print v; else exit 1}' /etc/login.defs; }
+
+# SSHD_T caches the output of sshd -T ("-" when it could not be run)
+SSHD_T=""
+# sshd_present - an sshd binary is installed
+sshd_present() { command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; }
+# ssh_in_use - sshd is in use; tcp/22 is checked even without an sshd binary (another server there sets SVC_OTHER)
+ssh_in_use() { if sshd_present; then svc_on "ssh.service ssh.socket sshd.service" "sshd" "tcp/22"; else svc_on "" "sshd" "tcp/22"; fi; }
+# sshd_opt KEY - effective value from sshd -T (root only), else the first value in /etc/ssh/sshd_config and
+# its Include files; empty when KEY is not set
+sshd_opt() {
+  local k; k="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
+  if [ -z "$SSHD_T" ]; then
+    if [ "$IS_ROOT" = 1 ] && sshd_present && SSHD_T="$(sshd -T 2>/dev/null)" && [ -n "$SSHD_T" ]; then :
+    else SSHD_T="-"; fi
+  fi
+  if [ "$SSHD_T" != "-" ]; then printf '%s\n' "$SSHD_T" | awk -v k="$k" '$1==k {print $2; exit}'; return; fi
+  sshd_conf_value /etc/ssh/sshd_config "$k"
+}
+# sshd_conf_value FILE KEY - first value of KEY in sshd order (sshd keeps the first value it reads)
+sshd_conf_value() { sshd_conf_lines "$1" | awk -v k="$2" 'tolower($1)==k {print $2; exit}'; }
+# sshd_conf_lines FILE [DEPTH] - lines in the order sshd reads them: each Include expanded where it stands
+# (sorted glob, relative to /etc/ssh, depth 8 at most); each file ends at its first Match block
+sshd_conf_lines() {
+  local f="$1" d="${2:-0}" l w inc g
+  [ "$d" -le 8 ] || return 0
+  conf "$f" | while IFS= read -r l; do
+    w="${l#"${l%%[![:space:]]*}"}"; w="${w%%[[:space:]=]*}"
+    case "${w,,}" in
+      match) break ;;
+      include) set -f; set -- ${l#*[Ii][Nn][Cc][Ll][Uu][Dd][Ee]}; set +f   # split the arguments without globbing here
+        for inc in "$@"; do
+          case "$inc" in /*) ;; *) inc="/etc/ssh/$inc" ;; esac
+          for g in $inc; do sshd_conf_lines "$g" $((d+1)); done
+        done ;;
+      *) printf '%s\n' "$l" ;;
+    esac
+  done
+}
+
+# ---------------------------------------------------------------- package helpers
+# apt_sim runs once per run: each item runs in its own child, so the output is kept in the work directory
+APT_SIM=""
+apt_sim() { # simulated upgrade output; empty when unavailable
+  if [ -z "$APT_SIM" ]; then
+    local cache="$WORK_DIR/apt-sim.txt"
+    if [ -f "$cache" ]; then APT_SIM="$(cat "$cache")"
+    elif [ "$OS_FAMILY" = debian ] && command -v apt-get >/dev/null 2>&1; then
+      # No lock files, no binary cache files, no planner log (apt writes /var/log/apt/eipp.log.xz as root)
+      APT_SIM="$(apt-get -s -q -o Debug::NoLocking=1 -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= -o Dir::Log::Planner=/dev/null dist-upgrade 2>/dev/null)" || APT_SIM=""
+      [ -n "$APT_SIM" ] || APT_SIM="-"
+      printf '%s\n' "$APT_SIM" > "$cache"
+    else APT_SIM="-"; fi
+  fi
+  [ "$APT_SIM" = "-" ] || printf '%s\n' "$APT_SIM"
+}
+# apt_lists_age - days since the package lists were refreshed; fails when there are none
+apt_lists_age() { local l; l="$(ls -t /var/lib/apt/lists/*_InRelease /var/lib/apt/lists/*_Release 2>/dev/null | head -n1)"; [ -n "$l" ] || return 1; echo $(( ( $(date +%s) - $(stat -c %Y "$l") ) / 86400 )); }
+# apt_lists_current - package lists exist and are at most 30 days old (adds evidence)
+apt_lists_current() { local a; if a="$(apt_lists_age)"; then ev "package lists refreshed $a days ago"; [ "$a" -le 30 ]; else ev "package lists never refreshed"; return 1; fi; }
+# security_pending [PKG_REGEX] - simulated upgrades that come from a security pocket
+security_pending() { apt_sim | awk -v r="${1:-.}" '$1=="Inst" && $2 ~ r && /(-security|esm-|ESM)/ {print $2" "$3" -> "$4}' | tr -d '[]()'; }
+# rpm_ro ARGS - rpm query that leaves the database files untouched: as root rpm opens the sqlite
+# database read-write (its -shm file changes), so queries drop to an unprivileged user first; as root
+# without setpriv it fails
+rpm_ro() {
+  command -v rpm >/dev/null 2>&1 || return 1
+  if [ "$IS_ROOT" = 1 ]; then command -v setpriv >/dev/null 2>&1 || return 1; setpriv --reuid=65534 --regid=65534 --clear-groups rpm "$@"
+  else rpm "$@"; fi
+}
+# pkg_version PACKAGE - installed version from dpkg-query or rpm; empty when it is not installed
+pkg_version() {
+  if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f '${Version}' "$1" 2>/dev/null
+  else rpm_ro -q --qf '%{VERSION}-%{RELEASE}' "$1" 2>/dev/null; fi
+}
+pkg_owner() { # package that owns a path; NONE when no package does, UNKNOWN when it cannot be checked
+  local o=""
+  if command -v dpkg-query >/dev/null 2>&1; then
+    o="$(dpkg-query -S "$1" 2>/dev/null | head -n1 | cut -d: -f1)"
+    # merged /usr: older dpkg databases record /bin, /sbin and /lib paths
+    case "$1" in /usr/bin/*|/usr/sbin/*|/usr/lib/*|/usr/lib32/*|/usr/lib64/*|/usr/libx32/*)
+      [ -n "$o" ] || o="$(dpkg-query -S "${1#/usr}" 2>/dev/null | head -n1 | cut -d: -f1)" ;; esac
+    echo "${o:-NONE}"
+  elif command -v rpm >/dev/null 2>&1; then
+    o="$(rpm_ro -qf "$1" 2>/dev/null)" || { case "$o" in *"not owned"*) echo NONE ;; *) echo UNKNOWN ;; esac; return; }
+    printf '%s\n' "$o" | head -n1
+  else echo UNKNOWN; fi
+}
+
+# ---------------------------------------------------------------- filesystem scans
+# scan_roots - directories to walk: system directories (default) or every local filesystem (--full)
+scan_roots() {
+  if [ "$FULL" = 1 ]; then
+    awk '$3 ~ /^(ext[234]|xfs|btrfs|zfs|f2fs|jfs|reiserfs)$/ {print $2}' /proc/mounts | sort -u
+  else
+    local d; for d in /bin /sbin /usr /lib /lib32 /lib64 /libx32 /opt /etc /var /root /boot /tmp /var/tmp /dev/shm; do
+      [ -d "$d" ] && [ ! -L "$d" ] && echo "$d"; done
+  fi
+}
+# PRUNE_EXPR - paths that are never walked: pseudo filesystems, container, snap and VM image storage
+# (expanded unquoted into the find arguments)
+PRUNE_EXPR='( -path /proc -o -path /sys -o -path /run -o -path /var/lib/docker -o -path /var/lib/containerd -o -path /var/lib/containers -o -path /var/lib/kubelet -o -path /var/lib/lxd -o -path /var/lib/snapd -o -path /snap -o -path /var/snap -o -path /var/lib/libvirt/images )'
+# find_usable - find exists and supports every predicate the scans use (busybox find has no -nouser)
+find_usable() { find / -maxdepth 0 -xdev \( -path /proc -o -nouser -o -nogroup -o -perm /6000 -o -perm -0002 \) -prune -o -type f -print0 >/dev/null 2>&1; }
+# fs_find FIND-TESTS... - matching paths under scan_roots, one per line (see nl_safe); a failed walk is noted for fs_find_failed
+fs_find() {
+  local r
+  rm -f "$WORK_DIR/fs_find.fail"
+  # shellcheck disable=SC2086
+  scan_roots | while IFS= read -r r; do find "$r" -xdev $PRUNE_EXPR -prune -o "$@" -print0 2>/dev/null || echo "$r" >> "$WORK_DIR/fs_find.fail"; done | nl_safe | sort -u
+}
+# fs_find_failed - the last fs_find had a walk that ended with an error
+fs_find_failed() { [ -s "$WORK_DIR/fs_find.fail" ]; }
+# scan_unusable / scan_failed_empty LIST - MANUAL when find cannot run the scan, or a walk failed and LIST is empty
+scan_unusable() { find_usable || { res MANUAL "find is missing or does not support the tests this scan needs; check manually"; return 0; }; return 1; }
+scan_failed_empty() { [ -z "$1" ] && fs_find_failed && { res MANUAL "The filesystem walk ended with an error and found nothing; check manually"; return 0; }; return 1; }
+# scan_scope - evidence line that names the walked scope
+scan_scope() { if [ "$FULL" = 1 ]; then echo "scope: all local filesystems"; else echo "scope: system directories (use --full for all local filesystems)"; fi; }
+
+# ---------------------------------------------------------------- items
+# One function c_<ID> per catalog item (tools/build_catalog.py checks that each exists). It runs in a child,
+# reads with read-only commands, adds evidence with ev and records its result with res. The comment above
+# each function names what it reads; the check criterion is in catalog/kisa-unix-2026.tsv.
+# U-01: sshd PermitRootLogin (sshd_opt); Telnet state, /etc/securetty and pam_securetty in /etc/pam.d/login
+c_U-01() {
+  local remote=0
+  if ssh_in_use; then
+    remote=1
+    local v; v="$(sshd_opt PermitRootLogin)"; v="${v:-prohibit-password (default)}"
+    ev "sshd PermitRootLogin: $v"
+    case "$(printf '%s' "$v" | tr 'A-Z' 'a-z')" in
+      no) ;;
+      *) res FAIL "SSH allows root login (PermitRootLogin $v)"; return ;;
+    esac
+  fi
+  if svc_on "telnet.socket" "in.telnetd telnetd" "tcp/23" || inetd_on telnet; then
+    remote=1
+    if [ -r /etc/securetty ] && conf /etc/securetty | grep -q '^pts/'; then
+      res FAIL "Telnet is enabled and /etc/securetty allows root on pts"; return
+    fi
+    if ! conf /etc/pam.d/login 2>/dev/null | grep -q pam_securetty; then
+      res FAIL "Telnet is enabled without pam_securetty in /etc/pam.d/login"; return
+    fi
+  fi
+  [ "$remote" = 0 ] && { svc_unsure || res PASS "No remote terminal service is enabled"; return; }
+  res PASS "Remote terminal services block direct root login"
+}
+
+# U-02: password stack of the PAM files (pwquality or cracklib, pwhistory or pam_unix remember), pwquality.conf
+# and pwquality.conf.d, pwhistory.conf, PASS_MAX_DAYS and PASS_MIN_DAYS in login.defs, /etc/shadow ages (root)
+c_U-02() {
+  local miss="" f lines pwq_line v
+  # complexity: pam_pwquality / pam_cracklib in the password stack, arguments override pwquality.conf
+  lines="$(pam_mod_lines password pam_pwquality.so $(pam_files_password); pam_mod_lines password pam_cracklib.so $(pam_files_password))"
+  pwq_line="$(printf '%s\n' "$lines" | head -n1)"
+  for f in $(pam_files_password); do [ -e "$f" ] && ev "$(meta "$f")"; done
+  if [ -z "$pwq_line" ]; then
+    miss="$miss; complexity module (pam_pwquality) not in the password stack"
+  else
+    ev "pam: $pwq_line"
+    # the complexity module must run before pam_unix sets the password, and apply to root as well
+    local order
+    for f in $(pam_files_password); do
+      [ -r "$f" ] || continue
+      order="$(conf "$f" | awk '{ ty=$1; sub(/^-/,"",ty) } ty!="password" {next}
+        /pam_(pwquality|cracklib)\.so/ {q=1} /pam_unix\.so/ && !q {u=1}
+        END { if (!q) print "missing"; else if (u) print "after" }')"
+      case "$order" in
+        missing) ev "$f: no complexity module"; miss="$miss; complexity module missing in $f" ;;
+        after) ev "$f: pam_unix comes before the complexity module"; miss="$miss; complexity module after pam_unix in $f" ;;
+      esac
+    done
+    local efr=""
+    printf '%s\n' "$pwq_line" | tr ' \t' '\n\n' | grep -qx enforce_for_root && efr=1
+    for f in /etc/security/pwquality.conf /etc/security/pwquality.conf.d/*.conf; do
+      [ -r "$f" ] && conf "$f" | grep -Eq '^[[:space:]]*enforce_for_root[[:space:]]*$' && efr=1
+    done
+    case "$pwq_line" in *pam_cracklib*) efr=1 ;; esac   # cracklib applies to root unless told otherwise
+    ev "enforce_for_root: ${efr:-not set}"
+    [ -n "$efr" ] || miss="$miss; enforce_for_root not set (root may set weak passwords)"
+    local key val
+    for key in minlen dcredit ucredit lcredit ocredit; do
+      val="$(arg_val "$pwq_line" "$key" || true)"
+      [ -n "$val" ] || val="$(kv_file /etc/security/pwquality.conf "$key" || true)"
+      if [ -z "$val" ]; then for f in /etc/security/pwquality.conf.d/*.conf; do [ -r "$f" ] && v="$(kv_file "$f" "$key")" && val="$v"; done; fi
+      ev "$key=${val:-unset}"
+      case "$key" in
+        minlen) case "$val" in ''|*[!0-9]*) miss="$miss; minlen unset" ;; *) [ "$val" -ge 8 ] || miss="$miss; minlen $val < 8" ;; esac ;;
+        *) case "$val" in -[1-9]*) ;; *) miss="$miss; $key not -1 or lower" ;; esac ;;
+      esac
+    done
+  fi
+  # history
+  local hist hl
+  hl="$(pam_mod_lines password pam_pwhistory.so $(pam_files_password) | head -n1)"
+  if [ -n "$hl" ]; then
+    hist="$(arg_val "$hl" remember || kv_file /etc/security/pwhistory.conf remember || echo 10)"
+  else
+    hl="$(pam_mod_lines password pam_unix.so $(pam_files_password) | head -n1)"
+    hist="$(arg_val "$hl" remember || true)"
+  fi
+  ev "password history remember=${hist:-unset}"
+  case "$hist" in ''|*[!0-9]*) miss="$miss; password history not kept" ;; *) [ "$hist" -ge 4 ] || miss="$miss; history $hist < 4" ;; esac
+  # age
+  local maxd mind
+  maxd="$(login_defs PASS_MAX_DAYS || true)"; mind="$(login_defs PASS_MIN_DAYS || true)"
+  ev "login.defs PASS_MAX_DAYS=${maxd:-unset} PASS_MIN_DAYS=${mind:-unset}"
+  case "$maxd" in ''|*[!0-9]*) miss="$miss; PASS_MAX_DAYS unset" ;; *) [ "$maxd" -le 90 ] || miss="$miss; PASS_MAX_DAYS $maxd > 90" ;; esac
+  case "$mind" in ''|*[!0-9]*) miss="$miss; PASS_MIN_DAYS unset" ;; *) [ "$mind" -ge 1 ] || miss="$miss; PASS_MIN_DAYS $mind < 1" ;; esac
+  # existing accounts keep the age they were created with
+  if [ "$IS_ROOT" = 1 ] && [ -r /etc/shadow ]; then
+    local n; n="$(awk -F: '$2 !~ /^[!*]/ && $2!="" && ($5=="" || $5>90) {c++} END{print c+0}' /etc/shadow)"
+    ev "accounts with a usable password and maximum age over 90 days (or none): $n"
+  fi
+  if [ -n "$miss" ]; then res FAIL "Password policy incomplete: ${miss#; }"; else res PASS "Complexity, age and history settings match the check criterion"; fi
+}
+
+# U-03: deny= of pam_faillock, pam_tally2 or pam_tally in the auth stack, else faillock.conf
+c_U-03() {
+  local l deny="" f
+  for f in $(pam_files_auth); do [ -e "$f" ] && ev "$(meta "$f")"; done
+  l="$(pam_mod_lines auth pam_faillock.so $(pam_files_auth) | head -n1)"
+  if [ -n "$l" ]; then
+    ev "pam: $l"
+    deny="$(arg_val "$l" deny || kv_file /etc/security/faillock.conf deny || echo 3)"
+  else
+    l="$(pam_mod_lines auth pam_tally2.so $(pam_files_auth) | head -n1)"
+    [ -n "$l" ] || l="$(pam_mod_lines auth pam_tally.so $(pam_files_auth) | head -n1)"
+    if [ -n "$l" ]; then ev "pam: $l"; deny="$(arg_val "$l" deny || echo 0)"; fi
+  fi
+  ev "deny=${deny:-not configured}"
+  case "$deny" in
+    ''|*[!0-9]*) res FAIL "No account lockout module in the authentication stack" ;;
+    0) res FAIL "Lockout module present but deny=0 (no lockout)" ;;
+    *) if [ "$deny" -le 10 ]; then res PASS "Account locks after $deny failed attempts"; else res FAIL "Lockout threshold $deny exceeds 10"; fi ;;
+  esac
+}
+
+# U-04: password field of /etc/passwd; presence of /etc/shadow
+c_U-04() {
+  [ -r /etc/passwd ] || { res MANUAL "/etc/passwd not readable"; return; }
+  local bad empty
+  bad="$(awk -F: '$2!="x" && $2!="*" && $2!="!" && $2!="" {print $1}' /etc/passwd)"
+  empty="$(awk -F: '$2=="" {print $1}' /etc/passwd)"
+  ev "$(meta /etc/passwd)"; [ -e /etc/shadow ] && ev "$(meta /etc/shadow)"
+  if [ ! -e /etc/shadow ]; then res FAIL "/etc/shadow does not exist"; return; fi
+  if [ -n "$bad" ]; then ev "accounts with a password field in /etc/passwd: $(echo $bad)"; res FAIL "Password data stored in /etc/passwd"; return; fi
+  if [ -n "$empty" ]; then ev "accounts with an empty password field in /etc/passwd (no password): $(echo $empty)"; res FAIL "Accounts with an empty password field in /etc/passwd"; return; fi
+  res PASS "Shadow passwords are used"
+}
+
+# U-05: UID field of /etc/passwd
+c_U-05() {
+  need_file /etc/passwd || return
+  local u; u="$(awk -F: '$3==0 && $1!="root" {print $1}' /etc/passwd)"
+  if [ -n "$u" ]; then ev "UID 0 accounts: $(echo $u)"; res FAIL "Accounts other than root have UID 0"; else res PASS "Only root has UID 0"; fi
+}
+
+# U-06: pam_wheel in /etc/pam.d/su; mode and group of the su binary; regular login accounts in /etc/passwd
+c_U-06() {
+  local su; su="$(command -v su || echo /bin/su)"
+  ev "$(meta "$su")"
+  local users; users="$(passwd_rows | while IFS=: read -r n uid g h s; do [ "$uid" -ge "$UID_MIN" ] && [ "$uid" != 65534 ] && is_login_shell "$s" && echo "$n"; done)"
+  if conf /etc/pam.d/su 2>/dev/null | grep -Eq '^auth[[:space:]]+(required|requisite)[[:space:]]+pam_wheel\.so'; then
+    ev "pam.d/su: $(conf /etc/pam.d/su | grep pam_wheel | head -n1)"
+    res PASS "su is limited to a group by pam_wheel"; return
+  fi
+  local m; m="$(mode_of "$su")"
+  if [ -n "$m" ] && [ $(( 8#$m & 8#001 )) -eq 0 ] && [ "$(group_of "$su")" != root ]; then
+    res PASS "su is executable only by group $(group_of "$su")"; return
+  fi
+  need_file /etc/passwd || return
+  if [ -z "$users" ]; then res PASS "No regular login accounts (su restriction not required)"; return; fi
+  ev "regular login accounts: $(echo $users)"
+  res FAIL "Any user can run su (no pam_wheel, su executable by others)"
+}
+
+# U-07: login accounts in /etc/passwd; lastlog output
+c_U-07() {
+  local legacy="" n uid g h s
+  while IFS=: read -r n uid g h s; do
+    case "$n" in lp|uucp|nuucp|games|gopher|news|listen|smtp) is_login_shell "$s" && legacy="$legacy $n" ;; esac
+  done < <(passwd_rows)
+  ev "login accounts (review against current staff and services):"
+  passwd_rows | while IFS=: read -r n uid g h s; do is_login_shell "$s" && echo "  $n uid=$uid shell=$s"; done | ev_lines
+  if command -v lastlog >/dev/null 2>&1; then lastlog 2>/dev/null | awk 'NR>1 && !/Never logged in/ {print "  last login: "$0}' | head -n 50 | ev_lines; fi
+  if [ -n "$legacy" ]; then res FAIL "Legacy accounts have a login shell:$legacy"; return; fi
+  res MANUAL "Review the login account list for accounts no longer needed"
+}
+
+# U-08: name, GID and members of administrator groups in /etc/group
+c_U-08() {
+  local g line
+  for g in root sudo wheel admin adm docker lxd; do
+    line="$(awk -F: -v g="$g" '$1==g {print $1":"$3":"$4}' /etc/group)"   # name:gid:members (no password field)
+    [ -n "$line" ] && ev "group $line"
+  done
+  res MANUAL "Review administrator group members"
+}
+
+# U-09: groups in /etc/group without members that are no account's primary group (/etc/passwd); GID_MIN
+c_U-09() {
+  need_file /etc/passwd && need_file /etc/group || return
+  local gid_min; gid_min="$(login_defs GID_MIN || echo 1000)"
+  local unused; unused="$(awk -F: -v m="$gid_min" 'NR==FNR {prim[$4]=1; next} $3>=m && $3!=65534 && $4=="" && !($3 in prim) {print $1"("$3")"}' /etc/passwd /etc/group)"
+  if [ -z "$unused" ]; then res PASS "Every regular group has members or is a primary group"; return; fi
+  ev "groups without members and not used as a primary group: $(echo $unused)"
+  res MANUAL "Review groups without members"
+}
+
+# U-10: UID field of /etc/passwd
+c_U-10() {
+  need_file /etc/passwd || return
+  local d; d="$(awk -F: '{c[$3]++; n[$3]=n[$3]" "$1} END{for(u in c) if(c[u]>1) print "uid "u":"n[u]}' /etc/passwd)"
+  if [ -n "$d" ]; then printf '%s\n' "$d" | ev_lines; res FAIL "Duplicate UIDs exist"; else res PASS "UIDs are unique"; fi
+}
+
+# U-11: shell field of system accounts in /etc/passwd
+c_U-11() {
+  need_file /etc/passwd || return
+  local bad="" other=""
+  while IFS=: read -r n uid g h s; do
+    [ "$n" = root ] && continue
+    is_login_shell "$s" || continue
+    case "$n" in
+      daemon|deamon|bin|sys|adm|listen|nobody|nobody4|noaccess|diag|operator|games|gopher) bad="$bad $n($s)" ;;
+      *) { [ "$uid" -lt "$UID_MIN" ] || [ "$uid" = 65534 ]; } && other="$other $n($s)" ;;
+    esac
+  done < <(passwd_rows)
+  [ -n "$bad" ] && ev "guide-listed system accounts with a login shell:$bad"
+  [ -n "$other" ] && ev "other system accounts with a login shell:$other"
+  if [ -n "$bad" ]; then res FAIL "Guide-listed system accounts have a login shell"
+  elif [ -n "$other" ]; then res MANUAL "System accounts have a login shell; confirm the service needs it"
+  else res PASS "System accounts use a non-login shell"; fi
+}
+
+# tmout_of FILE - last TMOUT=N in FILE (plain, export, readonly, declare or typeset)
+tmout_of() { conf "$1" | sed -nE 's/^(export[[:space:]]+|readonly[[:space:]]+|declare[[:space:]]+-[a-zA-Z]+[[:space:]]+|typeset[[:space:]]+-[a-zA-Z]+[[:space:]]+)?TMOUT=([0-9]+).*/\2/p' | tail -n1; }
+# U-12: TMOUT in system-wide shell start-up files (root's own files as evidence); csh autologout in
+# /etc/csh.cshrc and /etc/csh.login, used when csh or tcsh is installed
+c_U-12() {
+  local f v best="" csh="" al=""
+  # system-wide files decide; a personal root file is evidence only (it does not cover other accounts)
+  for f in /etc/profile /etc/bash.bashrc /etc/bashrc /etc/profile.d/*.sh /etc/environment; do
+    [ -r "$f" ] || continue
+    v="$(tmout_of "$f")"; [ -n "$v" ] && { ev "$f: TMOUT=$v"; best="$v"; }
+  done
+  for f in /root/.bashrc /root/.profile /root/.bash_profile; do
+    [ -r "$f" ] || continue
+    v="$(tmout_of "$f")"; [ -n "$v" ] && ev "$f: TMOUT=$v (personal file, not counted)"
+  done
+  { command -v csh >/dev/null 2>&1 || command -v tcsh >/dev/null 2>&1; } && csh=1
+  for f in /etc/csh.cshrc /etc/csh.login; do
+    [ -r "$f" ] || continue
+    v="$(conf "$f" | sed -nE 's/^set[[:space:]]+autologout[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' | tail -n1)"
+    [ -n "$v" ] && { ev "$f: autologout=$v (minutes)"; al="$v"; }
+  done
+  if [ -z "$best" ]; then res FAIL "TMOUT is not set in a system-wide file"; return; fi
+  if [ "$best" -lt 1 ] || [ "$best" -gt 600 ]; then res FAIL "TMOUT $best is 0 or above 600 seconds"; return; fi
+  if [ -n "$csh" ]; then
+    ev "csh is installed"
+    case "$al" in ''|*[!0-9]*) res FAIL "csh is installed but autologout is not set"; return ;; esac
+    { [ "$al" -ge 1 ] && [ "$al" -le 10 ]; } || { res FAIL "csh autologout $al is 0 or above 10 minutes"; return; }
+  fi
+  res PASS "Session timeout ${best}s${csh:+, csh autologout ${al} min}"
+}
+
+# U-13: ENCRYPT_METHOD in login.defs; hash option of pam_unix; hash prefixes in /etc/shadow, counted per
+# algorithm (root)
+c_U-13() {
+  local em weak="" l
+  em="$(login_defs ENCRYPT_METHOD || echo unset)"
+  ev "login.defs ENCRYPT_METHOD=$em"
+  case "$(printf '%s' "$em" | tr 'a-z' 'A-Z')" in SHA256|SHA512|YESCRYPT|GOST_YESCRYPT) ;; *) weak="ENCRYPT_METHOD $em" ;; esac
+  l="$(pam_mod_lines password pam_unix.so $(pam_files_password) | head -n1)"
+  [ -n "$l" ] && ev "pam: $l"
+  case " $l " in *" md5 "*|*" bigcrypt "*|*" des "*) weak="$weak; pam_unix weak algorithm" ;; esac
+  if [ "$IS_ROOT" = 1 ] && [ -r /etc/shadow ]; then
+    awk -F: '$2 ~ /^[!*]/ || $2=="" {next} { if ($2 ~ /^\$1\$/) a="md5"; else if ($2 ~ /^\$2[abxy]?\$/) a="bcrypt"; else if ($2 ~ /^\$5\$/) a="sha256";
+      else if ($2 ~ /^\$6\$/) a="sha512"; else if ($2 ~ /^\$y\$/) a="yescrypt"; else if ($2 ~ /^\$gy\$/) a="gost-yescrypt"; else if (length($2)==13) a="des"; else a="other"; c[a]++ }
+      END { for (k in c) print "hash algorithm "k": "c[k]" accounts" }' /etc/shadow | sort | ev_lines
+    if awk -F: '$2 ~ /^\$1\$/ || ($2 !~ /^[!*$]/ && length($2)==13) {f=1} END{exit !f}' /etc/shadow; then weak="$weak; accounts hashed with MD5 or DES"; fi
+  else
+    ev "stored hashes not checked (needs root)"
+  fi
+  if [ -n "$weak" ]; then res FAIL "Weak password hashing: ${weak#; }"; return; fi
+  [ "$IS_ROOT" = 1 ] || { res MANUAL "Configuration uses SHA-2 or better; stored hashes need root to verify"; return; }
+  res PASS "SHA-2 or stronger hashing is configured and used"
+}
+
+# U-14: PATH, setenv PATH and set path in system-wide start-up files and in the start-up files of root and
+# regular login accounts
+c_U-14() {
+  need_file /etc/passwd || return
+  local f bad="" home
+  local files="/etc/profile /etc/bash.bashrc /etc/bashrc /etc/environment /etc/profile.d/*.sh /etc/csh.cshrc /etc/csh.login"
+  local hfiles="/root/.profile /root/.bashrc /root/.bash_profile /root/.cshrc /root/.login /root/.kshrc"
+  while IFS=: read -r n uid g home s; do
+    [ "$uid" -ge "$UID_MIN" ] && is_login_shell "$s" && hfiles="$hfiles $home/.profile $home/.bashrc $home/.bash_profile $home/.cshrc $home/.login $home/.kshrc"
+  done < <(passwd_rows)
+  : > "$WORK_DIR/u14.unread"
+  for f in $files $hfiles; do
+    # files under home directories: regular files only, a symbolic link is not followed
+    case " $hfiles " in *" $f "*) if [ -L "$f" ] || { [ -e "$f" ] && [ ! -f "$f" ]; }; then echo "$f: not a regular file, not read" >> "$WORK_DIR/u14.unread"; continue; fi ;; esac
+    [ -e "$f" ] || continue
+    [ -r "$f" ] || { echo "$f: not readable" >> "$WORK_DIR/u14.unread"; continue; }
+    conf "$f" | grep -E '(^|[[:space:];])PATH=' | while IFS= read -r l; do
+      v="${l#*PATH=}"; v="${v%%[;[:space:]]*}"; v="$(printf '%s' "$v" | tr -d '"'"'")"
+      printf '%s' "$v" | awk -F: '{ for (i=1;i<NF;i++) if ($i=="." || $i=="") bad=1 } END{exit !bad}' && echo "$f: PATH=$v"
+    done
+    # csh: setenv PATH a:b and set path = ( a b ) - "." anywhere but the last entry
+    conf "$f" | grep -E '^[[:space:]]*setenv[[:space:]]+PATH[[:space:]]' | while IFS= read -r l; do
+      v="$(printf '%s' "$l" | awk '{print $3}' | tr -d '"'"'")"
+      printf '%s' "$v" | awk -F: '{ for (i=1;i<NF;i++) if ($i=="." || $i=="") bad=1 } END{exit !bad}' && echo "$f: setenv PATH $v"
+    done
+    conf "$f" | grep -E '^[[:space:]]*set[[:space:]]+path[[:space:]]*=' | while IFS= read -r l; do
+      v="$(printf '%s' "$l" | sed -E 's/.*\((.*)\).*/\1/')"
+      printf '%s\n' "$v" | awk '{ for (i=1;i<NF;i++) if ($i==".") bad=1 } END{exit !bad}' && echo "$f: set path=($v)"
+    done
+  done > "$WORK_DIR/u14.tmp"
+  [ -r /root ] && ev "$(meta /root)"
+  head -n 50 "$WORK_DIR/u14.unread" | ev_lines
+  if [ -s "$WORK_DIR/u14.tmp" ]; then ev_lines < "$WORK_DIR/u14.tmp"; rm -f "$WORK_DIR/u14.tmp" "$WORK_DIR/u14.unread"; res FAIL "PATH puts the current directory before the end"; return; fi
+  rm -f "$WORK_DIR/u14.tmp"
+  case ":$PATH:" in *:.:*|*::*) ev "current PATH=$PATH" ;; esac
+  [ -s "$WORK_DIR/u14.unread" ] && { rm -f "$WORK_DIR/u14.unread"; res MANUAL "No PATH problem in the files read; some environment files could not be read"; return; }
+  rm -f "$WORK_DIR/u14.unread"
+  [ "$IS_ROOT" = 1 ] || { res MANUAL "No PATH problem in the files read; other accounts' files need root to read"; return; }
+  res PASS "No PATH setting has '.' or an empty entry before the end"
+}
+
+# U-15: filesystem walk for files without an owner or group (find -nouser -nogroup)
+c_U-15() {
+  ev "$(scan_scope)"
+  scan_unusable && return
+  local list; list="$(fs_find \( -nouser -o -nogroup \))"
+  if [ -n "$list" ]; then
+    ev "files without an owner or group: $(printf '%s\n' "$list" | wc -l)"
+    printf '%s\n' "$list" | head -n 100 | while IFS= read -r p; do p="${p//$'\037'/$'\n'}"; s="$(stat -c 'uid=%u gid=%g' "$p" 2>/dev/null)" && echo "$(esc_name "$p") $s"; done | ev_lines
+    res FAIL "Files without an owner or group exist"; return
+  fi
+  [ "$IS_ROOT" = 1 ] || { res MANUAL "None found in the directories readable without root; run as root to walk every directory"; return; }
+  scan_failed_empty "$list" && return
+  res PASS "No files without an owner or group"
+}
+
+# U-16: owner and mode of /etc/passwd
+c_U-16() { check_file /etc/passwd 644 root; case $? in 0) res PASS "/etc/passwd root-owned, 644 or less" ;; 2) res MANUAL "/etc/passwd missing" ;; *) res FAIL "/etc/passwd owner or mode exceeds root/644" ;; esac; }
+
+# U-17: owner and mode of the targets of /etc/init.d, /etc/rc.d/init.d, rc.local and /etc/systemd/system entries
+c_U-17() {
+  local bad="" f t
+  for f in /etc/init.d/* /etc/rc.d/init.d/* /etc/rc.local /etc/rc.d/rc.local /etc/systemd/system/* /etc/systemd/system/*/*; do
+    [ -e "$f" ] || continue
+    t="$(readlink -f "$f" 2>/dev/null)" || continue
+    [ -f "$t" ] || continue
+    if [ "$(owner_of "$t")" != root ] || other_writable "$t" || { group_writable "$t" && [ "$(group_of "$t")" != root ]; }; then
+      bad="$bad
+$(meta "$t")"
+    fi
+  done
+  if [ -n "$bad" ]; then printf '%s\n' "$bad" | sed '/^$/d' | sort -u | ev_lines; res FAIL "Start-up scripts writable by non-root users"; return; fi
+  res PASS "Start-up scripts are root-owned and not writable by others"
+}
+
+# U-18: owner and mode of /etc/shadow
+c_U-18() { check_file /etc/shadow 400 root; case $? in 0) res PASS "/etc/shadow root-owned, 400 or less" ;; 2) res FAIL "/etc/shadow missing" ;; *) res FAIL "/etc/shadow owner or mode exceeds root/400" ;; esac; }
+# U-19: owner and mode of /etc/hosts
+c_U-19() { check_file /etc/hosts 644 root; case $? in 0) res PASS "/etc/hosts root-owned, 644 or less" ;; 2) res NA "/etc/hosts missing" ;; *) res FAIL "/etc/hosts owner or mode exceeds root/644" ;; esac; }
+
+# U-20: owner and mode of /etc/inetd.conf, /etc/xinetd.conf, /etc/xinetd.d/* and /etc/systemd/system.conf
+c_U-20() {
+  local bad=0 seen=0 f
+  for f in /etc/inetd.conf /etc/xinetd.conf /etc/xinetd.d/* /etc/systemd/system.conf; do
+    [ -e "$f" ] || continue
+    seen=1
+    check_file "$f" 600 root || bad=1
+  done
+  [ "$seen" = 0 ] && { res NA "No inetd, xinetd or systemd configuration file"; return; }
+  [ "$bad" = 1 ] && { res FAIL "Service manager configuration exceeds root/600 (change files only, not directories)"; return; }
+  res PASS "Service manager configuration is root-owned, 600 or less"
+}
+
+# U-21: owner and mode of the rsyslog, syslog and syslog-ng configuration files
+c_U-21() {
+  local bad=0 seen=0 f
+  for f in /etc/rsyslog.conf /etc/syslog.conf /etc/rsyslog.d/*.conf /etc/syslog-ng/syslog-ng.conf; do
+    [ -e "$f" ] || continue
+    seen=1; check_file "$f" 640 'root|bin|sys' || bad=1
+  done
+  [ "$seen" = 0 ] && { res NA "No syslog configuration file (journald only)"; return; }
+  [ "$bad" = 1 ] && { res FAIL "syslog configuration exceeds root/640"; return; }
+  res PASS "syslog configuration is root-owned, 640 or less"
+}
+
+# U-22: owner and mode of /etc/services
+c_U-22() { check_file /etc/services 644 'root|bin|sys'; case $? in 0) res PASS "/etc/services root-owned, 644 or less" ;; 2) res NA "/etc/services missing" ;; *) res FAIL "/etc/services owner or mode exceeds root/644" ;; esac; }
+
+# U-23: filesystem walk for SUID and SGID files; owning package of the first 150 (dpkg-query or rpm)
+c_U-23() {
+  ev "$(scan_scope)"
+  scan_unusable && return
+  local all n unknown unchecked odd
+  all="$(fs_find -type f -perm /6000)"
+  n="$(printf '%s\n' "$all" | sed '/^$/d' | wc -l)"
+  ev "SUID/SGID files found: $n"
+  printf '%s\n' "$all" | sed '/^$/d' | head -n 150 | while IFS= read -r p; do
+    p="${p//$'\037'/$'\n'}"; printf '%s package=%s\n' "$(meta "$p")" "$(pkg_owner "$p")"
+  done > "$WORK_DIR/u23.tmp"
+  ev_lines < "$WORK_DIR/u23.tmp"
+  unknown="$(grep -c 'package=NONE' "$WORK_DIR/u23.tmp" 2>/dev/null)"; unchecked="$(grep -c 'package=UNKNOWN' "$WORK_DIR/u23.tmp" 2>/dev/null)"; rm -f "$WORK_DIR/u23.tmp"
+  odd="$(printf '%s\n' "$all" | grep -E '^(/tmp|/var/tmp|/dev/shm|/home|/root)/' | head -n 20)"
+  [ -n "$odd" ] && ev "in user-writable or home locations: $(echo $odd)"
+  [ "$n" -gt 150 ] && ev "package ownership checked for the first 150 files only"
+  if [ -n "$odd" ]; then res MANUAL "SUID/SGID files in user-writable or home locations; confirm their origin"; return; fi
+  if [ "${unknown:-0}" -gt 0 ]; then res MANUAL "$unknown SUID/SGID files are not owned by any package; confirm their origin"; return; fi
+  if [ "${unchecked:-0}" -gt 0 ]; then res MANUAL "Package ownership of $unchecked SUID/SGID files could not be checked"; return; fi
+  [ "$n" -gt 150 ] && { res MANUAL "More than 150 SUID/SGID files; review the list"; return; }
+  [ "$IS_ROOT" = 1 ] || { res MANUAL "Files found in the directories readable without root belong to packages; run as root to walk every directory"; return; }
+  [ "$n" = 0 ] && scan_failed_empty "" && return
+  res PASS "All $n SUID/SGID files belong to installed packages (review the list for ones not needed)"
+}
+
+# U-24: owner and mode of environment files (.profile, .bashrc, .netrc and others) in each home directory of
+# /etc/passwd
+c_U-24() {
+  need_file /etc/passwd || return
+  local bad="" n uid g h s f
+  while IFS=: read -r n uid g h s; do
+    [ -d "$h" ] && [ "$h" != / ] || continue
+    for f in .profile .bashrc .bash_profile .bash_login .bash_logout .kshrc .cshrc .login .exrc .netrc .zshrc .zprofile; do
+      [ -f "$h/$f" ] || continue
+      o="$(owner_of "$h/$f")"
+      if { [ "$o" != root ] && [ "$o" != "$n" ]; } || other_writable "$h/$f" || group_writable "$h/$f"; then bad="$bad
+$(meta "$h/$f")"; fi
+    done
+  done < <(passwd_rows)
+  if [ -n "$bad" ]; then printf '%s\n' "$bad" | sed '/^$/d' | ev_lines; res FAIL "Environment files writable by others or owned by another account"; return; fi
+  [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the readable home directories; other accounts' files need root to check"; return; }
+  res PASS "Environment files are owned by root or the account and not writable by others"
+}
+
+# U-25: filesystem walk for world-writable regular files
+c_U-25() {
+  ev "$(scan_scope)"
+  scan_unusable && return
+  local list; list="$(fs_find -type f -perm -0002)"
+  if [ -n "$list" ]; then
+    ev "world-writable files: $(printf '%s\n' "$list" | wc -l)"
+    printf '%s\n' "$list" | head -n 150 | while IFS= read -r p; do p="${p//$'\037'/$'\n'}"; meta "$p"; done | ev_lines
+    res MANUAL "World-writable files exist; confirm each one is intended"; return
+  fi
+  [ "$IS_ROOT" = 1 ] || { res MANUAL "None found in the directories readable without root; run as root to walk every directory"; return; }
+  scan_failed_empty "$list" && return
+  res PASS "No world-writable regular files"
+}
+
+# U-26: walk of /dev for regular files (shm, mqueue, hugepages and pts are not walked)
+c_U-26() {
+  scan_unusable && return
+  local list rc; list="$(find /dev \( -path /dev/shm -o -path /dev/mqueue -o -path /dev/hugepages -o -path /dev/pts \) -prune -o -type f -print0 2>/dev/null | nl_safe; exit "${PIPESTATUS[0]}")"; rc=$?
+  if [ -n "$list" ]; then printf '%s\n' "$list" | head -n 50 | while IFS= read -r p; do p="${p//$'\037'/$'\n'}"; meta "$p"; done | ev_lines; res MANUAL "Regular files exist in /dev; confirm they are expected"; return; fi
+  [ "$rc" = 0 ] || { res MANUAL "The walk of /dev ended with an error and found nothing; check manually"; return; }
+  res PASS "No regular files in /dev"
+}
+
+# rservices_on - rlogin, rsh or rexec enabled: units, processes, tcp/512-514 or inetd entries
+rservices_on() { svc_on "rlogin.socket rsh.socket rexec.socket" "in.rlogind in.rshd in.rexecd rlogind rshd rexecd" "tcp/512 tcp/513 tcp/514" || inetd_on login shell exec rlogin rsh rexec; }
+
+# U-27: owner, mode and '+' entries of /etc/hosts.equiv and each account's .rhosts; r-service state
+c_U-27() {
+  need_file /etc/passwd || return
+  local files="" bad="" unread="" f n uid g h s
+  [ -e /etc/hosts.equiv ] && files="/etc/hosts.equiv:root"
+  while IFS=: read -r n uid g h s; do { [ -e "$h/.rhosts" ] || [ -L "$h/.rhosts" ]; } && files="$files $h/.rhosts:$n"; done < <(passwd_rows)
+  for f in $files; do
+    p="${f%:*}"; who="${f##*:}"
+    # .rhosts in a home: a regular file only, a symbolic link is not followed
+    if [ "$p" != /etc/hosts.equiv ] && ! home_file "$p"; then ev "$p: not a regular file, not read"; unread="$unread $p"; continue; fi
+    ev "$(meta "$p")"
+    o="$(owner_of "$p")"
+    { [ "$o" = root ] || [ "$o" = "$who" ]; } || bad="$bad $p(owner)"
+    mode_within "$p" 600 || bad="$bad $p(mode)"
+    [ -r "$p" ] || { unread="$unread $p"; continue; }
+    conf "$p" | awk '{ for (i=1;i<=NF;i++) if ($i=="+") f=1 } END{exit !f}' && bad="$bad $p(+ entry)"
+  done
+  if ! rservices_on; then svc_unsure || res PASS "r-services are not enabled"; [ -n "$bad" ] && ev "unsafe trust files remain:$bad"; return; fi
+  if [ -n "$bad" ]; then res FAIL "r-services enabled with unsafe trust files:$bad"; return; fi
+  [ -n "$unread" ] && { res MANUAL "r-services enabled; trust files could not be read:$unread"; return; }
+  [ "$IS_ROOT" = 1 ] || { res MANUAL "r-services enabled; .rhosts files of other accounts need root to check"; return; }
+  res PASS "Trust files are restricted"
+}
+
+# src_restricted - stdin: firewall source tokens one per line; true when one names a specific address
+src_restricted() { grep -Evq '^(0\.0\.0\.0/0|::/0|any|anywhere|)$'; }
+# ipt_input_eval - stdin: iptables-save -t filter; prints "POLICY RULES DEFAULT-DROP ACCEPT-FROM-SOURCE" for INPUT
+# (ACCEPT rules with a specific -s in INPUT or ufw user-input chains; drop: DROP policy or a final unconditional DROP/REJECT)
+ipt_input_eval() {
+  awk '$1==":INPUT" {pol=$2}
+    $1=="-A" && ($2=="INPUT" || $2 ~ /^ufw6?-user-input$/) {
+      if ($2=="INPUT") { n++; last=$0 }
+      a=0; s=""; for (i=3;i<=NF;i++) { if (($i=="-s" || $i=="--source") && $(i-1)!="!") s=$(i+1); if (($i=="-j" || $i=="--jump") && $(i+1)=="ACCEPT") a=1 }
+      if (a && s!="" && s!="0.0.0.0/0" && s!="::/0") as=1 }
+    END { d=(pol=="DROP"); if (last ~ /^-A INPUT -j (DROP|REJECT)( |$)/) d=1; print (pol==""?"?":pol), n+0, d+0, as+0 }'
+}
+# nft_input_eval - stdin: nft list ruleset; prints "DEFAULT-DROP ACCEPT-FROM-SOURCE RULES" for input-hook chains
+# (saddr ... accept rules also count in ufw user-input chains; drop: policy drop or an unconditional drop/reject rule)
+nft_input_eval() {
+  awk '/^[[:space:]]*chain / {h=($2 ~ /^ufw6?-user-input$/); u=h; next}
+    /^[[:space:]]*}/ {h=0; next}
+    /hook input/ {h=1; u=0; if (/policy drop/) d=1; next}
+    h { r++
+      if ($0 ~ /saddr/ && $0 ~ /(^|[[:space:]])accept([[:space:]]|$)/ && $0 !~ /saddr !=/) { t=$0; sub(/.*saddr[[:space:]]+/, "", t); split(t, x, " "); if (x[1]!="0.0.0.0/0" && x[1]!="::/0") as=1 }
+      if (!u && $0 ~ /^[[:space:]]*(counter packets [0-9]+ bytes [0-9]+[[:space:]]+)?(drop|reject)([[:space:]]|$)/) d=1 }
+    END { print d+0, as+0, r+0 }'
+}
+# fw_zone_accept_src - stdin: firewalld zone XML; true when a rich rule accepts a specific source, or the zone binds
+# specific sources and does not drop or reject them
+fw_zone_accept_src() {
+  tr '\n\t' '  ' | sed 's#</rule>#</rule>\n#g; s#<rule#\n<rule#g' | awk '
+    function srcok(l,  v) { if (!match(l, /<source[^>]*(address|ipset)="[^"]*"/)) return 0
+      v = substr(l, RSTART, RLENGTH); sub(/.*="/, "", v); sub(/"$/, "", v)
+      return (v != "0.0.0.0/0" && v != "::/0" && l !~ /<source[^>]*invert="(true|yes|True)"/) }
+    /^<rule/ { if ($0 ~ /<accept/ && srcok($0)) f=1; next }
+    { if ($0 ~ /<zone[^>]*target="(DROP|%%REJECT%%|REJECT)"/) b=1; if (srcok($0)) z=1 }
+    END { exit !(f || (z && !b)) }'
+}
+# U-28: loaded nftables and iptables rulesets (root, only when the kernel module is already loaded: listing
+# the rules otherwise loads it), ufw.conf, firewalld default zone and zone files, hosts.deny and hosts.allow,
+# libwrap in the sshd binary
+c_U-28() {
+  local fw="" src="" f rs="" ip=""
+  if [ "$IS_ROOT" = 1 ] && command -v nft >/dev/null 2>&1 && [ -d /sys/module/nf_tables ]; then
+    rs="$(nft list ruleset 2>/dev/null)"
+    set -- $(printf '%s\n' "$rs" | nft_input_eval)
+    ev "nftables input chains: default drop $1, accept rules with a source address $2, rules $3"
+    { [ "$1" = 1 ] || [ "$3" -gt 0 ]; } && fw="${fw:+$fw, }nftables"
+    if [ "$2" = 1 ] && [ "$1" = 1 ]; then src="${src:+$src, }nftables saddr"; elif [ "$2" = 1 ]; then ev "nftables: source rules, but inbound is not dropped by default"; fi
+  fi
+  if [ "$IS_ROOT" = 1 ] && command -v iptables-save >/dev/null 2>&1 && [ -r /proc/net/ip_tables_names ] && grep -qx filter /proc/net/ip_tables_names; then
+    ip="$(iptables-save -t filter 2>/dev/null)"
+    set -- $(printf '%s\n' "$ip" | ipt_input_eval)
+    ev "iptables INPUT policy $1, rules $2, default drop $3, accept rules with a source address $4"
+    { [ "$1" = DROP ] || [ "$2" -gt 0 ]; } && fw="${fw:+$fw, }iptables"
+    if [ "$4" = 1 ] && [ "$3" = 1 ]; then src="${src:+$src, }iptables -s"; elif [ "$4" = 1 ]; then ev "iptables: source rules, but inbound is not dropped by default"; fi
+  fi
+  # ufw: its configuration alone does not show a loaded ruleset; the loaded rules are read above (root)
+  if [ -r /etc/ufw/ufw.conf ] && grep -q '^ENABLED=yes' /etc/ufw/ufw.conf; then
+    if [ "$IS_ROOT" != 1 ]; then ev "ufw: ENABLED=yes (the loaded ruleset needs root to read)"; fw="${fw:+$fw, }ufw"
+    elif printf '%s\n%s\n' "$rs" "$ip" | grep -q 'ufw6\{0,1\}-user-input'; then ev "ufw: ENABLED=yes, ruleset loaded"; fw="${fw:+$fw, }ufw"
+    else ev "ufw: ENABLED=yes in ufw.conf, but no loaded ufw ruleset was found"; fw="${fw:+$fw, }ufw (no loaded ruleset found)"; fi
+  fi
+  if proc_running firewalld; then
+    local dz zf zt=""
+    fw="${fw:+$fw, }firewalld"; ev "firewalld running"
+    dz="$(conf /etc/firewalld/firewalld.conf | sed -n 's/^DefaultZone=//p' | tail -n1)"; dz="${dz:-public}"
+    zf="/etc/firewalld/zones/$dz.xml"; [ -f "$zf" ] || zf="/usr/lib/firewalld/zones/$dz.xml"
+    [ -r "$zf" ] && zt="$(head -c 1048576 "$zf" | tr '\n' ' ' | grep -Eo '<zone[^>]*target="[^"]*"' | sed -E 's/.*target="([^"]*)"/\1/')"
+    ev "firewalld default zone $dz, target ${zt:-default}"
+    for f in /etc/firewalld/zones/*.xml; do
+      [ -f "$f" ] && [ -r "$f" ] || continue
+      head -c 1048576 "$f" | fw_zone_accept_src || continue
+      if [ -r "$zf" ] && [ "$zt" != ACCEPT ]; then src="${src:+$src, }firewalld source"; ev "$f: accepts specific source addresses"
+      else ev "$f: source rules, but the default zone is not known to drop or reject"; fi
+    done
+  fi
+  if [ -r /etc/hosts.deny ] && conf /etc/hosts.deny | grep -Eiq '^ALL[[:space:]]*:[[:space:]]*ALL'; then
+    ev "hosts.deny: ALL:ALL"
+    if [ -r /etc/hosts.allow ] && conf /etc/hosts.allow | awk -F: 'NF>=2 { c=$2; gsub(/[ \t]/,"",c); if (c!="" && toupper(c)!="ALL") f=1 } END{exit !f}'; then
+      conf /etc/hosts.allow | head -n 20 | mask_prefix | ev_lines
+      # TCP Wrapper only covers programs linked with libwrap; current OpenSSH builds are not
+      if sshd_present && ! grep -aq 'libwrap' "$(command -v sshd || echo /usr/sbin/sshd)" 2>/dev/null; then
+        ev "sshd is not built with TCP Wrapper (libwrap): hosts.allow does not restrict SSH"
+        fw="${fw:+$fw, }TCP Wrapper (not applied to sshd)"
+      else
+        src="${src:+$src, }TCP Wrapper allow list"
+      fi
+    else
+      fw="${fw:+$fw, }TCP Wrapper deny-all without allow entries"
+    fi
+  fi
+  if [ -n "$src" ]; then res PASS "Access limited by source address: $src"; return; fi
+  if [ "$IS_ROOT" != 1 ]; then res MANUAL "Firewall rules need root to read${fw:+ (found: $fw)}"; return; fi
+  if [ -n "$fw" ]; then res MANUAL "Firewall present ($fw) but no source address restriction found; confirm allowed hosts"; return; fi
+  case "$(detect_platform)" in
+    ec2) res MANUAL "No host firewall; confirm the EC2 security group restricts addresses and ports" ;;
+    container) res MANUAL "Container: restriction is applied by the host or orchestrator" ;;
+    *) res FAIL "No host firewall or TCP Wrapper restriction found" ;;
+  esac
+}
+
+# U-29: owner and mode of /etc/hosts.lpd
+c_U-29() { check_file /etc/hosts.lpd 600 root; case $? in 0) res PASS "/etc/hosts.lpd root-owned, 600 or less" ;; 2) res PASS "/etc/hosts.lpd does not exist" ;; *) res FAIL "/etc/hosts.lpd exceeds root/600" ;; esac; }
+
+# U-30: umask in system-wide shell start-up files; UMASK and USERGROUPS_ENAB in login.defs
+c_U-30() {
+  local f v weak="" any=""
+  for f in /etc/profile /etc/bash.bashrc /etc/bashrc /etc/profile.d/*.sh /etc/csh.cshrc /etc/csh.login; do
+    [ -r "$f" ] || continue
+    for v in $(conf "$f" | sed -nE 's/^[[:space:]]*umask[[:space:]]+([0-7]{3,4}).*/\1/p'); do
+      any=1; ev "$f: umask $v"; [ $(( 8#$v & 8#022 )) -eq $(( 8#022 )) ] || weak="$weak $f($v)"
+    done
+  done
+  v="$(login_defs UMASK || true)"
+  if [ -n "$v" ]; then any=1; ev "login.defs UMASK=$v"; [ $(( 8#$v & 8#022 )) -eq $(( 8#022 )) ] || weak="$weak login.defs($v)"; fi
+  local ug; ug="$(login_defs USERGROUPS_ENAB || true)"; [ -n "$ug" ] && ev "login.defs USERGROUPS_ENAB=$ug (yes lowers the group mask for user private groups)"
+  [ -z "$any" ] && { res FAIL "No UMASK setting found"; return; }
+  if [ -n "$weak" ]; then
+    grep -Eq 'id -gn.*id -un|id -un.*id -gn' /etc/profile /etc/bashrc 2>/dev/null && ev "note: the weaker umask is applied only to user-private groups (RHEL convention); the baseline still requires 022"
+    res FAIL "UMASK weaker than 022:$weak"; return
+  fi
+  res PASS "UMASK settings are 022 or stricter"
+}
+
+# U-31: owner and mode of the home directories of root and regular login accounts
+c_U-31() {
+  need_file /etc/passwd || return
+  local bad="" n uid g h s
+  while IFS=: read -r n uid g h s; do
+    { [ "$uid" -ge "$UID_MIN" ] && [ "$uid" != 65534 ]; } || [ "$n" = root ] || continue
+    is_login_shell "$s" || continue
+    [ -d "$h" ] || continue
+    ev "$(meta "$h")"
+    [ "$(owner_of "$h")" = "$n" ] || bad="$bad $n:$h(owner)"
+    other_writable "$h" && bad="$bad $n:$h(writable by others)"
+  done < <(passwd_rows)
+  [ -n "$bad" ] && { res FAIL "Home directory issues:$bad"; return; }
+  res PASS "Home directories are owned by their account and not writable by others"
+}
+
+# U-32: home directory of each login account in /etc/passwd
+c_U-32() {
+  need_file /etc/passwd || return
+  local bad="" n uid g h s
+  while IFS=: read -r n uid g h s; do
+    is_login_shell "$s" || continue
+    [ -d "$h" ] || bad="$bad $n($h)"
+  done < <(passwd_rows)
+  [ -n "$bad" ] && { ev "login accounts without a home directory:$bad"; res FAIL "Login accounts point to a missing home directory"; return; }
+  res PASS "Every login account has an existing home directory"
+}
+
+# U-33: hidden entries directly under system directories, apart from a list of known entries
+c_U-33() {
+  local d e list=""
+  for d in / /tmp /var/tmp /dev/shm /dev /usr /bin /sbin /lib /etc /var; do
+    [ -d "$d" ] || continue
+    for e in "$d"/.[!.]* "$d"/..?*; do
+      [ -e "$e" ] || continue
+      case "$e" in
+        /tmp/.X11-unix|/tmp/.ICE-unix|/tmp/.XIM-unix|/tmp/.font-unix|/tmp/.Test-unix|/tmp/.X[0-9]*-lock|/etc/.pwd.lock|/etc/.updated|/var/.updated|/etc/.java|/etc/.git|/etc/.gitignore|/etc/.etckeeper|/.dockerenv|/dev/.lxc|/dev/.udev|/dev/.mdadm|//.dockerenv|/.autorelabel|/etc/.resolv.conf.systemd-resolved.bak) continue ;;
+      esac
+      list="$list
+$(meta "$e")"
+    done
+  done
+  if [ -n "$list" ]; then printf '%s\n' "$list" | sed '/^$/d' | ev_lines; res MANUAL "Hidden entries in system locations; confirm each one"; return; fi
+  res PASS "No unexpected hidden entries in system locations"
+}
+
+# U-34: finger units, processes, tcp/79 and inetd entries
+c_U-34() { if svc_on "finger.socket cfingerd.service efingerd.service" "fingerd in.fingerd cfingerd efingerd" "tcp/79" || inetd_on finger; then res FAIL "Finger service is enabled"; else none_found "Finger service is not enabled"; fi; }
+
+# ftp_conf_vsftpd / ftp_conf_proftpd - path of the first readable configuration file
+ftp_conf_vsftpd() { for f in /etc/vsftpd.conf /etc/vsftpd/vsftpd.conf; do [ -r "$f" ] && { echo "$f"; return; }; done; }
+ftp_conf_proftpd() { for f in /etc/proftpd/proftpd.conf /etc/proftpd.conf; do [ -r "$f" ] && { echo "$f"; return; }; done; }
+# vsftpd_on / proftpd_on - the server binary is installed and its unit or process is found
+vsftpd_on() { [ -x /usr/sbin/vsftpd ] && svc_on "vsftpd.service" "vsftpd" ""; }
+proftpd_on() { { [ -x /usr/sbin/proftpd ] || [ -x /usr/sbin/in.proftpd ]; } && svc_on "proftpd.service" "proftpd" ""; }
+# ftp_on - any FTP server: vsftpd, proftpd, pure-ftpd (also tcp/21) or an inetd ftp entry
+ftp_on() { vsftpd_on || proftpd_on || svc_on "pure-ftpd.service" "pure-ftpd" "tcp/21" || inetd_on ftp; }
+# vs_opt KEY - vsftpd value of KEY in upper case (comments stripped)
+vs_opt() { local f; f="$(ftp_conf_vsftpd)"; [ -n "$f" ] && conf "$f" | awk -F= -v k="$1" '$1==k {v=$2} END{print v}' | tr 'a-z' 'A-Z'; }
+vs_conf_raw() { local f; f="$(ftp_conf_vsftpd)"; [ -n "$f" ] && grep -E "^$1=" "$f" | tail -n1 | cut -d= -f2-; }  # value as written (no comment stripping: banners may hold #)
+# pro_conf - proftpd configuration and its conf.d files, comments stripped
+pro_conf() { local f; f="$(ftp_conf_proftpd)"; [ -n "$f" ] || return; conf "$f"; for g in /etc/proftpd/conf.d/*.conf; do [ -r "$g" ] && conf "$g"; done; }
+
+# U-35: vsftpd anonymous_enable, proftpd <Anonymous>, anonymous and ftp accounts in /etc/passwd, Samba guest
+# settings in smb.conf, anonuid and anongid in /etc/exports
+c_U-35() {
+  local used=0 bad="" pwu=""
+  if vsftpd_on; then used=1; v="$(vs_opt anonymous_enable)"; ev "vsftpd anonymous_enable=${v:-unset (default YES)}"; [ "$v" = NO ] || bad="$bad vsftpd-anonymous"; fi
+  if ftp_on; then
+    used=1
+    # an "anonymous" account always opens anonymous FTP; the default (inetd) FTP server also uses "ftp"
+    [ -r /etc/passwd ] || pwu=1
+    awk -F: '$1=="anonymous" {f=1} END{exit !f}' /etc/passwd && bad="$bad account-anonymous"
+    inetd_on ftp && awk -F: '$1=="ftp" {f=1} END{exit !f}' /etc/passwd && bad="$bad account-ftp(default FTP)"
+  fi
+  if proftpd_on; then used=1; pro_conf | grep -qi '^[[:space:]]*<Anonymous' && bad="$bad proftpd-<Anonymous>"; fi
+  if [ -x /usr/sbin/smbd ] && svc_on "smbd.service smb.service" "smbd" ""; then
+    used=1
+    if conf /etc/samba/smb.conf 2>/dev/null | grep -Eiq '^[[:space:]]*(guest ok|public)[[:space:]]*=[[:space:]]*yes'; then bad="$bad samba-guest"; fi
+    conf /etc/samba/smb.conf 2>/dev/null | grep -Ei '^[[:space:]]*(\[|guest ok|public|map to guest)' | ev_lines
+  fi
+  if nfs_server_on; then used=1; conf /etc/exports 2>/dev/null | grep -Eq 'anon(uid|gid)' && bad="$bad nfs-anonuid"; fi
+  [ "$used" = 0 ] && { none_na "No FTP, Samba or NFS sharing service"; return; }
+  [ -n "$bad" ] && { res FAIL "Anonymous access allowed:$bad"; return; }
+  [ -n "$pwu" ] && { res MANUAL "FTP runs but /etc/passwd is not readable (anonymous accounts not checked)"; return; }
+  res PASS "Sharing services do not allow anonymous access"
+}
+
+# U-36: r-service state (rservices_on)
+c_U-36() { if rservices_on; then res FAIL "r-services (rlogin, rsh, rexec) are enabled"; else none_found "r-services are not enabled"; fi; }
+
+# U-37: owner and mode of the crontab and at commands, the cron and at configuration files and the spool files
+c_U-37() {
+  local bad="" f m o u
+  for f in /usr/bin/crontab /usr/bin/at; do
+    [ -e "$f" ] || continue
+    ev "$(meta "$f")"
+    [ "$(owner_of "$f")" = root ] || bad="$bad $f(owner)"
+    mode_within "$f" 750 || bad="$bad $f(mode above 750 or SUID/SGID)"
+  done
+  for f in /etc/crontab /etc/cron.d/* /etc/cron.allow /etc/cron.deny /etc/at.allow /etc/at.deny; do
+    [ -f "$f" ] || continue
+    ev "$(meta "$f")"
+    [ "$(owner_of "$f")" = root ] || bad="$bad $f(owner)"
+    mode_within "$f" 640 || bad="$bad $f(mode)"
+  done
+  # user crontabs (Debian crontabs/<user>, RHEL cron/<user>): owner root or that user
+  for f in /var/spool/cron/crontabs/* /var/spool/cron/*; do
+    [ -f "$f" ] || continue   # crontabs/, atjobs/ and atspool/ are directories
+    ev "$(meta "$f")"; o="$(owner_of "$f")"; u="${f##*/}"
+    { [ "$o" = root ] || [ "$o" = "$u" ]; } || bad="$bad $f(owner)"
+    mode_within "$f" 640 || bad="$bad $f(mode)"
+  done
+  # at jobs belong to the submitting user; only the mode is checked
+  for f in /var/spool/at/* /var/spool/cron/atjobs/*; do
+    [ -f "$f" ] || continue
+    ev "$(meta "$f")"; mode_within "$f" 750 || bad="$bad $f(mode)"
+  done
+  [ -n "$bad" ] && { res FAIL "cron/at permissions exceed the baseline:$bad"; return; }
+  [ "$IS_ROOT" = 1 ] || { res MANUAL "Commands and system files are restricted; user crontabs and at jobs need root to read"; return; }
+  res PASS "cron and at commands and files are restricted"
+}
+
+# U-38: echo, discard, daytime and chargen units, ports and inetd entries
+c_U-38() {
+  if svc_on "echo.socket discard.socket daytime.socket chargen.socket" "" "tcp/7 udp/7 tcp/9 udp/9 tcp/13 udp/13 tcp/19 udp/19" || inetd_on echo discard daytime chargen; then
+    res FAIL "echo, discard, daytime or chargen is enabled"; else none_found "DoS-prone simple services are not enabled"; fi
+}
+
+# nfs_server_on - NFS server unit, nfsd or rpc.mountd process, or tcp/2049
+nfs_server_on() { svc_on "nfs-server.service nfs-kernel-server.service nfs.service" "nfsd rpc.mountd" "tcp/2049"; }
+# U-39: NFS server state; /etc/exports lines as evidence
+c_U-39() {
+  if nfs_server_on; then conf /etc/exports 2>/dev/null | head -n 30 | mask_prefix | ev_lines; res MANUAL "NFS server is running; confirm it is needed"; return; fi
+  none_found "NFS server is not running"
+}
+
+# U-40: owner, mode and export lines of /etc/exports
+c_U-40() {
+  if ! nfs_server_on && [ -z "$(conf /etc/exports 2>/dev/null)" ]; then none_na "NFS server is not in use"; return; fi
+  local bad=""
+  check_file /etc/exports 644 root || bad="$bad /etc/exports(owner or mode)"
+  conf /etc/exports 2>/dev/null | mask_prefix | ev_lines
+  if conf /etc/exports 2>/dev/null | awk '{ for (i=2;i<=NF;i++) if ($i ~ /^\*/ || $i ~ /^\(/) f=1; if (NF==1) f=1 } END{exit !f}'; then bad="$bad export open to every host"; fi
+  conf /etc/exports 2>/dev/null | grep -q no_root_squash && bad="$bad no_root_squash"
+  [ -n "$bad" ] && { res FAIL "NFS access control weak:$bad"; return; }
+  res PASS "NFS exports are limited to named hosts"
+}
+
+# U-41: autofs unit and automount process
+c_U-41() { if svc_on "autofs.service" "automount" ""; then res FAIL "automount (autofs) is enabled"; else res PASS "automount is not enabled"; fi; }
+
+# U-42: legacy RPC daemons, rpcbind and rpc.statd; NFS server state and NFS mounts in /proc/mounts
+c_U-42() {
+  local legacy="rpc.cmsd rpc.ttdbserverd sadmind rpc.rusersd rpc.walld rpc.sprayd rpc.rstatd rpc.nisd rpc.rexd rpc.pcnfsd rpc.ypupdated rpc.rquotad kcms_server cachefsd"
+  if svc_on "" "$legacy" "" || inetd_on rusersd walld sprayd rstatd rexd ttdbserverd cmsd; then res FAIL "Legacy RPC services are running"; return; fi
+  local nfs=""; { nfs_server_on || grep -q nfs /proc/mounts 2>/dev/null; } && nfs=1
+  # rpcbind and rpc.statd (NFS locking) are needed while NFS is in use
+  if svc_on "rpcbind.service rpcbind.socket rpc-statd.service" "rpcbind rpc.statd" "tcp/111"; then
+    if [ -n "$nfs" ]; then res MANUAL "rpcbind or rpc.statd runs with NFS in use; confirm they are required"; return; fi
+    res FAIL "rpcbind or rpc.statd is running without NFS"; return
+  fi
+  none_found "No unnecessary RPC service"
+}
+
+# U-43: NIS units and processes
+c_U-43() { if svc_on "ypserv.service ypbind.service ypxfrd.service yppasswdd.service" "ypserv ypbind ypxfrd rpc.yppasswdd rpc.ypupdated" ""; then res FAIL "NIS is enabled"; else res PASS "NIS is not enabled"; fi; }
+
+# U-44: tftp, talk and ntalk units, processes, ports and inetd entries
+c_U-44() {
+  if svc_on "tftp.socket tftpd-hpa.service tftp.service talk.socket ntalk.socket" "in.tftpd tftpd talkd in.talkd in.ntalkd" "udp/69 udp/517 udp/518" || inetd_on tftp talk ntalk; then
+    res FAIL "tftp, talk or ntalk is enabled"; else none_found "tftp and talk are not enabled"; fi
+}
+
+mta() { # prints postfix / sendmail / exim when running or enabled, unknown when only tcp/25 listens
+  if svc_on "postfix.service" "master" "" && command -v postconf >/dev/null 2>&1; then echo postfix; return; fi
+  if svc_on "sendmail.service" "sendmail" ""; then echo sendmail; return; fi
+  if svc_on "exim4.service exim.service" "exim4 exim" ""; then echo exim; return; fi
+  port_open tcp 25 && { echo unknown; return; }
+}
+# U-45: mail service package version; pending security updates in the apt simulation (Debian family)
+c_U-45() {
+  local m; m="$(mta)"
+  [ -z "$m" ] && { res NA "No mail service"; return; }
+  local pkg; case "$m" in postfix) pkg=postfix ;; sendmail) pkg=sendmail-bin ;; exim) pkg=exim4-daemon-light ;; *) pkg="" ;; esac
+  ev "mail service: $m ${pkg:+version $(pkg_version "$pkg" || pkg_version "$m")}"
+  # without a known package the pending-update match would be empty (and match every package)
+  [ -n "$pkg" ] || { res MANUAL "Mail service on port 25 could not be identified; compare its version with the vendor's release"; return; }
+  if [ "$OS_FAMILY" = debian ] && [ -n "$(apt_sim)" ]; then
+    local p; p="$(security_pending "^($m|$pkg)([:=]|$)")"
+    [ -n "$p" ] && { ev "$p"; res FAIL "Security update pending for the mail service"; return; }
+    apt_lists_current || { res MANUAL "No pending mail service update in the package lists, but they are missing or older than 30 days; check with the package manager"; return; }
+    res PASS "No security update pending for the mail service"; return
+  fi
+  res MANUAL "Compare the mail service version with the vendor's current release"
+}
+
+# U-46: sendmail PrivacyOptions restrictqrun in sendmail.cf; mode of postsuper or exiqgrep
+c_U-46() {
+  local m; m="$(mta)"
+  case "$m" in
+    "") res NA "No mail service" ;;
+    sendmail) if grep -Eq '^O PrivacyOptions=.*restrictqrun' /etc/mail/sendmail.cf 2>/dev/null; then res PASS "sendmail restrictqrun is set"; else res FAIL "sendmail PrivacyOptions lacks restrictqrun"; fi ;;
+    postfix) ev "$(meta /usr/sbin/postsuper)"; m="$(mode_of /usr/sbin/postsuper)"
+      if [ -n "$m" ] && [ $(( 8#$m & 8#001 )) -eq 0 ]; then res PASS "postsuper is not executable by others"; else res FAIL "postsuper is executable by others"; fi ;;
+    exim) ev "$(meta /usr/sbin/exiqgrep)"; m="$(mode_of /usr/sbin/exiqgrep)"
+      if [ -z "$m" ]; then res MANUAL "exiqgrep was not found; check who can run the mail queue"
+      elif [ $(( 8#$m & 8#001 )) -eq 0 ]; then res PASS "exiqgrep is not executable by others"; else res FAIL "exiqgrep is executable by others"; fi ;;
+    *) res MANUAL "Unrecognized mail service on port 25" ;;
+  esac
+}
+
+# U-47: postfix relay restrictions and mynetworks (postconf); sendmail promiscuous_relay in sendmail.mc or .cf
+c_U-47() {
+  local m; m="$(mta)"
+  case "$m" in
+    "") res NA "No mail service" ;;
+    postfix) local r; r="$(postconf -h smtpd_relay_restrictions smtpd_recipient_restrictions 2>/dev/null | tr '\n' ' ')"
+      ev "smtpd restrictions: $r"; ev "mynetworks: $(postconf -h mynetworks 2>/dev/null)"
+      if postconf -h mynetworks 2>/dev/null | grep -Eq '(^|[ ,])0\.0\.0\.0/0'; then res FAIL "mynetworks allows every address"
+      elif printf '%s' "$r" | grep -Eq '(reject|defer)_unauth_destination'; then res PASS "Relay limited by reject_unauth_destination"
+      else res FAIL "No unauthorized relay restriction"; fi ;;
+    sendmail) if grep -Ev '^[[:space:]]*dnl' /etc/mail/sendmail.mc 2>/dev/null | grep -q promiscuous_relay || grep -Ev '^[[:space:]]*#' /etc/mail/sendmail.cf 2>/dev/null | grep -q promiscuous_relay; then
+        res FAIL "sendmail promiscuous_relay is set"; else res MANUAL "Review /etc/mail/access relay rules"; fi ;;
+    *) res MANUAL "Review relay restrictions of the mail service" ;;
+  esac
+}
+
+# U-48: postfix disable_vrfy_command (postconf); sendmail PrivacyOptions in sendmail.cf
+c_U-48() {
+  local m; m="$(mta)"
+  case "$m" in
+    "") res NA "No mail service" ;;
+    postfix) local v; v="$(postconf -h disable_vrfy_command 2>/dev/null)"; ev "disable_vrfy_command=$v"
+      if [ "$v" = yes ]; then res PASS "VRFY disabled (postfix has no EXPN)"; else res FAIL "VRFY is enabled"; fi ;;
+    sendmail) local p; p="$(grep -E '^O PrivacyOptions=' /etc/mail/sendmail.cf 2>/dev/null)"; ev "${p:-PrivacyOptions unset}"
+      if printf '%s' "$p" | grep -q goaway || { printf '%s' "$p" | grep -q noexpn && printf '%s' "$p" | grep -q novrfy; }; then res PASS "noexpn and novrfy are set"; else res FAIL "noexpn or novrfy missing"; fi ;;
+    *) res MANUAL "Review EXPN and VRFY settings of the mail service" ;;
+  esac
+}
+
+# dns_on - BIND unit or named process
+dns_on() { svc_on "named.service bind9.service" "named" ""; }
+# named_conf - BIND configuration with include files followed (depth 3); comments removed
+named_conf() {
+  local seen="" queue="/etc/named.conf /etc/bind/named.conf" next f i d=0
+  while [ -n "$queue" ] && [ "$d" -le 3 ]; do
+    next=""
+    for f in $queue; do
+      case " $seen " in *" $f "*) continue ;; esac; seen="$seen $f"
+      [ -r "$f" ] || continue
+      conf "$f" | sed 's://.*$::'
+      for i in $(conf "$f" | sed -nE 's/^[[:space:]]*include[[:space:]]+"([^"]+)".*/\1/p'); do next="$next $i"; done
+    done
+    queue="$next"; d=$((d+1))
+  done
+}
+# U-49: BIND package version; pending security updates in the apt simulation (Debian family)
+c_U-49() {
+  dns_on || { res NA "No DNS service"; return; }
+  ev "bind version: $(pkg_version bind9 || pkg_version bind)"
+  if [ "$OS_FAMILY" = debian ] && [ -n "$(apt_sim)" ]; then
+    local p; p="$(security_pending '^bind9')"
+    [ -n "$p" ] && { ev "$p"; res FAIL "Security update pending for BIND"; return; }
+    apt_lists_current || { res MANUAL "No pending BIND update in the package lists, but they are missing or older than 30 days; check with the package manager"; return; }
+    res PASS "No security update pending for BIND"; return
+  fi
+  res MANUAL "Compare the BIND version with the ISC security matrix"
+}
+# U-50: allow-transfer in the BIND configuration (named_conf)
+c_U-50() {
+  dns_on || { res NA "No DNS service"; return; }
+  local t; t="$(named_conf | tr '\n' ' ' | grep -oE 'allow-transfer[[:space:]]*\{[^}]*\}' )"
+  ev "${t:-allow-transfer not set}"
+  [ -z "$t" ] && { res FAIL "allow-transfer is not set"; return; }
+  printf '%s' "$t" | grep -Eq '(^|[^A-Za-z0-9_-])any([^A-Za-z0-9_-]|$)' && { res FAIL "Zone transfer allowed to any host"; return; }
+  res PASS "Zone transfer limited to named hosts"
+}
+# U-51: allow-update in the BIND configuration (named_conf)
+c_U-51() {
+  dns_on || { res NA "No DNS service"; return; }
+  local u nc f; nc="$(named_conf)"; u="$(printf '%s\n' "$nc" | tr '\n' ' ' | grep -oE 'allow-update[[:space:]]*\{[^}]*\}')"
+  ev "${u:-allow-update not set (default none)}"
+  printf '%s' "$u" | grep -Eq '(^|[^A-Za-z0-9_-])any([^A-Za-z0-9_-]|$)' && { res FAIL "Dynamic update allowed from any host"; return; }
+  for f in /etc/named.conf /etc/bind/named.conf; do [ -e "$f" ] && [ ! -r "$f" ] && { ev "$f: not readable"; nc=""; }; done
+  [ -n "$nc" ] || { res MANUAL "DNS service runs but its configuration could not be read"; return; }
+  res PASS "Dynamic update disabled or restricted"
+}
+
+# U-52: Telnet units, processes, tcp/23 and inetd entries
+c_U-52() { if svc_on "telnet.socket telnetd.service" "in.telnetd telnetd" "tcp/23" || inetd_on telnet; then res FAIL "Telnet is enabled"; else none_found "Telnet is not enabled"; fi; }
+
+# U-53: vsftpd ftpd_banner and banner_file; proftpd ServerIdent
+c_U-53() {
+  if vsftpd_on; then
+    local b bf txt; b="$(vs_conf_raw ftpd_banner)"; bf="$(vs_conf_raw banner_file)"
+    ev "vsftpd ftpd_banner: ${b:-unset}"; ev "vsftpd banner_file: ${bf:-unset}"
+    txt="$b"; [ -n "$bf" ] && [ -r "$bf" ] && txt="$txt $(head -c 2000 "$bf")"
+    if [ -z "$b$bf" ]; then res FAIL "vsftpd shows its default banner"
+    elif printf '%s' "$txt" | grep -Eiq 'vsftpd|ftpd|version|[0-9]+\.[0-9]+'; then res FAIL "vsftpd banner shows a service name or version"
+    else res PASS "vsftpd banner does not show the service name or version"; fi; return; fi
+  if proftpd_on; then local s; s="$(pro_conf | grep -i '^[[:space:]]*ServerIdent' | tail -n1)"; ev "${s:-ServerIdent unset}"
+    if printf '%s' "$s" | grep -Eiq 'ServerIdent[[:space:]]+(off|on[[:space:]]+".+")'; then res PASS "proftpd banner does not show the version"; else res FAIL "proftpd shows its default banner"; fi; return; fi
+  if ftp_on; then res MANUAL "Review the banner of the running FTP service"; return; fi
+  none_na "No FTP service"
+}
+
+# U-54: vsftpd ssl_enable; proftpd TLSEngine and TLSRequired
+c_U-54() {
+  if vsftpd_on; then local s; s="$(vs_opt ssl_enable)"; ev "vsftpd ssl_enable=${s:-NO}"
+    if [ "$s" = YES ]; then res PASS "vsftpd requires TLS (FTPS)"; else res FAIL "vsftpd runs without TLS"; fi; return; fi
+  if proftpd_on; then
+    if pro_conf | grep -Eiq '^[[:space:]]*TLSEngine[[:space:]]+on' && pro_conf | grep -Eiq '^[[:space:]]*TLSRequired[[:space:]]+on'; then res PASS "proftpd requires TLS"; else res FAIL "proftpd runs without required TLS"; fi; return; fi
+  if ftp_on; then res FAIL "Unencrypted FTP service is enabled"; return; fi
+  none_found "No FTP service"
+}
+
+# U-55: shell of the ftp, ftpuser and anonymous accounts in /etc/passwd
+c_U-55() {
+  ftp_on || { none_na "No FTP service"; return; }
+  need_file /etc/passwd || return
+  local bad=""
+  while IFS=: read -r n uid g h s; do case "$n" in ftp|ftpuser|anonymous) is_login_shell "$s" && bad="$bad $n($s)" ;; esac; done < <(passwd_rows)
+  [ -n "$bad" ] && { ev "FTP accounts with a login shell:$bad"; res FAIL "FTP accounts have a login shell"; return; }
+  res PASS "FTP accounts use a non-login shell"
+}
+
+# U-56: owner and mode of the ftpusers and user_list files; vsftpd tcp_wrappers and userlist options with
+# hosts.allow; proftpd Allow and Deny rules
+c_U-56() {
+  local f perm=""
+  for f in /etc/ftpusers /etc/vsftpd/ftpusers /etc/vsftpd.ftpusers /etc/vsftpd.user_list /etc/vsftpd/user_list; do
+    [ -e "$f" ] || continue
+    check_file "$f" 640 root || perm="$perm $f"
+  done
+  if vsftpd_on; then
+    local tw ul ud; tw="$(vs_opt tcp_wrappers)"; ul="$(vs_opt userlist_enable)"; ud="$(vs_opt userlist_deny)"
+    ev "vsftpd tcp_wrappers=${tw:-NO} userlist_enable=${ul:-NO} userlist_deny=${ud:-YES}"
+    [ -n "$perm" ] && { res FAIL "FTP user list files exceed root/640:$perm"; return; }
+    if [ "$tw" = YES ] && conf /etc/hosts.allow 2>/dev/null | grep -qi vsftpd; then res PASS "vsftpd access limited by TCP Wrapper"; return; fi
+    if [ "$ul" = YES ] && [ "$ud" = NO ]; then res PASS "vsftpd allows only listed users"; return; fi
+    if [ "$ul" = YES ]; then res PASS "vsftpd denies the users in its user list"; return; fi
+    res FAIL "vsftpd has no address or user access control"; return
+  fi
+  if proftpd_on; then
+    [ -n "$perm" ] && { res FAIL "FTP user list files exceed root/640:$perm"; return; }
+    if pro_conf | grep -Eiq '^[[:space:]]*(Allow|Deny)[[:space:]]+from'; then res PASS "proftpd uses Allow/Deny rules"; else res FAIL "proftpd has no Allow/Deny rules"; fi; return; fi
+  if ftp_on; then res MANUAL "Review access control of the running FTP service"; return; fi
+  none_na "No FTP service"
+}
+
+# U-57: root in the ftpusers and vsftpd user_list files; proftpd RootLogin
+c_U-57() {
+  if vsftpd_on; then
+    local f ok=""
+    for f in /etc/ftpusers /etc/vsftpd/ftpusers /etc/vsftpd.ftpusers; do [ -r "$f" ] && { ev "$(meta "$f")"; conf "$f" | grep -qx root && ok="$f"; }; done
+    if [ "$(vs_opt userlist_enable)" = YES ] && [ "$(vs_opt userlist_deny)" != NO ]; then for f in /etc/vsftpd.user_list /etc/vsftpd/user_list; do [ -r "$f" ] && conf "$f" | grep -qx root && ok="$f"; done; fi
+    if [ -n "$ok" ]; then res PASS "root is denied in $ok"; else res FAIL "root is not listed as denied for FTP"; fi; return
+  fi
+  if proftpd_on; then if pro_conf | grep -Eiq '^[[:space:]]*RootLogin[[:space:]]+on'; then res FAIL "proftpd RootLogin on"; else res PASS "proftpd denies root (RootLogin off by default)"; fi; return; fi
+  if ftp_on; then res MANUAL "Review root login on the running FTP service"; return; fi
+  none_na "No FTP service"
+}
+
+# snmp_on - snmpd unit, process or udp/161; snmp_lines - snmpd.conf and snmpd.conf.d, comments stripped
+snmp_on() { svc_on "snmpd.service" "snmpd" "udp/161"; }
+snmp_lines() { local f; for f in /etc/snmp/snmpd.conf /etc/snmp/snmpd.conf.d/*.conf; do [ -r "$f" ] && conf "$f"; done; }
+# U-58: snmpd unit, process and udp/161
+c_U-58() { if snmp_on; then res FAIL "SNMP service is running (if it is required, see U-59 to U-61)"; else none_found "SNMP service is not running"; fi; }
+# U-59: community and v3 user lines of the snmpd configuration
+c_U-59() {
+  snmp_on || { none_na "No SNMP service"; return; }
+  local v12; v12="$(snmp_lines | grep -Eic '^[[:space:]]*(rocommunity6?|rwcommunity6?|com2sec6?)[[:space:]]')"
+  ev "v1/v2c community lines: $v12"; ev "v3 user lines: $(snmp_lines | grep -Eic '^[[:space:]]*(rouser|rwuser|createUser)')"
+  [ "$v12" -gt 0 ] && { res FAIL "SNMP v1/v2c communities are configured"; return; }
+  local f unread=""; for f in /etc/snmp/snmpd.conf /etc/snmp/snmpd.conf.d/*.conf; do [ -e "$f" ] && [ ! -r "$f" ] && unread="$unread $f"; done
+  [ -n "$unread" ] && { ev "not readable:$unread"; res MANUAL "SNMP service runs but its configuration could not be read"; return; }
+  [ -n "$(snmp_lines)" ] || { res MANUAL "SNMP service runs but no configuration lines were read"; return; }
+  res PASS "Only SNMP v3 users are configured"
+}
+# U-60: community strings of the snmpd configuration (the evidence holds counts only, never a value)
+c_U-60() {
+  snmp_on || { none_na "No SNMP service"; return; }
+  local weak=0 i=0 dflt=0 c
+  for c in $(snmp_lines | awk 'tolower($1) ~ /^r[ow]community6?$/ {print $2} tolower($1) ~ /^com2sec6?$/ {print $4}'); do
+    i=$((i+1))
+    case "$c" in public|private) weak=1; dflt=$((dflt+1)); continue ;; esac
+    if printf '%s' "$c" | grep -q '[^A-Za-z0-9]'; then [ ${#c} -ge 8 ] && printf '%s' "$c" | grep -q '[A-Za-z]' && printf '%s' "$c" | grep -q '[0-9]' || weak=1
+    else [ ${#c} -ge 10 ] && printf '%s' "$c" | grep -q '[A-Za-z]' && printf '%s' "$c" | grep -q '[0-9]' || weak=1; fi
+  done
+  ev "community strings configured: $i (values not recorded); default names (public/private): $dflt"
+  [ "$i" = 0 ] && { res MANUAL "SNMP v3 only: confirm that the v3 passwords match the complexity rule (not collected)"; return; }
+  [ "$weak" = 1 ] && { res FAIL "Weak or default SNMP community string"; return; }
+  res PASS "Community strings match the complexity rule"
+}
+# U-61: source field of the community lines of the snmpd configuration
+c_U-61() {
+  snmp_on || { none_na "No SNMP service"; return; }
+  local open; open="$(snmp_lines | awk 'tolower($1) ~ /^r[ow]community6?$/ && (NF<3 || $3=="default") {c++} tolower($1) ~ /^com2sec6?$/ && $3=="default" {c++} END{print c+0}')"
+  local total; total="$(snmp_lines | grep -Eic '^[[:space:]]*(rocommunity6?|rwcommunity6?|com2sec6?)[[:space:]]')"
+  ev "community entries without a source restriction: $open of $total"
+  [ "$total" = 0 ] && { res MANUAL "SNMP v3 only: review view-based access control"; return; }
+  [ "$open" -gt 0 ] && { res FAIL "SNMP communities accept every source address"; return; }
+  res PASS "SNMP communities are limited to source addresses"
+}
+
+# warning_text FILE - FILE holds a warning word (English or Korean)
+warning_text() { grep -Eiq '(authori[sz]ed|unauthori[sz]ed|warning|prohibited|monitor|legal|허가|경고|금지)' "$1" 2>/dev/null; }
+# U-62: /etc/issue, /etc/issue.net and /etc/motd; sshd Banner; FTP, SMTP and DNS banner settings
+c_U-62() {
+  local miss="" f ok=""
+  for f in /etc/issue /etc/issue.net /etc/motd; do [ -s "$f" ] && { ev "$(meta "$f")"; warning_text "$f" && ok=1; }; done
+  [ -n "$ok" ] || miss="$miss server(issue/motd)"
+  if ssh_in_use; then local b; b="$(sshd_opt Banner)"; ev "sshd Banner=${b:-none}"
+    case "$b" in ''|none) miss="$miss ssh" ;; *) warning_text "$b" || miss="$miss ssh(banner text)" ;; esac; fi
+  if svc_on "telnet.socket" "in.telnetd telnetd" "tcp/23" || inetd_on telnet; then
+    { [ -s /etc/issue.net ] && warning_text /etc/issue.net; } || miss="$miss telnet(issue.net)"
+  fi
+  if vsftpd_on; then [ -n "$(vs_opt ftpd_banner)$(vs_opt banner_file)" ] || miss="$miss ftp"; fi
+  if proftpd_on; then pro_conf | grep -Eiq '^[[:space:]]*(DisplayLogin|DisplayConnect|ServerIdent[[:space:]]+on[[:space:]]+")' || miss="$miss ftp(proftpd)"; fi
+  case "$(mta)" in
+    postfix) local sb; sb="$(postconf -h smtpd_banner 2>/dev/null)"; ev "postfix smtpd_banner=$sb"; printf '%s' "$sb" | grep -q 'mail_name' && miss="$miss smtp" ;;
+    sendmail) grep -Eq '^O SmtpGreetingMessage=' /etc/mail/sendmail.cf 2>/dev/null && ! grep -E '^O SmtpGreetingMessage=' /etc/mail/sendmail.cf | grep -q '\$v' || miss="$miss smtp(sendmail)" ;;
+    exim) grep -rEq '^[[:space:]]*smtp_banner[[:space:]]*=' /etc/exim4 /etc/exim 2>/dev/null || miss="$miss smtp(exim)" ;;
+  esac
+  if dns_on; then named_conf | grep -q 'version[[:space:]]*"' || miss="$miss dns(version string)"; fi
+  [ -n "$miss" ] && { res FAIL "Login warning missing:$miss"; return; }
+  svc_unsure && return
+  res PASS "Login warnings are set for the server and running services"
+}
+
+# U-63: owner and mode of /etc/sudoers and /etc/sudoers.d entries; count of NOPASSWD lines (root)
+c_U-63() {
+  [ -e /etc/sudoers ] || { res NA "sudo is not installed"; return; }
+  local rc; check_file /etc/sudoers 640 root; rc=$?
+  for f in /etc/sudoers.d/*; do [ -f "$f" ] && ev "$(meta "$f")"; done
+  if [ "$IS_ROOT" = 1 ]; then ev "NOPASSWD entries: $(cat /etc/sudoers /etc/sudoers.d/* 2>/dev/null | sed 's/#.*//' | grep -c NOPASSWD)"; fi
+  [ "$rc" = 0 ] && { res PASS "/etc/sudoers root-owned, 640 or less"; return; }
+  res FAIL "/etc/sudoers owner or mode exceeds root/640"
+}
+
+# last day of security updates available without a paid subscription: os_id version YYYY-MM-DD (as of 2026-10)
+# Ubuntu standard support (ESM needs Ubuntu Pro), Debian LTS (same archive, no subscription),
+# RHEL and rebuilds maintenance support (ELS excluded), Amazon Linux end of support
+EOS_TABLE='ubuntu 14.04 2019-04-30
+ubuntu 16.04 2021-04-30
+ubuntu 18.04 2023-05-31
+ubuntu 20.04 2025-05-31
+ubuntu 22.04 2027-05-31
+ubuntu 24.04 2029-05-31
+debian 9 2022-06-30
+debian 10 2024-06-30
+debian 11 2026-08-31
+debian 12 2028-06-30
+debian 13 2030-06-30
+rhel 7 2024-06-30
+rhel 8 2029-05-31
+rhel 9 2032-05-31
+rhel 10 2035-05-31
+centos 7 2024-06-30
+centos 8 2021-12-31
+rocky 8 2029-05-31
+rocky 9 2032-05-31
+almalinux 8 2029-05-31
+almalinux 9 2032-05-31
+amzn 2 2026-06-30
+amzn 2023 2029-06-30'
+
+# U-64: /etc/os-release against EOS_TABLE, Ubuntu Pro status, kernels in /boot, the reboot-required flag;
+# Debian family: package list age, apt history, unattended-upgrades and the apt simulation; rpm: last install
+c_U-64() {
+  local fails="" today eos key
+  today="$(date -u +%Y-%m-%d)"
+  key="$OS_VERSION"; case "$OS_ID" in rhel|centos|rocky|almalinux) key="${OS_VERSION%%.*}" ;; debian) key="${OS_VERSION%%.*}" ;; esac
+  eos="$(printf '%s\n' "$EOS_TABLE" | awk -v i="$OS_ID" -v v="$key" '$1==i && $2==v {print $3}')"
+  ev "OS: $OS_NAME (kernel $(uname -r))"
+  if [ -n "$eos" ]; then
+    ev "standard security support ends: $eos"
+    if [[ "$eos" < "$today" ]]; then
+      local esm=""
+      if [ "$OS_ID" = ubuntu ] && [ -r /var/lib/ubuntu-advantage/status.json ] && grep -q '"attached": *true' /var/lib/ubuntu-advantage/status.json; then esm=1; ev "Ubuntu Pro attached (expanded security maintenance)"; fi
+      [ -z "$esm" ] && fails="$fails; OS past end of standard support ($eos) without extended support"
+    fi
+  else
+    ev "end of support date not in the built-in table for $OS_ID $OS_VERSION"
+  fi
+  # kernel newer than the running one is installed (reboot pending)
+  local newest; newest="$(ls /boot/vmlinuz-* 2>/dev/null | sed 's:/boot/vmlinuz-::' | sort -V | tail -n1)"
+  [ -n "$newest" ] && ev "newest installed kernel: $newest"
+  if [ -e /var/run/reboot-required ] || [ -e /run/reboot-required ]; then ev "reboot-required flag present"; fails="$fails; reboot pending to load installed updates"
+  elif [ -n "$newest" ] && [ "$newest" != "$(uname -r)" ] && [ "$(detect_platform)" != container ]; then
+    [ "$(printf '%s\n%s\n' "$newest" "$(uname -r)" | sort -V | tail -n1)" = "$newest" ] && { ev "running kernel is older than the newest installed kernel"; fails="$fails; running kernel older than installed kernel"; }
+  fi
+  if [ "$OS_FAMILY" = debian ]; then
+    local lists="" age=""
+    if age="$(apt_lists_age)"; then lists=1; ev "package lists refreshed $age days ago"; else age=""; ev "package lists never refreshed"; fi
+    [ -r /var/log/apt/history.log ] && ev "last package change: $(grep '^Start-Date' /var/log/apt/history.log | tail -n1 | cut -d' ' -f2-)"
+    local auto; auto="$(cat /etc/apt/apt.conf.d/20auto-upgrades 2>/dev/null | grep -o 'Unattended-Upgrade "[0-9]*"' | grep -o '[0-9]*')"; ev "unattended-upgrades: ${auto:-not configured}"
+    if [ -n "$(apt_sim)" ]; then
+      local sp; sp="$(security_pending)"
+      local n; n="$(printf '%s\n' "$sp" | sed '/^$/d' | wc -l)"
+      if [ -n "$lists" ]; then ev "security updates pending: $n"; else ev "security updates pending: unknown (no package lists)"; fi
+      printf '%s\n' "$sp" | sed '/^$/d' | head -n 60 | ev_lines
+      [ "$n" -gt 0 ] && fails="$fails; $n security updates pending"
+    else
+      ev "pending updates unknown (simulation unavailable)"
+    fi
+    [ -n "$fails" ] && { res FAIL "${fails#; }"; return; }
+    [ -n "$eos" ] || { res MANUAL "End of support date of $OS_ID $OS_VERSION is not in the built-in table; confirm the OS is supported"; return; }
+    [ -n "$(apt_sim)" ] || { res MANUAL "Pending updates could not be simulated; check them with the package manager"; return; }
+    [ -z "$age" ] && { res MANUAL "Package lists were never refreshed; pending updates are unknown"; return; }
+    [ "$age" -gt 30 ] && { res MANUAL "Package lists are $age days old; pending updates may be missed"; return; }
+    res PASS "Supported OS and no pending security update; confirm the patch policy"; return
+  fi
+  if command -v rpm >/dev/null 2>&1; then ev "last package install: $(rpm_ro -qa --last 2>/dev/null | head -n1)"; fi
+  [ -n "$fails" ] && { res FAIL "${fails#; }"; return; }
+  [ -n "$eos" ] || { res MANUAL "End of support date of $OS_ID $OS_VERSION is not in the built-in table; confirm the OS is supported"; return; }
+  res MANUAL "Supported OS; check pending security errata with the package manager"
+}
+
+# U-65: time synchronization processes and units, server lines of chrony, ntp and timesyncd configuration,
+# the timesyncd synchronized marker
+c_U-65() {
+  local d="" running="" servers="" sync="" f u l
+  proc_running chronyd && running=chrony; proc_running ntpd && running="${running:+$running }ntpd"; proc_running systemd-timesyn && running="${running:+$running }timesyncd"
+  for u in chrony.service chronyd.service ntp.service ntpd.service ntpsec.service systemd-timesyncd.service; do [ -n "$(unit_state "$u")" ] && d="${d:+$d }$u"; done
+  ev "time sync daemon running: ${running:-none}; units active or enabled: ${d:-none}"
+  for f in /etc/chrony.conf /etc/chrony/chrony.conf /etc/chrony/conf.d/*.conf /etc/chrony/sources.d/*.sources /etc/ntp.conf /etc/ntpsec/ntp.conf; do
+    [ -r "$f" ] || continue
+    conf "$f" | grep -E '^(server|pool|peer)[[:space:]]' | while IFS= read -r l; do printf '%s: %s\n' "$f" "$l"; done > "$WORK_DIR/u65.tmp"
+    [ -s "$WORK_DIR/u65.tmp" ] && { servers=1; ev_lines < "$WORK_DIR/u65.tmp"; }
+  done
+  rm -f "$WORK_DIR/u65.tmp"
+  for f in /etc/systemd/timesyncd.conf /etc/systemd/timesyncd.conf.d/*.conf; do
+    [ -r "$f" ] || continue
+    conf "$f" | grep -E '^NTP=.' | while IFS= read -r l; do printf '%s: %s\n' "$f" "$l"; done | ev_lines
+    conf "$f" | grep -Eq '^NTP=.' && servers=1
+  done
+  # the marker file of systemd-timesyncd; timedatectl is not called (it would start systemd-timedated over D-Bus)
+  case " $running " in *" timesyncd "*) if [ -e /run/systemd/timesync/synchronized ]; then sync=yes; fi; ev "timesyncd synchronized marker: ${sync:-absent}" ;; esac
+  if [ -n "$running" ]; then
+    [ "$sync" = yes ] && { res PASS "Clock synchronized ($running)"; return; }
+    [ -n "$servers" ] && { res PASS "Time synchronization running ($running) with configured servers"; return; }
+    res MANUAL "Time synchronization runs ($running) but neither its sync state nor servers could be confirmed"; return
+  fi
+  [ -n "$d" ] && { res MANUAL "Time synchronization is enabled ($d) but not running"; return; }
+  [ "$(detect_platform)" = container ] && { res MANUAL "Container: the host clock applies"; return; }
+  res FAIL "No time synchronization service"
+}
+
+# U-66: syslog processes and units, rsyslog and syslog-ng rules (redacted), journald Storage=
+c_U-66() {
+  local active="" rules
+  proc_running rsyslogd && active=rsyslog; proc_running syslog-ng && active="${active:+$active }syslog-ng"
+  [ -n "$active" ] || { [ -n "$(unit_state rsyslog.service)" ] && active="rsyslog(enabled)"; }
+  # statements continued over several lines are joined first, so that their parameters are filtered and redacted whole
+  rules="$( { conf /etc/rsyslog.conf; for f in /etc/rsyslog.d/*.conf; do conf "$f"; done; } 2>/dev/null | join_stmts | grep -Ev '^[[:space:]]*(\$|module|input|global|template|include)' )"
+  printf '%s\n' "$rules" | sed '/^$/d' | head -n 30 | redact | ev_lines
+  local ng=""
+  if [ -r /etc/syslog-ng/syslog-ng.conf ]; then
+    ng="$( { conf /etc/syslog-ng/syslog-ng.conf; for f in /etc/syslog-ng/conf.d/*.conf; do conf "$f"; done; } 2>/dev/null )"
+    printf '%s\n' "$ng" | grep -E 'facility\(|filter|log[[:space:]]*\{' | head -n 20 | redact | ev_lines
+  fi
+  # journald Storage= from journald.conf and its drop-ins (the last one wins); auto keeps logs when /var/log/journal exists
+  local jp="" js; js="$( { conf /etc/systemd/journald.conf; for f in /usr/lib/systemd/journald.conf.d/*.conf /etc/systemd/journald.conf.d/*.conf; do conf "$f"; done; } 2>/dev/null | sed -n 's/^[[:space:]]*Storage[[:space:]]*=[[:space:]]*//p' | tail -n1)"
+  case "$js" in persistent) jp=1 ;; ''|auto) [ -d /var/log/journal ] && jp=1 ;; esac
+  ev "journald Storage=${js:-auto (default)}, persistent: ${jp:-no}"
+  if [ -n "$active" ]; then
+    local authlog=""
+    printf '%s\n' "$rules" | grep -Eq '(auth|authpriv)[.,]' && authlog=1
+    case "$active" in *syslog-ng*) printf '%s\n' "$ng" | grep -Eq 'facility\([^)]*auth' && authlog=1 ;; esac
+    [ -n "$authlog" ] || { res FAIL "syslog runs but authentication events are not logged"; return; }
+    res PASS "System logging is active ($active) with authentication logging; confirm the logging policy"; return
+  fi
+  [ -n "$jp" ] && { res PASS "journald keeps persistent logs; confirm the logging policy"; return; }
+  [ "$(detect_platform)" = container ] && { res MANUAL "Container: logging is collected by the runtime"; return; }
+  res FAIL "No active system logging"
+}
+
+# U-67: owner and mode of the files in /var/log, two levels deep
+c_U-67() {
+  local bad n=0 total rc
+  scan_unusable && return
+  find /var/log -maxdepth 2 -type f -print0 2>/dev/null | nl_safe > "$WORK_DIR/u67.list"; rc="${PIPESTATUS[0]}"
+  total="$(wc -l < "$WORK_DIR/u67.list")"
+  bad="$(while IFS= read -r f; do f="${f//$'\037'/$'\n'}"
+      o="$(owner_of "$f")"; if [ "$o" != root ] || ! mode_within "$f" 644; then meta "$f"; fi; done < "$WORK_DIR/u67.list")"
+  rm -f "$WORK_DIR/u67.list"
+  n="$(printf '%s\n' "$bad" | sed '/^$/d' | wc -l)"
+  ev "log files checked: $total, not root-owned or above 644: $n"
+  printf '%s\n' "$bad" | sed '/^$/d' | head -n 80 | ev_lines
+  [ "$n" -gt 0 ] && { res FAIL "Log files not root-owned or above 644 (keep the logging daemon able to write)"; return; }
+  [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the log files readable without root; run as root to check every log directory"; return; }
+  { [ "$rc" = 0 ] || [ "$total" -gt 0 ]; } || { res MANUAL "The walk of /var/log ended with an error and found nothing; check manually"; return; }
+  res PASS "Log files are root-owned, 644 or less"
+}
+
+# X-01: members of the docker, podman, lxd, incus and libvirt groups in /etc/group
+c_X-01() {
+  need_file /etc/group || return
+  local g line members=""
+  for g in docker podman lxd incus libvirt; do
+    line="$(awk -F: -v g="$g" '$1==g {print $1":"$3":"$4}' /etc/group)"   # name:gid:members, members last
+    [ -n "$line" ] || continue
+    ev "group $line"; [ -n "${line##*:}" ] && members="$members ${line##*:}"
+  done
+  [ -z "$members" ] && { res PASS "No members in container or VM runtime groups"; return; }
+  res MANUAL "Runtime group members have root-equivalent rights: $(echo "$members" | tr ', ' '\n\n' | sed '/^$/d' | sort -u | tr '\n' ' ' | sed 's/ $//')"
+}
+
+# X-02: dockerd command line from the process snapshot, hosts and tlsverify in /etc/docker/daemon.json, tcp/2375
+c_X-02() {
+  local exposed="" unread="" tls="" dj=/etc/docker/daemon.json h
+  command -v dockerd >/dev/null 2>&1 || command -v podman >/dev/null 2>&1 || command -v containerd >/dev/null 2>&1 || { res NA "No container runtime"; return; }
+  # dockerd options: command line from the process snapshot ("-" when it could not be read) and daemon.json
+  procs | awk -F'\t' '$1=="dockerd" {print ($2=="" ? "-" : $2)}' > "$WORK_DIR/x02.cmd"
+  grep -qx -- '-' "$WORK_DIR/x02.cmd" && unread="$unread dockerd command line"
+  # -H / --host values other than unix://, fd:// and npipe:// listen on TCP (host:port without a scheme as well)
+  sed 's/^/ /' "$WORK_DIR/x02.cmd" | grep -Eo -- ' (-H|--host)[= ]?[^ ]+' | sed -E 's/^ (-H|--host)[= ]?//' | grep -Ev '^(unix|fd|npipe)://' |
+    while IFS= read -r h; do echo "dockerd -H $h"; done > "$WORK_DIR/x02.tmp"
+  grep -Eq -- '--tlsverify(=true)?( |$)' "$WORK_DIR/x02.cmd" && tls=1
+  if [ -e "$dj" ]; then
+    if [ -f "$dj" ] && [ -r "$dj" ]; then
+      # "hosts" may span several lines: the file is read as one line
+      head -c 1048576 "$dj" | tr '\n\r\t' '   ' | grep -Eo '"hosts"[[:space:]]*:[[:space:]]*\[[^]]*\]' | sed 's/^"hosts"//' | grep -Eo '"[^"]*"' | tr -d '"' | grep -Ev '^(unix|fd|npipe)://' |
+        while IFS= read -r h; do echo "daemon.json hosts $h"; done >> "$WORK_DIR/x02.tmp"
+      head -c 1048576 "$dj" | tr '\n\r\t' '   ' | grep -Eq '"tlsverify"[[:space:]]*:[[:space:]]*true' && tls=1
+    else unread="$unread $dj"; fi
+  fi
+  rm -f "$WORK_DIR/x02.cmd"
+  # a TCP listener without client certificate verification is exposed on any port; 2375 is the plain API port
+  [ -s "$WORK_DIR/x02.tmp" ] && { ev_lines < "$WORK_DIR/x02.tmp"; ev "TLS client verification (tlsverify): ${tls:-not set}"; [ -n "$tls" ] || exposed=1; }
+  port_open tcp 2375 && { ev "listening tcp/2375 (plain Docker API port)"; exposed=1; }
+  rm -f "$WORK_DIR/x02.tmp"
+  [ -n "$exposed" ] && { res FAIL "Container API is reachable over TCP without TLS verification"; return; }
+  [ -n "$unread" ] && { ev "not readable:$unread"; res MANUAL "Container runtime options could not be read; confirm the API is not exposed over TCP"; return; }
+  res PASS "Container API is not exposed over plain TCP"
+}
+
+# X-03: sshd PasswordAuthentication, PermitEmptyPasswords, KbdInteractiveAuthentication (or
+# ChallengeResponseAuthentication) and UsePAM (sshd_opt)
+c_X-03() {
+  ssh_in_use || { none_na "SSH is not in use"; return; }
+  local pa pe; pa="$(sshd_opt PasswordAuthentication)"; pe="$(sshd_opt PermitEmptyPasswords)"
+  ev "PasswordAuthentication=${pa:-yes (default)} PermitEmptyPasswords=${pe:-no (default)}"
+  [ "$(printf '%s' "$pe" | tr A-Z a-z)" = yes ] && { res FAIL "SSH permits empty passwords"; return; }
+  case "$(printf '%s' "${pa:-yes}" | tr A-Z a-z)" in yes) res FAIL "SSH accepts password authentication (key-based login recommended)"; return ;; esac
+  local kb up; kb="$(sshd_opt KbdInteractiveAuthentication)"; [ -n "$kb" ] || kb="$(sshd_opt ChallengeResponseAuthentication)"; up="$(sshd_opt UsePAM)"
+  ev "KbdInteractiveAuthentication=${kb:-yes (default)} UsePAM=${up:-no (default)}"
+  if [ "$(printf '%s' "${kb:-yes}" | tr A-Z a-z)" = yes ] && [ "$(printf '%s' "$up" | tr A-Z a-z)" = yes ]; then
+    res MANUAL "SSH keyboard-interactive login through PAM is enabled; it accepts passwords unless the PAM stack asks for something else"; return
+  fi
+  res PASS "SSH requires key-based authentication"
+}
+
+# X-04: mode of private keys and credential files in the home directories of /etc/passwd
+c_X-04() {
+  need_file /etc/passwd || return
+  local bad="" n uid g h s f m unread=""
+  while IFS=: read -r n uid g h s; do
+    [ -d "$h" ] && [ "$h" != / ] || continue
+    for f in "$h"/.ssh/id_* "$h"/.ssh/*.pem "$h"/.aws/credentials "$h"/.docker/config.json "$h"/.netrc "$h"/.git-credentials "$h"/.pgpass "$h"/.kube/config; do
+      [ -f "$f" ] || continue
+      case "$f" in *.pub) continue ;; esac
+      m="$(mode_of "$f")"; [ -n "$m" ] || { ev "$(esc_name "$f"): mode not readable"; unread=1; continue; }
+      [ $(( 8#$m & 8#044 )) -ne 0 ] && bad="$bad
+$(meta "$f")"
+    done
+  done < <(passwd_rows)
+  [ "$IS_ROOT" = 1 ] || ev "only readable home directories were checked (run as root for all)"
+  [ -n "$bad" ] && { printf '%s\n' "$bad" | sed '/^$/d' | ev_lines; res FAIL "Private keys or credential files are readable by group or others"; return; }
+  [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the readable home directories; other accounts' files need root to check"; return; }
+  [ -n "$unread" ] && { res MANUAL "The mode of some private key or credential files could not be read"; return; }
+  res PASS "Private keys and credential files are private to their owner"
+}
+
+# X-05: sockets listening on all interfaces and their owning processes (port snapshot)
+c_X-05() {
+  local inv=""
+  inv="$(listen_ports | awk '$3=="any" {print $1" "$2" "$4}' | while read -r pr port inode; do
+      who="$(port_owner "$pr" "$port")"
+      echo "$pr/$port ${who:-?}"; done | sort -u)"
+  [ -z "$inv" ] && { res PASS "No service listens on all interfaces"; return; }
+  printf '%s\n' "$inv" | ev_lines
+  [ "$IS_ROOT" = 1 ] || ev "process names need root (shown as ?)"
+  res MANUAL "$(printf '%s\n' "$inv" | wc -l) ports listen on all interfaces; confirm each needs to be reachable"
+}
+
+# ---------------------------------------------------------------- runner
+# an item without a function, or one that ends without calling res, is ERROR; the summary is masked and cut
+# at 1000 bytes
+run_item() { # run in a child: writes <work>/<id>.status .summary .evidence
+  local id="$1" fn="c_$1"
+  EV_FILE="$WORK_DIR/$id.evidence"; : > "$EV_FILE"
+  declare -F "$fn" >/dev/null || { printf 'ERROR\n' > "$WORK_DIR/$id.status"; echo "item not implemented" > "$WORK_DIR/$id.summary"; return; }
+  "$fn"
+  [ -n "$R_STATUS" ] || { R_STATUS=ERROR; R_SUMMARY="item finished without a result"; }
+  printf '%s\n' "$R_STATUS" > "$WORK_DIR/$id.status"
+  printf '%s\n' "$R_SUMMARY" | tr -d '\000-\010\013-\037' | mask | cut -c1-1000 | u8 > "$WORK_DIR/$id.summary"
+}
+
+# child mode (--run-one, started by the loop below): --full, --keep-addresses and the host name pattern come
+# from the PC_* variables the parent exports; the result goes to the work directory, never to stdout
+if [ -n "$RUN_ONE" ]; then
+  [ -d "$WORK_DIR" ] || die "--work directory missing"
+  FULL="${PC_FULL:-$FULL}"; KEEP_ADDR="${PC_KEEP_ADDR:-$KEEP_ADDR}"
+  run_item "$RUN_ONE"
+  exit 0
+fi
+
+# ---------------------------------------------------------------- main
+# host name without a name lookup (no hostname -f); control characters removed before the value reaches JSON
+HOSTNAME_RAW="$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname 2>/dev/null || uname -n)"
+HOSTNAME_RAW="$(printf '%s' "$HOSTNAME_RAW" | tr -d '\000-\037\177' | u8)"
+HOST_KEY="${ASSET_ID:-$HOSTNAME_RAW}"
+OS_NAME="$(printf '%s' "$OS_NAME" | tr -d '\000-\037\177' | u8)"
+OS_ID="$(printf '%s' "$OS_ID" | tr -d '\000-\037\177' | u8)"; OS_VERSION="$(printf '%s' "$OS_VERSION" | tr -d '\000-\037\177' | u8)"
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+[ -n "$OUT_DIR" ] || OUT_DIR="./posture-$(printf '%s' "$HOST_KEY" | tr -c 'A-Za-z0-9._-' '_')-$STAMP"
+# a relative name gets a ./ prefix, so that a name beginning with - is never read as an option
+case "$OUT_DIR" in /*|./*|../*) ;; *) OUT_DIR="./$OUT_DIR" ;; esac
+[ -e "$OUT_DIR" ] && die "output directory already exists: $OUT_DIR" 3
+PARENT_DIR="$(dirname "$OUT_DIR")"
+[ -d "$PARENT_DIR" ] || die "the parent directory of the output directory does not exist: $PARENT_DIR" 3
+# as root: refuse a parent directory that a user other than root can write to, unless it is root's and sticky (/tmp);
+# such a user could replace the output directory with a link between its creation and the writes
+if [ "$IS_ROOT" = 1 ]; then
+  _pm="$(stat -Lc '%u %a' "$PARENT_DIR" 2>/dev/null)" || die "cannot read the parent directory: $PARENT_DIR" 3
+  if [ "${_pm% *}" != 0 ] || { [ $(( 8#${_pm#* } & 8#022 )) -ne 0 ] && [ $(( 8#${_pm#* } & 8#1000 )) -eq 0 ]; }; then
+    die "the parent directory $(cd -P -- "$PARENT_DIR" 2>/dev/null && pwd) can be written to by a user other than root; use a directory that only root can write to" 3
+  fi
+fi
+SELF="$(readlink -f "$0" 2>/dev/null || echo "$0")"
+mkdir -m 700 "$OUT_DIR" 2>/dev/null || die "cannot create $OUT_DIR" 3
+# everything below is written relative to the output directory, which stays the working directory: a path
+# renamed or replaced after this point does not redirect the writes
+cd -P -- "$OUT_DIR" 2>/dev/null || die "cannot enter $OUT_DIR" 3
+# the directory entered is the one created above: owned by this user and empty
+{ [ -O . ] && [ -z "$(ls -A . 2>/dev/null)" ]; } || die "the output directory $OUT_DIR was replaced while it was created" 3
+OUT_DIR="$(pwd)"
+WORK_DIR=.work; mkdir -m 700 "$WORK_DIR" || die "cannot create work directory" 3
+# the work directory (process and port snapshots) is removed on exit and on INT, TERM and HUP; only SIGKILL leaves it
+trap 'rm -rf "$WORK_DIR"' EXIT
+trap 'exit 130' INT TERM HUP
+
+# Lowest priority for this process and its children
+renice -n 19 -p $$ >/dev/null 2>&1 || true
+command -v ionice >/dev/null 2>&1 && ionice -c 3 -p $$ >/dev/null 2>&1 || true
+
+# items run in a child under timeout only when this script is a file and timeout exists
+CAN_FORK=0; [ -f "$SELF" ] && command -v timeout >/dev/null 2>&1 && CAN_FORK=1
+PLATFORM="$(detect_platform)"
+STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+log "opsbom-posture $POSTURE_CHECK_VERSION on $OS_NAME (platform $PLATFORM, root=$IS_ROOT, mode $([ "$FULL" = 1 ] && echo full || echo quick))"
+[ "$IS_ROOT" = 1 ] || log "not running as root: items that need root are reported as MANUAL"
+[ "$CAN_FORK" = 1 ] || log "no time limit can be enforced (timeout missing or not started from a file): U-15, U-23 and U-25 are reported as MANUAL"
+export PC_FULL="$FULL" PC_KEEP_ADDR="$KEEP_ADDR" PC_MASK_HOST_RE="$MASK_HOST_RE"
+# one snapshot for every item; listen_ports reads ports.txt once it exists, so it is written under another name
+build_proc_snapshot > "$WORK_DIR/procs.tsv"
+listen_ports > "$WORK_DIR/ports.tmp" && mv "$WORK_DIR/ports.tmp" "$WORK_DIR/ports.txt"
+build_socket_owners > "$WORK_DIR/sockowners.txt"
+
+# each selected item in catalog order: timeout sends TERM at the limit and KILL 5 seconds later (exit 124 or
+# 137, recorded as MANUAL); a child that leaves no status file is ERROR; durations in milliseconds
+for id in $(selected_catalog | cut -d'|' -f1); do
+  t="$TIMEOUT"; case "$id" in U-15|U-23|U-25) t=$((TIMEOUT * 5)) ;; esac
+  s0="$(date +%s%N)"
+  if [ "$CAN_FORK" = 1 ]; then
+    child=(--run-one "$id" --work "$WORK_DIR"); [ "$FULL" = 1 ] && child+=(--full); [ "$KEEP_ADDR" = 1 ] && child+=(--keep-addresses); [ "$MASK_HOST" = 1 ] && child+=(--mask-hostname)
+    timeout -k 5 "$t" "$BASH" "$SELF" "${child[@]}" </dev/null 2>>"$WORK_DIR/stderr.log"
+    rc=$?
+    if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then echo MANUAL > "$WORK_DIR/$id.status"; echo "time limit of ${t}s reached; check manually or rerun with a larger --timeout" > "$WORK_DIR/$id.summary"; fi
+  else
+    case "$id" in
+      U-15|U-23|U-25) : > "$WORK_DIR/$id.evidence"; echo MANUAL > "$WORK_DIR/$id.status"
+        echo "filesystem scan not run: no time limit can be enforced (timeout command missing or the script was not started from a file)" > "$WORK_DIR/$id.summary" ;;
+      *) ( run_item "$id" ) </dev/null 2>>"$WORK_DIR/stderr.log" ;;
+    esac
+  fi
+  s1="$(date +%s%N)"
+  echo $(( (s1 - s0) / 1000000 )) > "$WORK_DIR/$id.ms"
+  [ -f "$WORK_DIR/$id.status" ] || { echo ERROR > "$WORK_DIR/$id.status"; echo "item process failed" > "$WORK_DIR/$id.summary"; }
+  printf '[*] %-5s %-6s %s\n' "$id" "$(cat "$WORK_DIR/$id.status")" "$(cat "$WORK_DIR/$id.summary")" >&2
+done
+FINISHED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+# ---------------------------------------------------------------- output
+# jstr escapes backslash, quote, tab and newline only; ev, run_item and the main section remove the other
+# control characters from the values they pass
+jstr() { # JSON string from argument
+  printf '%s' "$1" | tr -d '\r' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e "s/$(printf '\t')/\\\\t/g" | awk 'BEGIN{ORS=""} { if (NR>1) print "\\n"; print }' | sed 's/^/"/; s/$/"/'
+  [ -n "$1" ] || printf '""'
+}
+# jbool VALUE - true for 1, false otherwise
+jbool() { [ "$1" = 1 ] && printf true || printf false; }
+# ev_json FILE - evidence lines as JSON strings: the first EV_MAX lines and the omission marker (lines appended
+# from pipeline subshells are not counted by ev, so the limit is applied here)
+ev_json() {
+  local line efirst=1 n
+  n="$(wc -l < "$1" 2>/dev/null)"; n="${n:-0}"
+  { head -n "$EV_MAX" "$1"; [ "$n" -gt "$EV_MAX" ] && printf '%s\n' "... (more lines omitted)"; } 2>/dev/null |
+    while IFS= read -r line; do [ "$efirst" = 1 ] || printf ', '; efirst=0; jstr "$line"; done
+}
+sel_str() { local s="${1#,}"; printf '%s' "${s%,}"; }  # ",H,M," -> "H,M"
+csvq() { printf '%s' "${1//\"/\"\"}"; }               # CSV field content: quotes doubled
+set -C   # the result files are new files: an existing file or symbolic link is never written through
+# notice at the end of summary.txt
+NOTICE='Automated checks written with reference to the KISA guide (KISA 상세가이드를 참고한 자동 점검 스크립트).
+Not issued or endorsed by KISA. A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme.'
+
+# results.json (opsbom-posture/1): items in catalog order, only those that ran
+{
+  printf '{\n  "schema": "%s",\n' "$SCHEMA_ID"
+  printf '  "tool": {"name": "opsbom-posture", "version": "%s"},\n' "$POSTURE_CHECK_VERSION"
+  printf '  "baseline": {"id": "%s", "extension": "%s"},\n' "$BASELINE_ID" "$EXTENSION_ID"
+  printf '  "host": {"key": %s, "keyIsAssetId": %s, "osId": %s, "osVersion": %s, "osName": %s, "osFamily": "%s", "kernel": %s, "arch": %s, "platform": "%s", "root": %s},\n' \
+    "$(jstr "$HOST_KEY")" "$(jbool "$([ -n "$ASSET_ID" ] && echo 1)")" "$(jstr "$OS_ID")" "$(jstr "$OS_VERSION")" "$(jstr "$OS_NAME")" "$OS_FAMILY" \
+    "$(jstr "$(uname -r)")" "$(jstr "$(uname -m)")" "$PLATFORM" "$(jbool "$IS_ROOT")"
+  printf '  "run": {"started": "%s", "finished": "%s", "mode": "%s", "severity": "%s", "risk": "%s", "only": %s, "skip": %s, "keepAddresses": %s, "maskHostname": %s, "timeoutSeconds": %s},\n' \
+    "$STARTED" "$FINISHED" "$([ "$FULL" = 1 ] && echo full || echo quick)" "$(sel_str "$SEV_SEL")" "$(sel_str "$RISK_SEL")" "$(jstr "$ONLY")" "$(jstr "$SKIP")" "$(jbool "$KEEP_ADDR")" "$(jbool "$MASK_HOST")" "$TIMEOUT"
+  printf '  "summary": {'
+  first=1
+  for st in PASS FAIL MANUAL NA ERROR; do
+    c=$(cat "$WORK_DIR"/*.status 2>/dev/null | grep -cx "$st")
+    [ "$first" = 1 ] || printf ', '; first=0; printf '"%s": %s' "$st" "$c"
+  done
+  printf '},\n  "results": [\n'
+  first=1
+  printf '%s\n' "$CATALOG" | while IFS='|' read -r id sev cat pol ctl risk title; do
+    [ -f "$WORK_DIR/$id.status" ] || continue
+    [ "$first" = 1 ] || printf ',\n'; first=0
+    printf '    {"id": "%s", "severity": "%s", "category": "%s", "policy": %s, "control": "%s", "risk": "%s", "title": %s, "status": "%s", "summary": %s, "durationMs": %s, "evidence": [' \
+      "$id" "$sev" "$cat" "$(jbool "$pol")" "$ctl" "$risk" "$(jstr "$title")" "$(cat "$WORK_DIR/$id.status")" "$(jstr "$(cat "$WORK_DIR/$id.summary")")" "$(cat "$WORK_DIR/$id.ms" 2>/dev/null || echo 0)"
+    ev_json "$WORK_DIR/$id.evidence"
+    printf ']}'
+  done
+  printf '\n  ]\n}\n'
+} > results.json || die "cannot write results.json" 3
+
+# results.csv: one row per item, every field quoted
+{
+  printf 'host,id,severity,category,status,title,summary,risk,control\n'
+  printf '%s\n' "$CATALOG" | while IFS='|' read -r id sev cat pol ctl risk title; do
+    [ -f "$WORK_DIR/$id.status" ] || continue
+    printf '"%s","%s","%s","%s","%s","%s","%s","%s","%s"\n' "$(csvq "$HOST_KEY")" "$id" "$sev" "$cat" "$(cat "$WORK_DIR/$id.status")" "$(csvq "$title")" "$(sed 's/"/""/g' "$WORK_DIR/$id.summary")" "$risk" "$ctl"
+  done
+} > results.csv || die "cannot write results.csv" 3
+
+# summary.txt: counts per status, FAIL items by severity, the notice
+{
+  printf 'opsbom-posture %s  baseline %s + %s\n' "$POSTURE_CHECK_VERSION" "$BASELINE_ID" "$EXTENSION_ID"
+  printf 'host %s  %s  platform %s  root %s  mode %s\n' "$HOST_KEY" "$OS_NAME" "$PLATFORM" "$IS_ROOT" "$([ "$FULL" = 1 ] && echo full || echo quick)"
+  printf 'started %s  finished %s\n' "$STARTED" "$FINISHED"
+  [ -n "$SEV_SEL$RISK_SEL$ONLY$SKIP" ] && printf 'selection severity=%s risk=%s only=%s skip=%s\n' "$(sel_str "$SEV_SEL")" "$(sel_str "$RISK_SEL")" "$ONLY" "$SKIP"
+  printf '\n' 
+  for st in FAIL MANUAL ERROR PASS NA; do printf '%-6s %s\n' "$st" "$(cat "$WORK_DIR"/*.status 2>/dev/null | grep -cx "$st")"; done
+  printf '\nFAIL items (severity H first; risk = operational impact of the fix)\n'
+  for sv in H M L; do
+    printf '%s\n' "$CATALOG" | while IFS='|' read -r id sev cat pol ctl risk title; do
+      [ "$sev" = "$sv" ] && [ "$(cat "$WORK_DIR/$id.status" 2>/dev/null)" = FAIL ] && printf '  %s [%s risk %s] %s - %s\n' "$id" "$sev" "$risk" "$title" "$(cat "$WORK_DIR/$id.summary")"
+    done
+  done
+  printf '\n%s\n' "$NOTICE"
+} > summary.txt || die "cannot write summary.txt" 3
+
+# stderr.log: what the items wrote to stderr, control characters removed and addresses masked
+if [ -s "$WORK_DIR/stderr.log" ]; then tr -d '\000-\010\013-\037\177' < "$WORK_DIR/stderr.log" | mask | u8 > stderr.log; fi
+cat summary.txt >&2
+log "results: $OUT_DIR"
+exit 0
