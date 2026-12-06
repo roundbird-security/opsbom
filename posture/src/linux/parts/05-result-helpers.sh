@@ -111,14 +111,28 @@ check_file() {
 conf() { [ -f "$1" ] && [ -r "$1" ] && head -c 1048576 "$1" 2>/dev/null | sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d'; }
 # home_file PATH - a regular file that is not a symbolic link (files under home directories)
 home_file() { [ -f "$1" ] && [ ! -L "$1" ]; }
+# proc_start PID - "PPID START" of process PID (fields 4 and 22 of /proc/PID/stat: parent and start time in clock
+# ticks after boot; the name before them may hold blanks and parentheses); nothing when it is not read
+proc_start() {
+  local s; local -a f
+  { IFS= read -r s < "/proc/$1/stat"; } 2>/dev/null || return 0
+  read -r -a f <<< "${s##*) }"
+  [ "${#f[@]}" -ge 20 ] && printf '%s %s\n' "${f[1]}" "${f[19]}"
+}
 # read_own FILE MAX OWNERS OUT - copy FILE into OUT (at most MAX + 1 bytes) when FILE is a regular file owned by one
 # of the uids OWNERS (separated by spaces). The file is opened once, by dd with iflag=nofollow,nonblock: a symbolic
-# link is not followed and a FIFO does not block. Before any byte is copied, the opened object (/proc/PID/fd/0 of dd)
-# must have the device, inode, type and owner that the path had when it was checked. Status 0 read, 1 larger than
-# MAX, 2 not read (another type or owner, a link, replaced between the check and the open, no dd or /proc). Used for
-# files in directories that another account controls: that account can swap a checked path for a link or a FIFO
+# link is not followed and a FIFO does not block. dd opens its input, then blocks opening its output FIFO, and reads
+# only after this function opens that FIFO; before that, the opened object (/proc/PID/fd/0 of dd) must have the device,
+# inode, type and owner that the path had when it was checked. Otherwise dd is killed before it reads anything. A
+# FIFO swapped in between the check and the open is still opened (for reading, without blocking, so a writer waiting
+# on it is released) but not read: bash and coreutils have no open that refuses a FIFO before it opens it. The kill
+# goes only to the dd started here: its parent and start time (proc_start) are recorded when it starts and compared
+# again right before the kill, so a pid that the system gave to another process after dd ended is not signalled.
+# Status 0 read, 1 larger than MAX, 2 not read (another type or owner, a link, replaced between the check and the
+# open, no dd or /proc). Used for files in directories that another account controls: that account can swap a
+# checked path for a link or a FIFO
 read_own() {
-  local p="$1" max="$2" owners=" $3 " out="$4" pre post fifo pid i rc
+  local p="$1" max="$2" owners=" $3 " out="$4" pre post fifo pid st i rc
   : > "$out" || return 2
   pre="$(stat -c '%d:%i:%F:%u' -- "$p" 2>/dev/null)" || return 2
   case "$pre" in *":regular file:"*|*":regular empty file:"*) ;; *) return 2 ;; esac
@@ -128,9 +142,14 @@ read_own() {
   # dd opens its input on fd 0 (closed here), then blocks opening the FIFO until it is read below
   dd if="$p" of="$fifo" iflag=nofollow,nonblock,fullblock bs="$((max + 1))" count=1 0<&- 1>&- 2>/dev/null &
   pid=$!
+  # the dd of this shell: the recorded parent is this shell; empty when dd already ended (nothing is killed then)
+  st="$(proc_start "$pid")"; case "$st" in "$BASHPID "*) ;; *) st="" ;; esac
   for i in $(seq 1 250); do [ -e "/proc/$pid/fd/0" ] && break; kill -0 "$pid" 2>/dev/null || break; sleep 0.02; done
   post="$(stat -L -c '%d:%i:%F:%u' "/proc/$pid/fd/0" 2>/dev/null)"
-  if [ -z "$post" ] || [ "$post" != "$pre" ]; then kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; rm -f "$fifo"; return 2; fi
+  if [ -z "$post" ] || [ "$post" != "$pre" ]; then
+    [ -n "$st" ] && [ "$(proc_start "$pid")" = "$st" ] && kill "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null; rm -f "$fifo"; return 2
+  fi
   cat "$fifo" > "$out" 2>/dev/null; wait "$pid"; rc=$?; rm -f "$fifo"
   [ "$rc" = 0 ] || return 2
   [ "$(wc -c < "$out")" -le "$max" ] || return 1

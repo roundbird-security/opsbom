@@ -445,7 +445,10 @@ repository; a test fails when it or a pack directory that is not official is com
 - **Files in home directories** (Linux U-14, U-27, X-04): start-up files, `.rhosts` and `.pem` files are read only
   when they are regular files of root or the account (X-04: the account). Each is opened once, without following a
   symbolic link and without waiting on a FIFO. It is read only when the object opened is the file checked before. A
-  file replaced in between is not read (U-14 and U-27: `MANUAL`, X-04: counted). This needs `dd` and `/proc`.
+  file replaced in between is not read (U-14 and U-27: `MANUAL`, X-04: counted). A FIFO that the account puts in
+  place of the file between the check and the open is still opened, for reading and without blocking, which releases
+  a writer waiting on that FIFO; nothing is read from it and the reading process is stopped. bash and coreutils
+  cannot refuse a FIFO before opening it. This needs `dd` and `/proc`.
 - **Links in home directories** (Linux U-24, X-04): the owner and mode are read from the path itself, and a
   symbolic link is not followed. A link at a checked path is recorded in the evidence and gives `MANUAL`, unless
   another file gives `FAIL`. For X-04 the same holds for a linked `.ssh`, `.aws`, `.docker` or `.kube` directory:

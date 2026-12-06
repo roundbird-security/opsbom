@@ -388,8 +388,8 @@ fi
 
 # read_own: a regular file of one of the given owners, opened once without following a link and without blocking (0),
 # larger than MAX (1), or not read (2): a link, a FIFO, another owner, a missing file, a directory
-if have read_own; then
-  ro() { local r; r="$(timeout 10 bash -c "$(fn read_own); WORK_DIR='$T'; read_own \"\$1\" \"\$2\" \"\$3\" '$T/ro.out'; echo \$?" _ "$@")"; printf '%s' "$r"; }
+if have read_own proc_start; then
+  ro() { local r; r="$(timeout 10 bash -c "$(fn read_own); $(fn proc_start); WORK_DIR='$T'; read_own \"\$1\" \"\$2\" \"\$3\" '$T/ro.out'; echo \$?" _ "$@")"; printf '%s' "$r"; }
   me="$(id -u)"; mkdir -p "$T/ro"; printf 'abc\n' > "$T/ro/f"; : > "$T/ro/e"; ln -s "$T/ro/f" "$T/ro/l"; mkfifo "$T/ro/p"
   ok "read_own regular file" "$(ro "$T/ro/f" 100 "$me")/$(cat "$T/ro.out")" "0/abc"
   ok "read_own empty file" "$(ro "$T/ro/e" 100 "$me")" 0
@@ -401,6 +401,16 @@ if have read_own; then
   ok "read_own directory" "$(ro "$T/ro" 100 "$me")" 2
   ok "read_own missing file" "$(ro "$T/ro/none" 100 "$me")" 2
   ok "read_own leaves no FIFO in the work directory" "$(find "$T" -maxdepth 1 -name 'rd.*' | wc -l)" 0
+  ok "proc_start of this shell's child" "$(sleep 2 & p=$!; s="$(proc_start "$p")"; kill "$p"; [ "${s%% *}" = "$BASHPID" ] && echo parent)" parent
+  ok "proc_start of no process" "$(proc_start 0)" ""
+  # the opened object differs (stat -L answers another inode), and dd ends and its pid is given to another process
+  # before the kill decision (the second proc_start ends dd and answers another parent and start time): no kill
+  rk() { : > "$T/kills"; : > "$T/psn"; timeout 10 bash -c "$(fn read_own); $(fn proc_start | sed 's/^proc_start()/ps_real()/'); WORK_DIR='$T'
+    stat() { if [ \"\$1\" = -L ]; then echo 0:0:other:0; else command stat \"\$@\"; fi; }
+    kill() { case \"\$1\" in -0) builtin kill \"\$@\" ;; *) echo \"kill \$*\" >> '$T/kills'; builtin kill \"\$@\" ;; esac; }
+    proc_start() { if [ -s '$T/psn' ]; then builtin kill -9 \"\$1\" 2>/dev/null; sleep 0.2; echo '1 999999'; else echo 1 > '$T/psn'; ps_real \"\$1\"; fi; }
+    read_own \"\$1\" 100 \"\$2\" '$T/ro.out'; echo \$?" _ "$@"; }
+  ok "read_own no kill after the pid of dd is reused" "$(rk "$T/ro/f" "$me")/$(wc -l < "$T/kills")" "2/0"
 fi
 
 # X-04: pem_certs_only - a .pem that holds certificate blocks only (0); a private key or another block, no block, a NUL
@@ -409,7 +419,7 @@ fi
 if have read_own pem_certs_only; then
   hdr() { printf -- '-----%s %s-----\n' "$1" "$2"; }   # a header line, written so that no key header is in this file
   cert() { hdr BEGIN CERTIFICATE; echo QUJD; hdr END CERTIFICATE; }
-  pc() { timeout 10 bash -c "$(fn read_own); $(fn pem_certs_only); WORK_DIR='$T'; pem_certs_only \"\$1\" \"\${2:-$(id -u)}\"; echo \$?" _ "$@"; }
+  pc() { timeout 10 bash -c "$(fn read_own); $(fn proc_start); $(fn pem_certs_only); WORK_DIR='$T'; pem_certs_only \"\$1\" \"\${2:-$(id -u)}\"; echo \$?" _ "$@"; }
   mkdir -p "$T/pem"
   cert > "$T/pem/one.pem"; ok "pem one certificate" "$(pc "$T/pem/one.pem")" 0
   { cert; echo; cert; } > "$T/pem/chain.pem"; ok "pem certificate chain" "$(pc "$T/pem/chain.pem")" 0
@@ -599,7 +609,7 @@ fi
 # U-27: a .rhosts that passes the regular-file check and is then replaced by a link (home_file answers yes, as if the
 # swap came right after it). The evidence holds the owner and mode of the link, not of its target (here a file of mode
 # 600 owned by the account that runs this test), and the link's mode gives FAIL
-if have c_U-27 home_file meta owner_of mode_of mode_within esc_name conf read_own need_file; then
+if have c_U-27 home_file meta owner_of mode_of mode_within esc_name conf read_own proc_start need_file; then
   for f in lmeta lowner_of lmode_of; do d="$(fn "$f")"; [ -n "$d" ] && eval "$d"; done
   mkdir -p "$T/u27home" && echo '+ +' > "$T/u27target" && chmod 600 "$T/u27target" && ln -s "$T/u27target" "$T/u27home/.rhosts"
   u27() ( : > "$EV_FILE"; home_file() { return 0; }; rservices_on() { return 0; }; svc_unsure() { return 1; }
