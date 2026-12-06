@@ -39,8 +39,10 @@ echo 'TMOUT=600; readonly TMOUT; export TMOUT' > /etc/profile.d/tmout.sh
 for f in /etc/profile /etc/bashrc /etc/bash.bashrc /etc/csh.cshrc /etc/csh.login; do [ -f "$f" ] && sed -i 's/umask[[:space:]]\+00[0-2]/umask 027/' "$f"; done
 echo 'umask 027' >> /etc/profile
 sed -i 's/^UMASK.*/UMASK 027/' /etc/login.defs
-# pam_umask of Debian reads USERGROUPS_ENAB: yes would give accounts with a user-private group the group bits of the
-# owner (027 -> 007) in every session, also in those that do not read /etc/profile
+# pam_umask of Debian and Ubuntu reads USERGROUPS_ENAB: yes would give accounts with a user-private group the group bits
+# of the owner (027 -> 007) in every session, also in those that do not read /etc/profile. USERGROUPS_ENAB no removes
+# that on Ubuntu 20.04, 22.04 and 24.04; the umask= option of pam_umask does so on 20.04 and 22.04 only, and the
+# nousergroups option does not (U-30 remedy note)
 sed -i 's/^USERGROUPS_ENAB.*/USERGROUPS_ENAB no/' /etc/login.defs
 
 # files (U-18 U-21 U-37 U-67); U-23 stays PASS because every SUID/SGID file belongs to a package

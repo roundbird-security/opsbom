@@ -1,12 +1,12 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
 # U-30: the umask that sessions start with (UMASK and USERGROUPS_ENAB in login.defs, pam_umask in the session stacks
-# and whether its module reads USERGROUPS_ENAB), the umask that an interactive bash login shell ends with and the
+# and whether its module applies USERGROUPS_ENAB), the umask that an interactive bash login shell ends with and the
 # one that an interactive non-login shell started from it ends with (sh_startup: /etc/profile and the files it
 # sources, then the system bashrc; conditions, octal and symbolic modes), and the umask lines of /etc/csh.cshrc and
 # /etc/csh.login when csh or tcsh is installed
 c_U-30() {
-  local f v l ug pf pl="" pam="" pmask="" pug=0 out st sm csh=""
+  local f v l ug pf pl="" pam="" pmask="" pug=0 pwhy=defs out st sm pv csh=""
   l="$(login_defs UMASK || true)"; ug="$(login_defs USERGROUPS_ENAB || true)"
   [ -n "$l" ] && ev "login.defs UMASK=$l"; [ -n "$ug" ] && ev "login.defs USERGROUPS_ENAB=$ug"
   # pam_umask in a session stack of the login services (sshd, login, su, cron through the common stacks)
@@ -18,22 +18,25 @@ c_U-30() {
   if [ -n "$pam" ]; then
     ev "$pam: $pl"
     pmask="$(arg_val "$pl" umask || true)"
-    # pam_umask gives the group bits of the owner to an account whose primary group is its user-private group with
-    # the usergroups option; builds that read USERGROUPS_ENAB from login.defs (the module file names it) also do
-    # so when it is yes and no umask= option is given. pug: 1 applies, 2 the module file was not found
-    case " $pl " in
-      *" nousergroups "*) ;;
-      *" usergroups "*) pug=1 ;;
-      *) if [ -z "$pmask" ] && [ "$(printf '%s' "$ug" | tr 'A-Z' 'a-z')" = yes ]; then
-           pug=2
-           for f in /lib/security/pam_umask.so /lib/*/security/pam_umask.so /lib64/security/pam_umask.so \
-                    /usr/lib/security/pam_umask.so /usr/lib/*/security/pam_umask.so /usr/lib64/security/pam_umask.so; do
-             [ -f "$f" ] || continue
-             if grep -q USERGROUPS_ENAB "$f" 2>/dev/null; then pug=1; ev "$f reads USERGROUPS_ENAB"; else pug=0; ev "$f does not read USERGROUPS_ENAB"; fi
-             break
-           done
-         fi ;;
-    esac
+    # pam_umask gives an account whose primary group is its user-private group the group bits of the owner (pug 1;
+    # 2 when it is not known). The usergroups option does so in every build. A build that reads USERGROUPS_ENAB
+    # (Debian and Ubuntu; the module file names it) also does so when it is yes, and its nousergroups option does
+    # not turn that off; with umask= given, Linux-PAM 1.4 and older do not read USERGROUPS_ENAB, 1.5.3 does.
+    case " $pl " in *" usergroups "*) pug=1; pwhy=option ;; esac
+    if [ "$pug" = 0 ] && [ "$(printf '%s' "$ug" | tr 'A-Z' 'a-z')" = yes ]; then
+      pug=2
+      for f in /lib/security/pam_umask.so /lib/*/security/pam_umask.so /lib64/security/pam_umask.so \
+               /usr/lib/security/pam_umask.so /usr/lib/*/security/pam_umask.so /usr/lib64/security/pam_umask.so; do
+        [ -f "$f" ] || continue
+        if grep -q USERGROUPS_ENAB "$f" 2>/dev/null; then pug=1; ev "$f reads USERGROUPS_ENAB"
+        else pug=0; ev "$f does not read USERGROUPS_ENAB"; fi
+        break
+      done
+      if [ "$pug" = 1 ] && [ -n "$pmask" ]; then
+        pv="$(pkg_version libpam-modules)"; ev "libpam-modules ${pv:-version not known}"
+        case "$pv" in 0.*|1.[0-4].*|1.[0-4]) pug=0 ;; 1.5.[3-9]*|1.5.[1-9][0-9]*|1.[6-9]*|[2-9]*) pug=1 ;; *) pug=2 ;; esac
+      fi
+    fi
   fi
   { command -v csh >/dev/null 2>&1 || command -v tcsh >/dev/null 2>&1; } && csh=1
   out="$( {
@@ -46,7 +49,7 @@ c_U-30() {
         done
       fi
       sh_startup
-    } | awk -F'\t' -v l="$l" -v pam="$pam" -v pmask="$pmask" -v pug="$pug" '
+    } | awk -F'\t' -v l="$l" -v pam="$pam" -v pmask="$pmask" -v pug="$pug" -v pwhy="$pwhy" '
   function o3(s) { s = "000" s; return substr(s, length(s) - 2) }
   function ok(m) { return int(substr(m, 2, 1) / 2) % 2 == 1 && int(substr(m, 3, 1) / 2) % 2 == 1 }
   function bit(a, k) { return int(a / k) % 2 }
@@ -92,6 +95,7 @@ c_U-30() {
     a0 = (t == "?") ? "?" : newv(t, "inherit")
     if (a0 == "") return
     if (ap == "all") {
+      if (m == "L" && a0 != "?") shl = 1
       if (a0 ~ /^[0-7]+$/ || a0 == "?") { n[m] = 0; addv(m, a0, 1, where, nl) }
       else for (i = 1; i <= n[m]; i++) { V[m, i] = newv(t, V[m, i]); S[m, i] = where; NL[m, i] = nl }
       return
@@ -101,7 +105,7 @@ c_U-30() {
     else { j = n[m]; for (i = 1; i <= j; i++) addv(m, newv(t, V[m, i]), ap == "some", name(where, ap), nl) }
   }
   BEGIN {
-    n["L"] = 0; n["N"] = 0; nf = 0; any = 0; ph = 0
+    n["L"] = 0; n["N"] = 0; nf = 0; any = 0; ph = 0; shl = 0
     if (l ~ /^[0-7]+$/) { fixed(o3(l), "login.defs", 1); addv("L", o3(l), 1, "login.defs", 0); any = 1 } else addv("L", "inherit", 1, "-", 0)
     if (pam != "") {
       b = (pmask ~ /^[0-7]+$/) ? o3(pmask) : ((l ~ /^[0-7]+$/) ? o3(l) : "")
@@ -136,7 +140,10 @@ c_U-30() {
   END {
     print "files\t" files
     if (!any) { print "FAIL\tNo UMASK setting found"; exit }
-    us = "(pam_umask in " pam ", accounts with a user-private group" (pug == 2 ? ", if the module reads USERGROUPS_ENAB" : "") ")"
+    # the sessions that get the mask of pam_umask: also login shells unless a start-up file of the shell sets one
+    us = "(for accounts with a user-private group in " (shl ? "sessions through PAM that read no shell start-up file: su without -, sftp, cron jobs, remote commands" : "every session through PAM, login shells included") "; pam_umask in " pam
+    us = us (pwhy == "option" ? " with the usergroups option; remedy: remove that option)" : " with USERGROUPS_ENAB yes; remedy: USERGROUPS_ENAB no in /etc/login.defs)")
+    if (pug == 2) us = substr(us, 1, length(us) - 1) ", if the module applies USERGROUPS_ENAB)"
     for (i = 1; i <= nf; i++) if (!ok(XV[i])) { if (XC[i]) badc = put(badc, XV[i] " " lbl(XS[i])); else badu = put(badu, XV[i] " " lbl(XS[i])) }
     for (i = 1; i <= n["L"]; i++) {
       v = V["L", i]
