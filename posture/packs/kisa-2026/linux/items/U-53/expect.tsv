@@ -1,3 +1,4 @@
 scenario	status	family	note
 harden	PASS	-	-
 weak	FAIL	-	-
+effective/cond	MANUAL	cond	vsftpd banner_file does not exist

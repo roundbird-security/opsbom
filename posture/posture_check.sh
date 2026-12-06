@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|905d303b42e5fd846420507786fc3e99432e52d61e9ef323cd87a80576b24fa6
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|9b90dac3b01f8cf491032770ef8371162342715321fcb67f2eaa3edde73203de
 opsbom-x|1.0.0|baseline|Apache-2.0|5|0eaa00113444d1c0bbf2c90254f54bc47e3d150e75efe59947a40901477ea1a8'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -2096,15 +2096,20 @@ c_U-51() {
 # U-52: Telnet units, processes, tcp/23 and inetd entries
 c_U-52() { if svc_on "telnet.socket telnetd.service" "in.telnetd telnetd" "tcp/23" || inetd_on telnet; then res FAIL "Telnet is enabled"; else none_found "Telnet is not enabled"; fi; }
 
-# U-53: vsftpd ftpd_banner and banner_file; proftpd ServerIdent
+# U-53: vsftpd banner: the file of banner_file when it is set (it replaces ftpd_banner), else ftpd_banner; proftpd
+# ServerIdent
 c_U-53() {
   if vsftpd_on; then
     local b bf txt; b="$(vs_conf_raw ftpd_banner)"; bf="$(vs_conf_raw banner_file)"
     ev "vsftpd ftpd_banner: ${b:-unset}"; ev "vsftpd banner_file: ${bf:-unset}"
-    txt="$b"; [ -n "$bf" ] && [ -r "$bf" ] && txt="$txt $(head -c 2000 "$bf")"
-    if [ -z "$b$bf" ]; then res FAIL "vsftpd shows its default banner"
-    elif printf '%s' "$txt" | grep -Eiq 'vsftpd|ftpd|version|[0-9]+\.[0-9]+'; then res FAIL "vsftpd banner shows a service name or version"
-    else res PASS "vsftpd banner does not show the service name or version"; fi; return; fi
+    if [ -n "$bf" ]; then
+      [ -n "$b" ] && ev "banner_file is set: vsftpd shows that file, not ftpd_banner"
+      if [ -f "$bf" ] && [ -r "$bf" ]; then txt="$(head -c 2000 "$bf")"
+      else res MANUAL "vsftpd banner_file $bf cannot be read; review the banner that vsftpd shows"; return; fi
+    elif [ -n "$b" ]; then txt="$b"
+    else res FAIL "vsftpd shows its default banner"; return; fi
+    if printf '%s' "$txt" | grep -Eiq 'vsftpd|ftpd|version|[0-9]+\.[0-9]+'; then res FAIL "vsftpd banner shows a service name or version${bf:+ (banner_file $bf)}"
+    else res PASS "vsftpd banner does not show the service name or version${bf:+ (banner_file $bf)}"; fi; return; fi
   if proftpd_on; then local s; s="$(pro_conf | grep -i '^[[:space:]]*ServerIdent' | tail -n1)"; ev "${s:-ServerIdent unset}"
     if printf '%s' "$s" | grep -Eiq 'ServerIdent[[:space:]]+(off|on[[:space:]]+".+")'; then res PASS "proftpd banner does not show the version"; else res FAIL "proftpd shows its default banner"; fi; return; fi
   if ftp_on; then res MANUAL "Review the banner of the running FTP service"; return; fi
@@ -2212,18 +2217,31 @@ c_U-61() {
 
 # warning_text FILE - FILE holds a warning word (English or Korean)
 warning_text() { grep -Eiq '(authori[sz]ed|unauthori[sz]ed|warning|prohibited|monitor|legal|허가|경고|금지)' "$1" 2>/dev/null; }
-# U-62: /etc/issue, /etc/issue.net and /etc/motd; sshd Banner; FTP banner settings; postfix smtpd_banner of every
-# smtpd service (pf_smtpd); sendmail, exim and DNS banner settings
+# U-62: /etc/issue, /etc/issue.net and /etc/motd; sshd Banner, also in Match blocks (sshd_match_lines); vsftpd banner
+# (banner_file replaces ftpd_banner); postfix smtpd_banner of every smtpd service (pf_smtpd); SMTP and DNS banner
+# settings
 c_U-62() {
   local miss="" f ok=""
   for f in /etc/issue /etc/issue.net /etc/motd; do [ -s "$f" ] && { ev "$(meta "$f")"; warning_text "$f" && ok=1; }; done
   [ -n "$ok" ] || miss="$miss server(issue/motd)"
   if ssh_in_use; then local b; b="$(sshd_opt Banner)"; ev "sshd Banner=${b:-none}"
-    case "$b" in ''|none) miss="$miss ssh" ;; *) warning_text "$b" || miss="$miss ssh(banner text)" ;; esac; fi
+    case "$b" in ''|none) miss="$miss ssh" ;; *) warning_text "$b" || miss="$miss ssh(banner text)" ;; esac
+    # a Match block that sets Banner replaces it for the connections it applies to
+    local file ln crit txt mb
+    while IFS=$'\t' read -r file ln crit txt; do
+      case "${txt%%[[:space:]=]*}" in [Bb][Aa][Nn][Nn][Ee][Rr]) ;; *) continue ;; esac
+      mb="$(printf '%s' "${txt#*[[:space:]=]}" | sed 's/^[[:space:]=]*//; s/[[:space:]]*$//')"; ev "$file:$ln: Match $crit: Banner $mb"
+      case "$mb" in ''|[Nn][Oo][Nn][Ee]) miss="$miss ssh(Match $file:$ln)" ;; *) warning_text "$mb" || miss="$miss ssh(Match $file:$ln banner text)" ;; esac
+    done < <(sshd_match_lines /etc/ssh/sshd_config)
+  fi
   if svc_on "telnet.socket" "in.telnetd telnetd" "tcp/23" || inetd_on telnet; then
     { [ -s /etc/issue.net ] && warning_text /etc/issue.net; } || miss="$miss telnet(issue.net)"
   fi
-  if vsftpd_on; then [ -n "$(vs_opt ftpd_banner)$(vs_opt banner_file)" ] || miss="$miss ftp"; fi
+  if vsftpd_on; then
+    local vb vf; vb="$(vs_conf_raw ftpd_banner)"; vf="$(vs_conf_raw banner_file)"
+    if [ -n "$vf" ]; then ev "vsftpd banner_file=$vf (replaces ftpd_banner)"; [ -f "$vf" ] && [ -s "$vf" ] || miss="$miss ftp(banner_file)"
+    else [ -n "$vb" ] || miss="$miss ftp"; fi
+  fi
   if proftpd_on; then pro_conf | grep -Eiq '^[[:space:]]*(DisplayLogin|DisplayConnect|ServerIdent[[:space:]]+on[[:space:]]+")' || miss="$miss ftp(proftpd)"; fi
   case "$(mta)" in
     postfix) local ps sb; while IFS=$'\t' read -r ps sb; do ev "postfix $ps: smtpd_banner=$sb"; printf '%s' "$sb" | grep -q 'mail_name' && miss="$miss smtp($ps)"; done < <(pf_smtpd smtpd_banner) ;;

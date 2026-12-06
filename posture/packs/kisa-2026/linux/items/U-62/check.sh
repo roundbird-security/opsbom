@@ -1,17 +1,30 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
-# U-62: /etc/issue, /etc/issue.net and /etc/motd; sshd Banner; FTP banner settings; postfix smtpd_banner of every
-# smtpd service (pf_smtpd); sendmail, exim and DNS banner settings
+# U-62: /etc/issue, /etc/issue.net and /etc/motd; sshd Banner, also in Match blocks (sshd_match_lines); vsftpd banner
+# (banner_file replaces ftpd_banner); postfix smtpd_banner of every smtpd service (pf_smtpd); SMTP and DNS banner
+# settings
 c_U-62() {
   local miss="" f ok=""
   for f in /etc/issue /etc/issue.net /etc/motd; do [ -s "$f" ] && { ev "$(meta "$f")"; warning_text "$f" && ok=1; }; done
   [ -n "$ok" ] || miss="$miss server(issue/motd)"
   if ssh_in_use; then local b; b="$(sshd_opt Banner)"; ev "sshd Banner=${b:-none}"
-    case "$b" in ''|none) miss="$miss ssh" ;; *) warning_text "$b" || miss="$miss ssh(banner text)" ;; esac; fi
+    case "$b" in ''|none) miss="$miss ssh" ;; *) warning_text "$b" || miss="$miss ssh(banner text)" ;; esac
+    # a Match block that sets Banner replaces it for the connections it applies to
+    local file ln crit txt mb
+    while IFS=$'\t' read -r file ln crit txt; do
+      case "${txt%%[[:space:]=]*}" in [Bb][Aa][Nn][Nn][Ee][Rr]) ;; *) continue ;; esac
+      mb="$(printf '%s' "${txt#*[[:space:]=]}" | sed 's/^[[:space:]=]*//; s/[[:space:]]*$//')"; ev "$file:$ln: Match $crit: Banner $mb"
+      case "$mb" in ''|[Nn][Oo][Nn][Ee]) miss="$miss ssh(Match $file:$ln)" ;; *) warning_text "$mb" || miss="$miss ssh(Match $file:$ln banner text)" ;; esac
+    done < <(sshd_match_lines /etc/ssh/sshd_config)
+  fi
   if svc_on "telnet.socket" "in.telnetd telnetd" "tcp/23" || inetd_on telnet; then
     { [ -s /etc/issue.net ] && warning_text /etc/issue.net; } || miss="$miss telnet(issue.net)"
   fi
-  if vsftpd_on; then [ -n "$(vs_opt ftpd_banner)$(vs_opt banner_file)" ] || miss="$miss ftp"; fi
+  if vsftpd_on; then
+    local vb vf; vb="$(vs_conf_raw ftpd_banner)"; vf="$(vs_conf_raw banner_file)"
+    if [ -n "$vf" ]; then ev "vsftpd banner_file=$vf (replaces ftpd_banner)"; [ -f "$vf" ] && [ -s "$vf" ] || miss="$miss ftp(banner_file)"
+    else [ -n "$vb" ] || miss="$miss ftp"; fi
+  fi
   if proftpd_on; then pro_conf | grep -Eiq '^[[:space:]]*(DisplayLogin|DisplayConnect|ServerIdent[[:space:]]+on[[:space:]]+")' || miss="$miss ftp(proftpd)"; fi
   case "$(mta)" in
     postfix) local ps sb; while IFS=$'\t' read -r ps sb; do ev "postfix $ps: smtpd_banner=$sb"; printf '%s' "$sb" | grep -q 'mail_name' && miss="$miss smtp($ps)"; done < <(pf_smtpd smtpd_banner) ;;

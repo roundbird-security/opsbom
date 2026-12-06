@@ -56,7 +56,7 @@ U-49	H	service	1	PATCH	M	DNS service patch level	DNS 보안 버전 패치	DNS(BI
 U-50	H	service	0	SVC-CONFIG	M	DNS zone transfer restriction	DNS ZoneTransfer 설정	영역 전송(zone transfer)을 지정 서버로만 허용	include로 참조하는 설정 파일까지 확인	목록에 없는 보조 DNS의 영역 동기화가 멈춤	-
 U-51	M	service	0	SVC-CONFIG	M	DNS dynamic update restriction	DNS 서비스의 취약한 동적 업데이트 설정 금지	DNS 동적 업데이트 비활성 또는 지정 주소로 제한		DHCP 연동 동적 등록이 멈출 수 있음	-
 U-52	M	service	0	SVC-LEGACY	M	Telnet disabled	Telnet 서비스 비활성화	Telnet을 쓰지 않음		Telnet으로 접속하던 장비·관리자 경로 전환 필요	-
-U-53	L	service	0	SVC-CONFIG	L	FTP banner information	FTP 서비스 정보 노출 제한	FTP 접속 배너에 서비스 이름·버전 미노출	vsftpd 배너에 서비스 이름이나 버전이 들어 있으면 취약	배너 문구만 변경	-
+U-53	L	service	0	SVC-CONFIG	L	FTP banner information	FTP 서비스 정보 노출 제한	FTP 접속 배너에 서비스 이름·버전 미노출	vsftpd 배너에 서비스 이름이나 버전이 들어 있으면 취약. banner_file을 지정하면 ftpd_banner 대신 해당 파일 내용을 점검	배너 문구만 변경	-
 U-54	M	service	0	NET-CRYPTO	H	Unencrypted FTP disabled	암호화되지 않는 FTP 서비스 비활성화	암호화되지 않은 FTP 비활성(FTPS·SFTP 사용)		모든 FTP 사용자·연동 시스템이 FTPS/SFTP로 전환해야 함	-
 U-55	M	service	0	ACCT-LIFECYCLE	L	FTP account shell	FTP 계정 shell 제한	FTP 계정에 nologin 또는 false 셸 부여		FTP 전용 계정의 셸만 변경	-
 U-56	L	service	0	SVC-CONFIG	M	FTP access control	FTP 서비스 접근 제어 설정	FTP 접속을 지정 주소·사용자로 제한하고 ftpusers·user_list 파일 소유자 root·권한 640 이하		허용 목록 밖 사용자의 FTP 접속이 막힘	-
@@ -65,7 +65,7 @@ U-58	M	service	0	SVC-SHARED-INFRA	H	SNMP service not running	불필요한 SNMP �
 U-59	H	service	0	SVC-SHARED-INFRA	H	SNMP version 3	안전한 SNMP 버전 사용	SNMP는 v3만 사용		모니터링 시스템도 v3 사용자 방식으로 함께 바꿔야 함	-
 U-60	M	service	0	SVC-SHARED-INFRA	M	SNMP community string strength	SNMP Community String 복잡성 설정	SNMP 커뮤니티 문자열이 기본값이 아니고 영문·숫자 10자 이상이거나 특수문자를 넣어 8자 이상	SNMP v3만 쓰면 비밀번호를 수집하지 않으므로 복잡도는 수동 확인	모니터링 시스템의 커뮤니티 값을 함께 변경	-
 U-61	H	service	0	SVC-SHARED-INFRA	M	SNMP access control	SNMP Access Control 설정	SNMP 접근을 지정 주소로 제한		허용 목록 밖 모니터링 서버의 수집이 멈춤	-
-U-62	L	service	0	NOTICE	L	Login warning banners	로그인 시 경고 메시지 설정	서버와 사용 중인 서비스(SSH, Telnet, FTP, SMTP, DNS) 로그인 시 경고 문구 표시	postfix master.cf의 서비스별 smtpd_banner도 점검	경고 문구 표시만 추가	-
+U-62	L	service	0	NOTICE	L	Login warning banners	로그인 시 경고 메시지 설정	서버와 사용 중인 서비스(SSH, Telnet, FTP, SMTP, DNS) 로그인 시 경고 문구 표시	sshd Match 블록의 Banner, vsftpd banner_file, postfix master.cf의 서비스별 smtpd_banner도 점검	경고 문구 표시만 추가	-
 U-63	M	service	0	PRIV-ADMIN	L	sudoers owner and permissions	sudo 명령어 접근 관리	/etc/sudoers 소유자 root, 권한 640 이하	NOPASSWD 항목 수도 함께 검토	sudoers 파일 권한만 변경	-
 U-64	H	patch	1	PATCH	H	Security patches and supported OS	주기적 보안 패치 및 벤더 권고사항 적용	지원 중인 OS이며 보안 업데이트 대기 없음, 패치 정책에 따라 적용	지원 종료 기준은 유료 구독 없이 보안 업데이트를 받을 수 있는 마지막 날(Ubuntu 표준 지원, Debian LTS, RHEL 계열 유지보수 지원). 지원 종료 OS는 업그레이드 계획이 필요. 커널 갱신은 재부팅 후 반영	커널 갱신·재부팅·OS 업그레이드 포함(일반 보안 패키지만이면 중간)	-
 U-65	M	log	0	LOG-TIME	L	Time synchronization	NTP 및 시각 동기화 설정	NTP·chrony 등으로 시각 동기화(동기화 상태 또는 동기화 서버 설정 확인)	데몬이 활성화만 되어 있고 동기화 상태나 서버 설정을 확인할 수 없으면 수동 확인	시각 차이가 크면 동기화 시 시각이 한 번에 이동할 수 있음	-
