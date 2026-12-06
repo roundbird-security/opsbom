@@ -385,10 +385,21 @@ repository; a test fails when it or a pack directory that is not official is com
 - **Large hosts**: the filesystem scans are bounded by the time limit, not by a size estimate; no timing
   data for large filesystems is published.
 - **Configuration read as text** (Linux U-01, U-12, U-30, U-48, U-53, U-62, U-66): shell start-up files and service
-  configurations are read in the order the program reads them; nothing is sourced or run. U-12 and U-30 follow an
-  interactive bash login shell (`/etc/profile`, the files it sources where it sources them, then the system bashrc);
-  per-user files such as `~/.bashrc` are not read. A value that depends on something the script does not decide (a
-  shell condition, an sshd `Match` criterion it does not read) is `MANUAL`, and the summary names the file and line.
+  configurations are read in the order the program reads them; nothing is sourced or run, and files under `/proc`,
+  `/sys` and `/dev` are not read as configuration. U-12 follows an interactive bash login shell (`/etc/profile` and
+  the files it sources, each time it sources them, then `/etc/bashrc`); statements that only interactive non-login
+  shells run are recorded as evidence. U-30 also follows an interactive non-login shell started from a login shell
+  (the system bashrc; the summary names those values "interactive non-login shells"), and judges the umask that
+  `pam_umask` gives to sessions that read no shell start-up file (`su` without `-`, sftp, cron jobs, remote
+  commands). Per-user files such as `~/.bashrc` are not read. The result is `MANUAL`, with the file and line in the
+  summary, for a value that depends on something the script does not decide (a shell condition other than the usual
+  start-up guards and tests of the account, an sshd `Match` criterion it does not read, an rsyslog filter, `if` block
+  or rule set that an input names, a syslog-ng source or level filter it does not read), for `eval` and other
+  indirect forms that name `umask` or `TMOUT`, and for input past the reading bounds: a sourced file that is not a
+  text file (a binary, a FIFO, a path under `/proc`), sourcing nested deeper than 4 files or over 64 files, a glob
+  over 64 files, a line over 64 KiB or a quote left open over 1000 lines, an sshd or rsyslog include over 64 files.
+  A vsftpd `banner_file` that cannot be read is `MANUAL` in U-53 and U-62: vsftpd refuses every connection while it
+  cannot read that file.
 - **Time synchronization** (Linux U-65): the kernel's synchronized flag is not read. chrony or ntpd
   without readable server lines is `MANUAL`.
 - **Linux families**: Debian/Ubuntu and RHEL-like systems. Others run, with more `MANUAL` results (for example
