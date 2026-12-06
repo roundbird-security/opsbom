@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|935d98fa8a120c0f4c1f2a9d665edccfbb77c20708e07a4db0184e46a2792c70
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|905d303b42e5fd846420507786fc3e99432e52d61e9ef323cd87a80576b24fa6
 opsbom-x|1.0.0|baseline|Apache-2.0|5|0eaa00113444d1c0bbf2c90254f54bc47e3d150e75efe59947a40901477ea1a8'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -1958,6 +1958,30 @@ mta() { # prints postfix / sendmail / exim when running or enabled, unknown when
   if svc_on "exim4.service exim.service" "exim4 exim" ""; then echo exim; return; fi
   port_open tcp 25 && { echo unknown; return; }
 }
+# pf_smtpd PARAM - SERVICE<TAB>VALUE for each smtpd service of master.cf (a postscreen front end runs smtpd as a pass
+# service): the value of the last -o PARAM=VALUE or -o { PARAM = VALUE } of that service, as written, or else the
+# main.cf value (postconf -h); "main.cf<TAB>VALUE" when master.cf cannot be read or lists no smtpd service. master.cf is
+# read as text from config_directory; postconf is only queried.
+pf_smtpd() {
+  local main dir out
+  main="$(postconf -h "$1" 2>/dev/null)"; dir="$(postconf -h config_directory 2>/dev/null)"
+  out="$(conf "${dir:-/etc/postfix}/master.cf" | awk -v p="$1" '
+    function entry(e,   n, w, i, j, o, nm, v, f) {
+      n = split(e, w, /[ \t]+/); if (w[8] != "smtpd") return; f = 0
+      for (i = 9; i <= n; i++) {
+        if (w[i] == "-o") { i++; o = w[i] } else if (substr(w[i], 1, 2) == "-o") o = substr(w[i], 3); else continue
+        if (substr(o, 1, 1) == "{") { for (j = i + 1; j <= n && o !~ /\}$/; j++) o = o " " w[j]; i = j - 1; sub(/^\{[ ]*/, "", o); sub(/[ ]*\}$/, "", o) }
+        nm = o; sub(/[ ]*=.*$/, "", nm); v = o; sub(/^[^=]*=[ ]*/, "", v)
+        if (nm == p && index(o, "=")) { val = v; f = 1 }
+      }
+      print w[1] "/" w[2] "\t" (f ? "o" : "m") "\t" val
+    }
+    /^[ \t]/ { cur = cur " " $0; next }
+    { if (cur != "") entry(cur); cur = $0 }
+    END { if (cur != "") entry(cur) }')"
+  [ -n "$out" ] || { printf 'main.cf\t%s\n' "$main"; return; }
+  printf '%s\n' "$out" | while IFS=$'\t' read -r s k v; do if [ "$k" = o ]; then printf '%s\t%s\n' "$s" "$v"; else printf '%s\t%s\n' "$s" "$main"; fi; done
+}
 # U-45: mail service package version; pending security updates in the apt simulation (Debian family)
 c_U-45() {
   local m; m="$(mta)"
@@ -2006,13 +2030,15 @@ c_U-47() {
   esac
 }
 
-# U-48: postfix disable_vrfy_command (postconf); sendmail PrivacyOptions in sendmail.cf
+# U-48: postfix disable_vrfy_command of every smtpd service, master.cf -o overrides included (pf_smtpd); sendmail
+# PrivacyOptions in sendmail.cf
 c_U-48() {
   local m; m="$(mta)"
   case "$m" in
     "") res NA "No mail service" ;;
-    postfix) local v; v="$(postconf -h disable_vrfy_command 2>/dev/null)"; ev "disable_vrfy_command=$v"
-      if [ "$v" = yes ]; then res PASS "VRFY disabled (postfix has no EXPN)"; else res FAIL "VRFY is enabled"; fi ;;
+    postfix) local s v bad=""
+      while IFS=$'\t' read -r s v; do ev "$s: disable_vrfy_command=$v"; [ "$v" = yes ] || bad="$bad $s"; done < <(pf_smtpd disable_vrfy_command)
+      if [ -z "$bad" ]; then res PASS "VRFY disabled for every smtpd service (postfix has no EXPN)"; else res FAIL "VRFY is enabled:$bad"; fi ;;
     sendmail) local p; p="$(grep -E '^O PrivacyOptions=' /etc/mail/sendmail.cf 2>/dev/null)"; ev "${p:-PrivacyOptions unset}"
       if printf '%s' "$p" | grep -q goaway || { printf '%s' "$p" | grep -q noexpn && printf '%s' "$p" | grep -q novrfy; }; then res PASS "noexpn and novrfy are set"; else res FAIL "noexpn or novrfy missing"; fi ;;
     *) res MANUAL "Review EXPN and VRFY settings of the mail service" ;;
@@ -2186,7 +2212,8 @@ c_U-61() {
 
 # warning_text FILE - FILE holds a warning word (English or Korean)
 warning_text() { grep -Eiq '(authori[sz]ed|unauthori[sz]ed|warning|prohibited|monitor|legal|허가|경고|금지)' "$1" 2>/dev/null; }
-# U-62: /etc/issue, /etc/issue.net and /etc/motd; sshd Banner; FTP, SMTP and DNS banner settings
+# U-62: /etc/issue, /etc/issue.net and /etc/motd; sshd Banner; FTP banner settings; postfix smtpd_banner of every
+# smtpd service (pf_smtpd); sendmail, exim and DNS banner settings
 c_U-62() {
   local miss="" f ok=""
   for f in /etc/issue /etc/issue.net /etc/motd; do [ -s "$f" ] && { ev "$(meta "$f")"; warning_text "$f" && ok=1; }; done
@@ -2199,7 +2226,7 @@ c_U-62() {
   if vsftpd_on; then [ -n "$(vs_opt ftpd_banner)$(vs_opt banner_file)" ] || miss="$miss ftp"; fi
   if proftpd_on; then pro_conf | grep -Eiq '^[[:space:]]*(DisplayLogin|DisplayConnect|ServerIdent[[:space:]]+on[[:space:]]+")' || miss="$miss ftp(proftpd)"; fi
   case "$(mta)" in
-    postfix) local sb; sb="$(postconf -h smtpd_banner 2>/dev/null)"; ev "postfix smtpd_banner=$sb"; printf '%s' "$sb" | grep -q 'mail_name' && miss="$miss smtp" ;;
+    postfix) local ps sb; while IFS=$'\t' read -r ps sb; do ev "postfix $ps: smtpd_banner=$sb"; printf '%s' "$sb" | grep -q 'mail_name' && miss="$miss smtp($ps)"; done < <(pf_smtpd smtpd_banner) ;;
     sendmail) grep -Eq '^O SmtpGreetingMessage=' /etc/mail/sendmail.cf 2>/dev/null && ! grep -E '^O SmtpGreetingMessage=' /etc/mail/sendmail.cf | grep -q '\$v' || miss="$miss smtp(sendmail)" ;;
     exim) grep -rEq '^[[:space:]]*smtp_banner[[:space:]]*=' /etc/exim4 /etc/exim 2>/dev/null || miss="$miss smtp(exim)" ;;
   esac

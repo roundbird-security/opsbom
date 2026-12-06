@@ -51,7 +51,7 @@ U-44	H	service	0	SVC-LEGACY	M	tftp and talk disabled	tftp, talk 서비스 비활
 U-45	H	service	1	PATCH	M	Mail service version	메일 서비스 버전 점검	메일 서비스가 보안 패치가 적용된 버전	Debian 계열은 보안 업데이트 대기 여부로 판정. 메일 서비스 패키지를 특정하지 못하면 수동 확인	메일 서비스 패키지 갱신과 재시작	-
 U-46	H	service	0	PRIV-ADMIN	L	Prevent normal users from running the mail queue	일반 사용자의 메일 서비스 실행 방지	일반 사용자의 메일 큐 조작 제한(postsuper 등)		관리 명령 실행 권한만 축소	-
 U-47	H	service	0	SVC-CONFIG	H	Mail relay restriction	스팸 메일 릴레이 제한	허가하지 않은 발신자의 메일 릴레이 차단		메일을 릴레이로 보내던 앱·장비의 발송이 실패할 수 있음	-
-U-48	M	service	0	SVC-CONFIG	L	EXPN and VRFY restriction	expn, vrfy 명령어 제한	SMTP EXPN·VRFY 명령 제한		정상 메일 송수신과 무관	-
+U-48	M	service	0	SVC-CONFIG	L	EXPN and VRFY restriction	expn, vrfy 명령어 제한	SMTP EXPN·VRFY 명령 제한	master.cf에서 서비스별 -o 옵션으로 지정한 값도 점검	정상 메일 송수신과 무관	-
 U-49	H	service	1	PATCH	M	DNS service patch level	DNS 보안 버전 패치	DNS(BIND)가 보안 패치가 적용된 버전		DNS 서비스 패키지 갱신과 재시작	-
 U-50	H	service	0	SVC-CONFIG	M	DNS zone transfer restriction	DNS ZoneTransfer 설정	영역 전송(zone transfer)을 지정 서버로만 허용	include로 참조하는 설정 파일까지 확인	목록에 없는 보조 DNS의 영역 동기화가 멈춤	-
 U-51	M	service	0	SVC-CONFIG	M	DNS dynamic update restriction	DNS 서비스의 취약한 동적 업데이트 설정 금지	DNS 동적 업데이트 비활성 또는 지정 주소로 제한		DHCP 연동 동적 등록이 멈출 수 있음	-
@@ -65,7 +65,7 @@ U-58	M	service	0	SVC-SHARED-INFRA	H	SNMP service not running	불필요한 SNMP �
 U-59	H	service	0	SVC-SHARED-INFRA	H	SNMP version 3	안전한 SNMP 버전 사용	SNMP는 v3만 사용		모니터링 시스템도 v3 사용자 방식으로 함께 바꿔야 함	-
 U-60	M	service	0	SVC-SHARED-INFRA	M	SNMP community string strength	SNMP Community String 복잡성 설정	SNMP 커뮤니티 문자열이 기본값이 아니고 영문·숫자 10자 이상이거나 특수문자를 넣어 8자 이상	SNMP v3만 쓰면 비밀번호를 수집하지 않으므로 복잡도는 수동 확인	모니터링 시스템의 커뮤니티 값을 함께 변경	-
 U-61	H	service	0	SVC-SHARED-INFRA	M	SNMP access control	SNMP Access Control 설정	SNMP 접근을 지정 주소로 제한		허용 목록 밖 모니터링 서버의 수집이 멈춤	-
-U-62	L	service	0	NOTICE	L	Login warning banners	로그인 시 경고 메시지 설정	서버와 사용 중인 서비스(SSH, Telnet, FTP, SMTP, DNS) 로그인 시 경고 문구 표시		경고 문구 표시만 추가	-
+U-62	L	service	0	NOTICE	L	Login warning banners	로그인 시 경고 메시지 설정	서버와 사용 중인 서비스(SSH, Telnet, FTP, SMTP, DNS) 로그인 시 경고 문구 표시	postfix master.cf의 서비스별 smtpd_banner도 점검	경고 문구 표시만 추가	-
 U-63	M	service	0	PRIV-ADMIN	L	sudoers owner and permissions	sudo 명령어 접근 관리	/etc/sudoers 소유자 root, 권한 640 이하	NOPASSWD 항목 수도 함께 검토	sudoers 파일 권한만 변경	-
 U-64	H	patch	1	PATCH	H	Security patches and supported OS	주기적 보안 패치 및 벤더 권고사항 적용	지원 중인 OS이며 보안 업데이트 대기 없음, 패치 정책에 따라 적용	지원 종료 기준은 유료 구독 없이 보안 업데이트를 받을 수 있는 마지막 날(Ubuntu 표준 지원, Debian LTS, RHEL 계열 유지보수 지원). 지원 종료 OS는 업그레이드 계획이 필요. 커널 갱신은 재부팅 후 반영	커널 갱신·재부팅·OS 업그레이드 포함(일반 보안 패키지만이면 중간)	-
 U-65	M	log	0	LOG-TIME	L	Time synchronization	NTP 및 시각 동기화 설정	NTP·chrony 등으로 시각 동기화(동기화 상태 또는 동기화 서버 설정 확인)	데몬이 활성화만 되어 있고 동기화 상태나 서버 설정을 확인할 수 없으면 수동 확인	시각 차이가 크면 동기화 시 시각이 한 번에 이동할 수 있음	-

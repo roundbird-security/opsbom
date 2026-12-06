@@ -1,3 +1,4 @@
 scenario	status	family	note
 harden	PASS	-	-
 weak	FAIL	-	-
+effective/forms	FAIL	forms	master.cf -o smtpd_banner with $mail_name for submission
