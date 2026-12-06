@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
-# Test fixture: after fixtures/harden.sh, write a value in one place that another place overrides or narrows, so that
-# the effective setting no longer matches the item while the place the checker used to read still does
-# (expect/effective.expect). Runs only inside a test container (refuses to run elsewhere: /.dockerenv missing).
-# Usage: effective.sh order|forms|cond|upg   (run as root by tests/run-tests.sh with docker exec, in a fresh container
-#   after fixtures/harden.sh; tests/run-tests.sh selects the items of each step per family)
+# Test fixture: after fixtures/harden.sh, write a value in one place that another place overrides or narrows, or in a
+# place that the installed library may not read, so that the effective setting no longer matches the item while the
+# place the checker used to read still does (expect/effective.expect). Runs only inside a test container (refuses to
+# run elsewhere: /.dockerenv missing).
+# Usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown   (run as root by tests/run-tests.sh with
+#   docker exec, in a fresh container after fixtures/harden.sh; tests/run-tests.sh selects the items of each step per
+#   family)
 #   order  a file read later wins: TMOUT=0 after TMOUT=600 (U-12); umask 002 for uid > 199 in an && list (U-30);
 #          rsyslog rules that only exclude authpriv (U-66); Match User root with PermitRootLogin yes (U-01); a Match
 #          block with Banner none (U-62); master.cf -o disable_vrfy_command=no (U-48, debian)
@@ -19,6 +21,12 @@
 #          PermitRootLogin "no" (U-01 stays PASS)
 #   upg    USERGROUPS_ENAB yes with pam_umask (U-30, debian); TMOUT=0 in /etc/bash.bashrc, which /etc/profile reads
 #          before the read-only TMOUT=600 of /etc/profile.d (U-12 stays PASS, debian)
+#   pwq-dir      the complexity values only in /etc/security/pwquality.conf.d, which libpwquality reads from 1.3.0 on
+#                (U-02: PASS where it is read, FAIL where it is not)
+#   pwq-root     enforce_for_root only in /etc/security/pwquality.conf, not as an argument of pam_pwquality;
+#                libpwquality applies it from 1.4.2 on (U-02: PASS where it is applied, FAIL where it is not)
+#   pwq-unknown  as pwq-dir, and the package queries for libpwquality fail, so that its version cannot be read
+#                (U-02: MANUAL)
 # Exit: 0 applied, 1 refused or the sshd configuration is invalid, 2 unknown step.
 set -u
 [ -f /.dockerenv ] || { echo "refusing: not a test container" >&2; exit 1; }
@@ -26,6 +34,13 @@ FAM=rhel; command -v apt-get >/dev/null 2>&1 && FAM=debian
 # LATE - the system file that an interactive login shell reads after /etc/profile.d
 LATE=/etc/profile; [ "$FAM" = rhel ] && LATE=/etc/bashrc
 VS=/etc/vsftpd.conf; [ "$FAM" = rhel ] && VS=/etc/vsftpd/vsftpd.conf
+PWF=/etc/pam.d/common-password; [ "$FAM" = rhel ] && PWF="$(readlink -f /etc/pam.d/system-auth)"
+# pwq_dir - the complexity values of pwquality.conf (fixtures/harden.sh) moved into pwquality.conf.d
+pwq_dir() {
+  mkdir -p /etc/security/pwquality.conf.d
+  grep -v enforce_for_root /etc/security/pwquality.conf > /etc/security/pwquality.conf.d/50-posture.conf
+  echo '# settings in pwquality.conf.d' > /etc/security/pwquality.conf
+}
 sshd_ok() { mkdir -p /run/sshd && /usr/sbin/sshd -t; }
 case "${1:-}" in
   order)
@@ -61,6 +76,14 @@ case "${1:-}" in
   upg)
     sed -i 's/^USERGROUPS_ENAB.*/USERGROUPS_ENAB yes/' /etc/login.defs
     echo 'TMOUT=0' >> /etc/bash.bashrc ;;
-  *) echo "usage: effective.sh order|forms|cond|upg" >&2; exit 2 ;;
+  pwq-dir) pwq_dir ;;
+  pwq-root) sed -i -E '/pam_pwquality\.so/ s/[[:space:]]+enforce_for_root//' "$PWF" ;;
+  pwq-unknown)
+    pwq_dir
+    for t in rpm dpkg-query; do
+      p="$(command -v "$t")" || continue
+      printf '#!/bin/sh\ncase "$*" in *libpwquality*) exit 1 ;; esac\nexec %s "$@"\n' "$p" > "/usr/local/bin/$t"; chmod 755 "/usr/local/bin/$t"
+    done ;;
+  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown" >&2; exit 2 ;;
 esac
 exit 0

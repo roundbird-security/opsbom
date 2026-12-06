@@ -1,8 +1,10 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
 # id status step - status after fixtures/harden.sh and then one step of fixtures/effective.sh, each step in a fresh
-# container; the third field is the step (tests/run-tests.sh passes --family <family>,<step>), and tests/run-tests.sh
-# selects the items of a step per family. The fixture writes a value in one place that another place overrides.
+# container; the third field is the step or a tag of the step (tests/run-tests.sh passes --family <family>,<step>, and
+# for pwq-dir and pwq-root also <step>-read or <step>-unread), and tests/run-tests.sh selects the items of a step per
+# family. The fixture writes a value in one place that another place overrides, or in a place that the installed
+# library may not read.
 # order: a later file, line or Match block overrides the value read before
 U-01 FAIL order   # Match User root sets PermitRootLogin yes
 U-12 FAIL order   # TMOUT=0 in the file read after /etc/profile.d
@@ -26,3 +28,13 @@ U-66 MANUAL cond   # an rsyslog script filter on authpriv in place of the select
 # upg (debian): pam_umask with USERGROUPS_ENAB yes; a file that /etc/profile reads before /etc/profile.d
 U-12 PASS upg   # /etc/bash.bashrc is read before the read-only TMOUT of /etc/profile.d
 U-30 FAIL upg   # pam_umask with USERGROUPS_ENAB yes gives 007 to accounts with a user-private group
+# pwq-dir: the complexity values only in pwquality.conf.d; the tag tells whether the libpwquality of the image reads
+# that directory (1.3.0 and later)
+U-02 PASS pwq-dir-read   # the complexity values only in pwquality.conf.d, which this libpwquality reads
+U-02 FAIL pwq-dir-unread   # the complexity values only in pwquality.conf.d, which libpwquality before 1.3.0 does not read
+# pwq-root: enforce_for_root only in pwquality.conf; the tag tells whether the libpwquality of the image applies it
+# (1.4.2 and later)
+U-02 PASS pwq-root-read   # enforce_for_root only in pwquality.conf, which this libpwquality applies
+U-02 FAIL pwq-root-unread   # enforce_for_root only in pwquality.conf, which libpwquality before 1.4.2 does not apply
+# pwq-unknown: as pwq-dir, and the libpwquality version cannot be read from the package database
+U-02 MANUAL pwq-unknown   # the complexity values only in pwquality.conf.d and the libpwquality version not readable

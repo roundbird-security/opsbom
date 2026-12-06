@@ -1,3 +1,8 @@
 scenario	status	family	note
 harden	PASS	-	-
 weak	FAIL	-	-
+effective/pwq-dir	PASS	pwq-dir-read	the complexity values only in pwquality.conf.d, which this libpwquality reads
+effective/pwq-dir	FAIL	pwq-dir-unread	the complexity values only in pwquality.conf.d, which libpwquality before 1.3.0 does not read
+effective/pwq-root	PASS	pwq-root-read	enforce_for_root only in pwquality.conf, which this libpwquality applies
+effective/pwq-root	FAIL	pwq-root-unread	enforce_for_root only in pwquality.conf, which libpwquality before 1.4.2 does not apply
+effective/pwq-unknown	MANUAL	pwq-unknown	the complexity values only in pwquality.conf.d and the libpwquality version not readable

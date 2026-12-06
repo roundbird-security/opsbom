@@ -400,6 +400,11 @@ repository; a test fails when it or a pack directory that is not official is com
   over 64 files, a line over 64 KiB or a quote left open over 1000 lines, an sshd or rsyslog include over 64 files.
   A vsftpd `banner_file` that cannot be read is `MANUAL` in U-53 and U-62: vsftpd refuses every connection while it
   cannot read that file.
+- **Password quality settings** (Linux U-02): values in `/etc/security/pwquality.conf` and
+  `/etc/security/pwquality.conf.d` count only where the installed libpwquality applies them, by its package version:
+  the directory is read from 1.3.0 on (not by 1.2.3 of Amazon Linux 2 and CentOS 7), and `enforce_for_root` in a
+  configuration file is applied from 1.4.2 on. Where the version cannot be read from the package database, a value
+  that only such a file gives is `MANUAL`, with the file and line in the summary.
 - **Log files** (Linux U-67): `/var/log/wtmp`, `btmp` and `lastlog` may also be writable by their group when that
   group is `utmp` (up to 664), as Ubuntu and RHEL ship them. Rotated copies such as `wtmp.1` are judged like any
   other log file.

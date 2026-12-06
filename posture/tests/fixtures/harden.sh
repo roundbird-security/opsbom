@@ -30,6 +30,9 @@ else
   grep -q pam_pwquality "$PW" || sed -i '1i password requisite pam_pwquality.so retry=3' "$PW"
 fi
 sed -i '1i password required pam_pwhistory.so remember=4 use_authtok' "$PW"
+# enforce_for_root also as an argument: libpwquality before 1.4.2 does not apply it from pwquality.conf
+# (fixtures/effective.sh pwq-root removes the argument)
+sed -i -E '/^password[[:space:]].*pam_pwquality\.so/ s/$/ enforce_for_root/' "$PW"
 sed -i '1i auth required pam_faillock.so preauth silent deny=5 unlock_time=120' "$AU"
 
 # su, session timeout, umask (U-06 U-12 U-30)

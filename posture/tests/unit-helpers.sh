@@ -6,8 +6,8 @@
 # Match blocks and their criteria for root (sshd patterns), redaction of logging rules, conf() on FIFOs and large
 # files, firewall rule parsing (U-28), the reading of bash start-up statements and files (U-12, U-30: conditions,
 # negation, repeated sourcing, bounds on hostile input), rsyslog includes and selector lists and syslog-ng log paths
-# (U-66), the evidence limit of results.json, the modes of /var/log files with the group utmp (U-67), PEM files
-# with certificates only (X-04).
+# (U-66), the evidence limit of results.json, the reading of pwquality files and the libpwquality versions that apply
+# them (U-02), the modes of /var/log files with the group utmp (U-67), PEM files with certificates only (X-04).
 # Usage: bash tests/unit-helpers.sh   (POSTURE_CHECK_SH=FILE tests another copy of the checker; needs bash, awk,
 # mkfifo and timeout, no docker). Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
 # shellcheck disable=SC2034  # variables are read by the functions taken from the checker
@@ -332,6 +332,40 @@ if have sys_path pem_certs_only; then
   ln -s /proc/self/status "$T/pem/proc.pem"; ok "pem link to /proc" "$(pc "$T/pem/proc.pem")" 2
   { cert; head -c 1048576 /dev/zero | tr '\0' 'A'; } > "$T/pem/big.pem"; ok "pem over 1 MiB" "$(pc "$T/pem/big.pem")" 2
   if [ "$(id -u)" != 0 ]; then cert > "$T/pem/closed.pem"; chmod 000 "$T/pem/closed.pem"; ok "pem not readable" "$(pc "$T/pem/closed.pem")" 2; fi
+fi
+
+# U-02: pwq_kv reads a key as libpwquality does (name to white space or =, any case, # comment, last line wins, a flag
+# has an empty value) and opens no FIFO; pwq_applies: pwquality.conf.d from 1.3.0, enforce_for_root in a file from 1.4.2
+if have sys_path pwq_kv pwq_applies; then
+  printf '# minlen = 1\nminlen = 6\nMinLen=9   # comment\ndcredit -1\nenforce_for_root\n ucredit =  -2\r\n' > "$T/pwq.conf"
+  kv() { local r; r="$(timeout 5 bash -c "$(fn sys_path); $(fn pwq_kv); pwq_kv \"\$1\" \"\$2\"" _ "$1" "$2")"; printf '%s/%s' "$?" "${r//$'\t'/|}"; }
+  ok "pwq_kv last line wins, any case" "$(kv "$T/pwq.conf" minlen)" "0/3|9"
+  ok "pwq_kv value after white space" "$(kv "$T/pwq.conf" dcredit)" "0/4|-1"
+  ok "pwq_kv flag" "$(kv "$T/pwq.conf" enforce_for_root)" "0/5|"
+  ok "pwq_kv indented, CRLF" "$(kv "$T/pwq.conf" ucredit)" "0/6|-2"
+  ok "pwq_kv not set" "$(kv "$T/pwq.conf" lcredit)" "1/"
+  mkfifo "$T/pwq.fifo"; ok "pwq_kv FIFO is not opened" "$(kv "$T/pwq.fifo" minlen)" "2/"
+  D=/etc/security/pwquality.conf.d/50-a.conf; M=/etc/security/pwquality.conf
+  while IFS='|' read -r key file ver want; do
+    ok "pwq_applies $key ${file##*/} [$ver]" "$(pwq_applies "$key" "$file" "$ver")" "$want"
+  done <<CASES
+minlen|$M||yes
+minlen|$D|1.2.3|no
+minlen|$D|1.2.4|no
+minlen|$D|1.3.0|yes
+minlen|$D|1.4.5|yes
+minlen|$D|1.10.0|yes
+minlen|$D||unknown
+minlen|$D|x.y|unknown
+enforce_for_root|$M|1.2.3|no
+enforce_for_root|$M|1.4.0|no
+enforce_for_root|$M|1.4.1|unknown
+enforce_for_root|$M|1.4.2|yes
+enforce_for_root|$M|2.0|yes
+enforce_for_root|$M||unknown
+enforce_for_root|$D|1.3.0|no
+enforce_for_root|$D|1.4.4|yes
+CASES
 fi
 
 [ "$fail" = 0 ] && echo "helper unit cases ok"

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Fragments of pack kisa-2026 for posture_check.sh in output order: lib/<file> or items/<ID>.
 items/U-01
+lib/00-pwquality.sh
 items/U-02
 items/U-03
 items/U-04

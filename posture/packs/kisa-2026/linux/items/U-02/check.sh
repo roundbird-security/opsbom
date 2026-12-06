@@ -1,9 +1,10 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
 # U-02: password stack of the PAM files (pwquality or cracklib, pwhistory or pam_unix remember), pwquality.conf
-# and pwquality.conf.d, pwhistory.conf, PASS_MAX_DAYS and PASS_MIN_DAYS in login.defs, /etc/shadow ages (root)
+# and pwquality.conf.d where the installed libpwquality applies them (pwq_conf, pwq_applies), pwhistory.conf,
+# PASS_MAX_DAYS and PASS_MIN_DAYS in login.defs, /etc/shadow ages (root)
 c_U-02() {
-  local miss="" f lines pwq_line v
+  local miss="" unsure="" f lines pwq_line
   # complexity: pam_pwquality / pam_cracklib in the password stack, arguments override pwquality.conf
   lines="$(pam_mod_lines password pam_pwquality.so $(pam_files_password); pam_mod_lines password pam_cracklib.so $(pam_files_password))"
   pwq_line="$(printf '%s\n' "$lines" | head -n1)"
@@ -24,24 +25,40 @@ c_U-02() {
         after) ev "$f: pam_unix comes before the complexity module"; miss="$miss; complexity module after pam_unix in $f" ;;
       esac
     done
-    local efr=""
-    printf '%s\n' "$pwq_line" | tr ' \t' '\n\n' | grep -qx enforce_for_root && efr=1
-    for f in /etc/security/pwquality.conf /etc/security/pwquality.conf.d/*.conf; do
-      [ -r "$f" ] && conf "$f" | grep -Eq '^[[:space:]]*enforce_for_root[[:space:]]*$' && efr=1
-    done
-    case "$pwq_line" in *pam_cracklib*) efr=1 ;; esac   # cracklib applies to root unless told otherwise
-    ev "enforce_for_root: ${efr:-not set}"
-    [ -n "$efr" ] || miss="$miss; enforce_for_root not set (root may set weak passwords)"
-    local key val
-    for key in minlen dcredit ucredit lcredit ocredit; do
-      val="$(arg_val "$pwq_line" "$key" || true)"
-      [ -n "$val" ] || val="$(kv_file /etc/security/pwquality.conf "$key" || true)"
-      if [ -z "$val" ]; then for f in /etc/security/pwquality.conf.d/*.conf; do [ -r "$f" ] && v="$(kv_file "$f" "$key")" && val="$v"; done; fi
-      ev "$key=${val:-unset}"
-      case "$key" in
-        minlen) case "$val" in ''|*[!0-9]*) miss="$miss; minlen unset" ;; *) [ "$val" -ge 8 ] || miss="$miss; minlen $val < 8" ;; esac ;;
-        *) case "$val" in -[1-9]*) ;; *) miss="$miss; $key not -1 or lower" ;; esac ;;
+    # a value of pwquality.conf or pwquality.conf.d counts only where the installed libpwquality applies it
+    # (pwq_applies); where its version cannot be read, such a value alone gives MANUAL with its file and line
+    local efr="" hit at pv
+    pv="$(pwq_version)"; ev "libpwquality version: ${pv:-not read}"
+    printf '%s\n' "$pwq_line" | tr ' \t' '\n\n' | grep -qx enforce_for_root && efr="pam argument"
+    case "$pwq_line" in *pam_cracklib*) efr="pam_cracklib" ;; esac   # cracklib applies to root unless told otherwise
+    if [ -z "$efr" ] && hit="$(pwq_conf enforce_for_root)"; then
+      at="${hit%%$'\t'*}"
+      case "$(pwq_applies enforce_for_root "$at" "$pv")" in
+        yes) efr="$at" ;;
+        no) ev "enforce_for_root at $at has no effect: libpwquality applies it from a configuration file from 1.4.2 on" ;;
+        *) unsure="$unsure, enforce_for_root at $at" ;;
       esac
+    fi
+    ev "enforce_for_root: ${efr:-not set}"
+    [ -n "$efr" ] || case "$unsure" in *enforce_for_root*) ;; *) miss="$miss; enforce_for_root not set (root may set weak passwords)" ;; esac
+    local key val bad
+    for key in minlen dcredit ucredit lcredit ocredit; do
+      at=""; val="$(arg_val "$pwq_line" "$key" || true)"
+      if [ -z "$val" ] && hit="$(pwq_conf "$key")"; then
+        at="${hit%%$'\t'*}"; val="${hit#*$'\t'}"
+        case "$(pwq_applies "$key" "$at" "$pv")" in
+          yes|unknown) ;;
+          *) ev "$key=$val at $at has no effect: libpwquality reads pwquality.conf.d from 1.3.0 on"; val=""; at="" ;;
+        esac
+      fi
+      ev "$key=${val:-unset}${at:+ ($at)}"
+      bad=""
+      case "$key" in
+        minlen) case "$val" in ''|*[!0-9]*) bad="minlen unset" ;; *) [ "$val" -ge 8 ] || bad="minlen $val < 8" ;; esac ;;
+        *) case "$val" in -[1-9]*) ;; *) bad="$key not -1 or lower" ;; esac ;;
+      esac
+      if [ -n "$bad" ]; then miss="$miss; $bad"
+      elif [ -n "$at" ] && [ "$(pwq_applies "$key" "$at" "$pv")" = unknown ]; then unsure="$unsure, $key at $at"; fi
     done
   fi
   # history
@@ -66,6 +83,8 @@ c_U-02() {
     local n; n="$(awk -F: '$2 !~ /^[!*]/ && $2!="" && ($5=="" || $5>90) {c++} END{print c+0}' /etc/shadow)"
     ev "accounts with a usable password and maximum age over 90 days (or none): $n"
   fi
-  if [ -n "$miss" ]; then res FAIL "Password policy incomplete: ${miss#; }"; else res PASS "Complexity, age and history settings match the check criterion"; fi
+  if [ -n "$miss" ]; then res FAIL "Password policy incomplete: ${miss#; }"
+  elif [ -n "$unsure" ]; then res MANUAL "Password policy depends on ${unsure#, }, and the libpwquality version that decides whether it applies could not be read; review the configuration"
+  else res PASS "Complexity, age and history settings match the check criterion"; fi
 }
 

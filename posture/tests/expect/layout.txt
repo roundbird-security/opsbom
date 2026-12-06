@@ -7,8 +7,10 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
 # id status step - status after fixtures/harden.sh and then one step of fixtures/effective.sh, each step in a fresh
-# container; the third field is the step (tests/run-tests.sh passes --family <family>,<step>), and tests/run-tests.sh
-# selects the items of a step per family. The fixture writes a value in one place that another place overrides.
+# container; the third field is the step or a tag of the step (tests/run-tests.sh passes --family <family>,<step>, and
+# for pwq-dir and pwq-root also <step>-read or <step>-unread), and tests/run-tests.sh selects the items of a step per
+# family. The fixture writes a value in one place that another place overrides, or in a place that the installed
+# library may not read.
 -- order
 # order: a later file, line or Match block overrides the value read before
 -- forms
@@ -17,6 +19,14 @@
 # cond: conditions that are not decided (MANUAL) and a Match block that does not apply to root
 -- upg
 # upg (debian): pam_umask with USERGROUPS_ENAB yes; a file that /etc/profile reads before /etc/profile.d
+-- pwq-dir
+# pwq-dir: the complexity values only in pwquality.conf.d; the tag tells whether the libpwquality of the image reads
+# that directory (1.3.0 and later)
+-- pwq-root
+# pwq-root: enforce_for_root only in pwquality.conf; the tag tells whether the libpwquality of the image applies it
+# (1.4.2 and later)
+-- pwq-unknown
+# pwq-unknown: as pwq-dir, and the libpwquality version cannot be read from the package database
 == guards.expect
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
