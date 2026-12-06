@@ -384,6 +384,11 @@ repository; a test fails when it or a pack directory that is not official is com
   ExecutionPolicy were not tested.
 - **Large hosts**: the filesystem scans are bounded by the time limit, not by a size estimate; no timing
   data for large filesystems is published.
+- **Configuration read as text** (Linux U-01, U-12, U-30, U-48, U-53, U-62, U-66): shell start-up files and service
+  configurations are read in the order the program reads them; nothing is sourced or run. U-12 and U-30 follow an
+  interactive bash login shell (`/etc/profile`, the files it sources where it sources them, then the system bashrc);
+  per-user files such as `~/.bashrc` are not read. A value that depends on something the script does not decide (a
+  shell condition, an sshd `Match` criterion it does not read) is `MANUAL`, and the summary names the file and line.
 - **Time synchronization** (Linux U-65): the kernel's synchronized flag is not read. chrony or ntpd
   without readable server lines is `MANUAL`.
 - **Linux families**: Debian/Ubuntu and RHEL-like systems. Others run, with more `MANUAL` results (for example
