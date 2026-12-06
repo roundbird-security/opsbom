@@ -1,3 +1,7 @@
 scenario	status	family	note
 harden	PASS	-	-
 weak	FAIL	-	-
+effective/order	FAIL	order	umask 002 for uid above 199 in an && list
+effective/forms	FAIL	forms	symbolic umask u=rwx,g=rwx,o=rx
+effective/cond	MANUAL	cond	umask 007 under a condition that is not decided
+effective/upg	FAIL	upg	pam_umask with USERGROUPS_ENAB yes gives 007 to accounts with a user-private group

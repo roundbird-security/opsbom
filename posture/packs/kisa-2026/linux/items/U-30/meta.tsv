@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-30	M	file	0	FILE-DEFAULT-PERM	M	UMASK	UMASK 설정 관리	UMASK 022 이상	RHEL 계열은 사용자 개인 그룹에 002를 주는 조건문이 기본 포함	그룹 공유 디렉터리·배포 도구가 만드는 파일 권한이 바뀜	-
+U-30	M	file	0	FILE-DEFAULT-PERM	M	UMASK	UMASK 설정 관리	세션 시작 시 umask(login.defs UMASK, pam_umask)와 로그인 셸의 최종 umask가 모두 022 이상(사용자 개인 그룹 계정 포함)	RHEL 계열은 사용자 개인 그룹에 002를 주는 조건문이 기본 포함. Debian 계열 pam_umask는 USERGROUPS_ENAB yes이면 사용자 개인 그룹 계정의 그룹 비트를 소유자 비트와 같게 설정(022→002). 사용자별 설정 파일은 점검하지 않으며 판단할 수 없는 조건문은 수동 확인	그룹 공유 디렉터리·배포 도구가 만드는 파일 권한이 바뀜	-
