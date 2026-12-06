@@ -8,16 +8,16 @@
 #   --input LOG       snapshot log (default: /var/log/osquery/osqueryd.snapshots.log)
 #   --sink KIND       stdout (default), file, or hexamind (upload)
 #   -o, --output FILE output path; selects the file sink when --sink is not given (default: obom.json)
-#   --env-name NAME   name recorded for the host (default: the hostname in the log) env ENV_NAME
+#   --env-name NAME   name recorded for the host (default: the host name in the log) env ENV_NAME
 #   --asset-id ID     asset ID: [A-Za-z0-9._-], up to 64 chars               env ASSET_ID
-#   --no-hostname     do not record the hostname                             env HX_NO_HOSTNAME=1
+#   --no-hostname     do not record the host name                            env HX_NO_HOSTNAME=1
 #   --no-fingerprint  do not record the machine fingerprint                  env HX_NO_FINGERPRINT=1
 #   --no-hardware     do not record CPU and firmware details                 env HX_NO_HARDWARE=1
 #   --allow-foreign-host  convert a log written on another host
 #   -h, --help        print this text and exit
 #   --version         print the version and exit
 #
-# The hexamind sink needs HX_ENDPOINT and a key (HX_API_KEY or HX_API_KEY_FILE).
+# The hexamind sink needs HX_ENDPOINT and a collection key (HX_API_KEY or HX_API_KEY_FILE).
 # More: https://github.com/roundbird-security/opsbom/blob/main/docs/reference.md#osquery
 #
 # Not printed by --help:
@@ -121,7 +121,7 @@ done
 if [ "$OUT_SET" = "1" ] && [ "$SINK_SET" = "0" ]; then SINK="file"; fi
 # Asset ID format, checked before the log is read
 if [ -n "$ASSET_ID" ] && ! printf '%s' "$ASSET_ID" | grep -qE '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'; then
-  echo "--asset-id: must start with a letter or digit and use [A-Za-z0-9._-], up to 64 chars" >&2; exit 2
+  echo "--asset-id: start with a letter or digit, then use [A-Za-z0-9._-], up to 64 characters" >&2; exit 2
 fi
 ENV_NAME_GIVEN="$ENV_NAME"
 
@@ -135,9 +135,9 @@ warn() { echo "[!] $*" >&2; }
 die()  { echo "[x] $*" >&2; exit 1; }
 has()  { command -v "$1" >/dev/null 2>&1; }
 
-has "$JQ_BIN" || die "jq not found. Set JQ_BIN or install jq"
+has "$JQ_BIN" || die "jq not found; install jq or set JQ_BIN"
 [ -r "$INPUT" ] || die "snapshot log not readable: $INPUT (run osqueryd with osquery-obom.pack.conf, or pass --input)"
-case "$SINK" in stdout|file|hexamind) ;; *) die "--sink must be stdout|file|hexamind" ;; esac
+case "$SINK" in stdout|file|hexamind) ;; *) die "--sink: use stdout, file or hexamind" ;; esac
 [ "$SINK" != "hexamind" ] || [ -n "$HX_ENDPOINT" ] || die "hexamind sink needs HX_ENDPOINT"
 # Returns 0 when upload address $1 may be used: https only, except a loopback host or HX_ALLOW_HTTP=1
 # (test servers). The host is taken after any user@ part, so http://127.0.0.1@example.com is refused.
@@ -221,7 +221,7 @@ SNAP_LINES="$TMPDIR_CONV/lines.ndjson"
 # One host per document: lines are taken from the hostIdentifier of the newest system_info line
 HOST_IDS="$("$JQ_BIN" -s -r '[.[] | (.hostIdentifier // "") | tostring] | unique | length' "$SNAP_LINES")"
 if [ "$HOST_IDS" -gt 1 ]; then
-  [ "$ALLOW_FOREIGN" = "1" ] || die "snapshot log holds lines from $HOST_IDS hosts (hostIdentifier). Pass --allow-foreign-host to convert the host of the newest system_info line"
+  [ "$ALLOW_FOREIGN" = "1" ] || die "snapshot log holds lines from $HOST_IDS hosts (hostIdentifier); pass --allow-foreign-host to convert the host of the newest system_info line"
   "$JQ_BIN" -s -e 'map(select(.name | test("obom_system_info$"))) | length > 0' "$SNAP_LINES" >/dev/null \
     || die "snapshot log holds lines from $HOST_IDS hosts and no system_info line to choose one"
   "$JQ_BIN" -s -c '(map(select(.name | test("obom_system_info$"))) | max_by((.unixTime | tonumber?) // 0) | (.hostIdentifier // "") | tostring) as $h
@@ -231,7 +231,7 @@ fi
 # Newest snapshot of each pack query, keyed by query name without the pack prefix
 "$JQ_BIN" -s 'map(.name |= ((capture("(?<q>obom_(os_version|kernel_info|system_info|platform_info|listening_ports|interface_addresses|iptables|firewall_units|security_processes|security_units|deb_packages|rpm_packages))$") .q) // .)) | group_by(.name) | map(max_by(.unixTime // 0)) | map({key: .name, value: (.snapshot // [])}) | from_entries' "$SNAP_LINES" > "$SNAP" \
   || die "snapshot log parse failed: $INPUT"
-[ "$("$JQ_BIN" 'length' "$SNAP")" != "0" ] || die "no snapshot lines in $INPUT (is the pack scheduled? wait one interval)"
+[ "$("$JQ_BIN" 'length' "$SNAP")" != "0" ] || die "no snapshot lines in $INPUT (check that the pack is scheduled, or wait one interval)"
 log "queries present: $("$JQ_BIN" -r 'keys | join(",")' "$SNAP")"
 
 # Document timestamp: newest unixTime among the snapshot lines, else the current time
@@ -250,9 +250,9 @@ if [ -n "$LOG_HOST" ]; then
 fi
 if [ "$SAME_HOST" != "1" ]; then
   if [ -n "$LOG_HOST" ] && [ "$ALLOW_FOREIGN" != "1" ]; then
-    die "snapshot log is from host '$LOG_HOST', not this host ('$LOCAL_HOST'). Pass --allow-foreign-host to convert it without the machine fingerprint and last patch date"
+    die "snapshot log is from host '$LOG_HOST', not this host ('$LOCAL_HOST'); pass --allow-foreign-host to convert it without the machine fingerprint and last patch date"
   fi
-  warn "log host not confirmed as this host - machine fingerprint and last patch date left out"
+  warn "log host not confirmed as this host; machine fingerprint and last patch date left out"
 fi
 
 # The machine fingerprint and last patch date describe this host, so they are read only for its own log
@@ -274,7 +274,7 @@ case "$HX_ASSET_IMPORTANCE" in
   *) warn "HX_ASSET_IMPORTANCE ignored: use 1-4 (1=low 2=medium 3=high 4=critical) or 0 for not set" ;;
 esac
 PUBLIC_IP_CHECKED=false
-case "$HX_COLLECT_PUBLIC_IP" in ""|0|1) ;; *) warn "HX_COLLECT_PUBLIC_IP ignored: use 1 to check public address presence (default off)" ;; esac
+case "$HX_COLLECT_PUBLIC_IP" in ""|0|1) ;; *) warn "HX_COLLECT_PUBLIC_IP ignored: use 1 to record whether the host has a public address (default off)" ;; esac
 [ "$HX_COLLECT_PUBLIC_IP" = "1" ] && PUBLIC_IP_CHECKED=true
 
 # --- Document assembly ---
@@ -505,7 +505,7 @@ if [ -n "$CS" ]; then
   "$JQ_BIN" --arg cs "$CS" '(.metadata.properties[] | select(.name == "hexamind:obom:checksum") | .value) = $cs' "$OUT_TMP" > "$OUT_TMP.cs" || die "checksum update failed"
   mv -f "$OUT_TMP.cs" "$OUT_TMP"
 else
-  warn "sha256 tool not found - checksum left empty"
+  warn "no SHA-256 tool found (sha256sum, shasum or openssl); checksum left empty"
 fi
 log "components=$("$JQ_BIN" '.components|length' "$OUT_TMP") services=$("$JQ_BIN" -r 'if has("services") then (.services|length|tostring) else "not-measured" end' "$OUT_TMP") firewall=$("$JQ_BIN" -r '.metadata.component.properties[]|select(.name=="hexamind:obom:network.firewallEnabled").value' "$OUT_TMP") publicIp=$("$JQ_BIN" -r '[.metadata.component.properties[]|select(.name=="hexamind:obom:network.publicIpPresent").value] | first // "not-collected"' "$OUT_TMP")"
 
@@ -547,26 +547,26 @@ case "$SINK" in
       HX_API_KEY="$(tr -d '\r\n' < "$HX_API_KEY_FILE")"
     fi
     if [ -z "$HX_API_KEY" ] && [ -n "${CREDENTIALS_DIRECTORY:-}" ] && [ -r "$CREDENTIALS_DIRECTORY/hx_api_key" ]; then HX_API_KEY="$(tr -d '\r\n' < "$CREDENTIALS_DIRECTORY/hx_api_key")"; fi
-    [ -n "$HX_API_KEY" ] || die "hexamind sink needs HX_API_KEY, HX_API_KEY_FILE, or a systemd credential named hx_api_key"
+    [ -n "$HX_API_KEY" ] || die "hexamind sink needs a collection key: HX_API_KEY, HX_API_KEY_FILE or a systemd credential named hx_api_key"
     # No host name (none given, none in the log, or suppressed), no fingerprint and no asset ID: nothing is sent
     HOST_LABEL="$("$JQ_BIN" -r '.metadata.component.name' "$OUT_TMP")"
     if [ -z "$ENV_NAME_GIVEN" ] && { [ "$HOST_LABEL" = "unknown-host" ] || [ "$HOST_LABEL" = "unnamed-host" ]; } && [ -z "$MACHINE_FP" ] && [ -z "$ASSET_ID" ]; then
-      die "not sent: no host name, no machine fingerprint and no asset ID; set --env-name or --asset-id so the receiver can tell hosts apart"
+      die "not uploaded: no host name, no machine fingerprint and no asset ID (set --env-name or --asset-id so that Hexamind Platform can tell hosts apart)"
     fi
-    has openssl || die "openssl not found (needed for payload encryption)"
-    has curl || die "curl not found"
+    has openssl || die "not uploaded: openssl not found (the payload is encrypted with it)"
+    has curl || die "not uploaded: curl not found"
     # curl -H @file needs curl 7.55
     CURL_VER="$(curl --version 2>/dev/null | sed -n '1s/^curl \([0-9]*\)\.\([0-9]*\).*/\1 \2/p')"
     CURL_MAJOR="${CURL_VER%% *}"; CURL_MINOR="${CURL_VER##* }"
     if [ -n "$CURL_VER" ] && { [ "$CURL_MAJOR" -lt 7 ] || { [ "$CURL_MAJOR" -eq 7 ] && [ "$CURL_MINOR" -lt 55 ]; }; }; then
-      die "curl 7.55 or later is needed for the upload"
+      die "not uploaded: the upload needs curl 7.55 or later"
     fi
-    openssl enc -help 2>&1 | grep -q -- '-pbkdf2' || die "openssl 1.1.1 or later is needed for the upload"
+    openssl enc -help 2>&1 | grep -q -- '-pbkdf2' || die "not uploaded: the upload needs OpenSSL 1.1.1 or later"
     SIG_B64=$(_hmac_sha256_b64 "$HX_API_KEY" "$OUT_TMP")
     # The key reaches openssl through the environment of this one command, and curl through a mode 600
     # header file (-H @file); it is on neither command line
     HX_API_KEY="$HX_API_KEY" openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -pass env:HX_API_KEY -in "$OUT_TMP" -out "$TMPDIR_CONV/enc.bin" \
-      || die "payload encryption failed"
+      || die "not uploaded: payload encryption failed"
     openssl base64 -A -in "$TMPDIR_CONV/enc.bin" > "$TMPDIR_CONV/enc.b64"
     : > "$TMPDIR_CONV/resp.txt"
     ( umask 077; printf 'Authorization: Bearer %s\n' "$HX_API_KEY" > "$TMPDIR_CONV/auth_header" )
@@ -579,8 +579,8 @@ case "$SINK" in
     # Server text: printable ASCII only, so no terminal control sequence gets through; first 300 characters
     RESP_TEXT="$(tr -cd '\040-\176' < "$TMPDIR_CONV/resp.txt" | cut -c1-300 || true)"
     if [ "$HTTP_STATUS" = "200" ] || [ "$HTTP_STATUS" = "201" ]; then
-      log "ingest ok (HTTP $HTTP_STATUS): $RESP_TEXT"
+      log "uploaded (HTTP $HTTP_STATUS): $RESP_TEXT"
     else
-      warn "ingest failed (HTTP $HTTP_STATUS): $RESP_TEXT"; exit 1
+      warn "upload failed (HTTP $HTTP_STATUS): $RESP_TEXT"; exit 1
     fi ;;
 esac

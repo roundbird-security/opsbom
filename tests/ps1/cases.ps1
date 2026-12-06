@@ -403,7 +403,7 @@ Test-Case 'failure: not elevated, profiles not readable' (New-Fx $oneRule $appPr
 Test-Case 'failure: rules not readable' (New-Fx $oneRule $appProcs @{ Throw = @{ 'Get-NetFirewallRule' = 'Access denied' } }) $two @($NOPRIV, $NOPRIV) -Fw 'true'
 Test-Case 'failure: one filter kind not readable' (New-Fx $oneRule $appProcs @{ Throw = @{ 'Get-NetFirewallSecurityFilter' = 'Access denied' } }) $two @($NOPRIV, $NOPRIV) -Fw 'true'
 Test-Case 'failure: exception while rules are classified (port number out of range)' (New-Fx @(@{ LocalPort = @('8080') }, @{ LocalPort = @('99999999999') }) $appProcs) @((Tcp 8080 100), (Tcp 9999 100), (Udp 53 100)) @($NOPRIV, $NOPRIV, $UDPV) -Fw 'true' -Warn '^Firewall rules not evaluated'
-Test-Case 'failure: exception while one port is evaluated' (New-Fx $oneRule $appProcs) @((Tcp 8080 100), (Tcp 9999 @('not-a-pid')), (Tcp 7777 100), (Udp 53 100)) @($NOPRIV, $NOPRIV, $NOPRIV, $UDPV) -Warn '^Port allowance not evaluated'
+Test-Case 'failure: exception while one port is evaluated' (New-Fx $oneRule $appProcs) @((Tcp 8080 100), (Tcp 9999 @('not-a-pid')), (Tcp 7777 100), (Udp 53 100)) @($NOPRIV, $NOPRIV, $NOPRIV, $UDPV) -Warn '^inbound allowance of a port not evaluated'
 
 # ---------------------------------------------------------------- options checked before collection, help, piped runs
 # One assertion, counted and reported like a case
@@ -458,7 +458,7 @@ Test-Check 'piped run: restore gives back the caller preference and turns strict
 $hwTries = @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.TryStatementAst] -and $_.Body.Extent.Text -match 'HARDWARE\\DESCRIPTION\\System\\(CentralProcessor|BIOS)' })
 Test-Check 'hardware: both probes set hardware.measured and warn on failure' ($hwTries.Count -eq 2 -and @($hwTries | Where-Object { $_.Body.Extent.Text -match '\$hwProbed = \$true' -and $_.CatchClauses[0].Body.Extent.Text -match 'Write-Warn' }).Count -eq 2)
 Test-Check 'services: registry key of a service read with -LiteralPath' ([System.IO.File]::ReadAllText($Path) -match "Get-ItemProperty -LiteralPath \('HKLM:\\SYSTEM\\CurrentControlSet\\Services\\' \+ \`$svc\.Name\)")
-Test-Check 'output: network path warning present' ([System.IO.File]::ReadAllText($Path) -match 'if \(\$outRemote\) \{ Write-Warn "Output is on a network path: access is not restricted by this script" \}')
+Test-Check 'output: network path warning present' ([System.IO.File]::ReadAllText($Path) -cmatch 'if \(\$outRemote\) \{ Write-Warn "output is on a network path: access is not restricted by this script" \}')
 
 Write-Host "passed $($script:Total - $script:Failed) / $($script:Total)"
 if ($script:Failed -gt 0) { exit 1 }

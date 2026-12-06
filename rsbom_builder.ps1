@@ -24,9 +24,9 @@
 #   -Help              print this text and exit
 #   -Version           print the version and exit
 #
-# Nothing is sent unless HX_ENDPOINT and a key (HX_API_KEY or HX_API_KEY_FILE) are both set.
+# Nothing is uploaded unless HX_ENDPOINT and a collection key (HX_API_KEY or HX_API_KEY_FILE) are both set.
 # After a successful upload the local file is removed.
-# More: upload settings and exit codes are in https://github.com/roundbird-security/opsbom/blob/main/docs/reference.md
+# More: upload settings and exit codes: https://github.com/roundbird-security/opsbom/blob/main/docs/reference.md
 
 # Not printed by -Help. Environment variables: ENV_NAME, ASSET_ID, HX_NO_HOSTNAME=1, HX_NO_FINGERPRINT=1,
 # HX_NO_HARDWARE=1, HX_NO_PROCESS_NAMES=1, HX_COLLECT_SERVICES=1, HX_COLLECT_PUBLIC_IP=1, HX_ASSET_IMPORTANCE.
@@ -122,7 +122,7 @@ if (-not $PSBoundParameters.ContainsKey('NoProcessNames') -and $env:HX_NO_PROCES
 # Asset ID and importance (option or variable) are checked before anything is collected
 $aidCheck = if ($AssetId) { $AssetId.Trim() } else { '' }
 if ($aidCheck -and $aidCheck -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$') {
-    Write-Host "[-] AssetId: start with a letter or digit, then [A-Za-z0-9._-], up to 64 chars" -ForegroundColor Red
+    Write-Host "[-] AssetId: start with a letter or digit, then use [A-Za-z0-9._-], up to 64 characters" -ForegroundColor Red
     if ($PSCommandPath) { exit 2 }
     return
 }
@@ -135,7 +135,7 @@ if ($impCheck -and $impCheck -notin @('0', '1', '2', '3', '4')) {
 
 if ($PSVersionTable.PSVersion.Major -lt 5 -or
     ($PSVersionTable.PSVersion.Major -eq 5 -and $PSVersionTable.PSVersion.Minor -lt 1)) {
-    Write-Host "[-] Requires PowerShell 5.1 or later. Current: $($PSVersionTable.PSVersion)" -ForegroundColor Red
+    Write-Host "[-] PowerShell 5.1 or later is required; this is PowerShell $($PSVersionTable.PSVersion)" -ForegroundColor Red
     if ($PSCommandPath) { exit 1 }
     return
 }
@@ -175,14 +175,14 @@ $isElevated = $false
 try {
     $isElevated = (New-Object System.Security.Principal.WindowsPrincipal([System.Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
 } catch { $isElevated = $false }
-if ($isWow64) { Write-Warn "32-bit PowerShell on 64-bit Windows: the 64-bit registry view is read; firewall rule matching by program is limited." }
-if (-not $isElevated) { Write-Warn "Not elevated: Store apps are listed for the current user only, and other users' software and firewall data may be incomplete." }
+if ($isWow64) { Write-Warn "32-bit PowerShell on 64-bit Windows: the 64-bit registry view is read, and firewall rule matching by program is limited" }
+if (-not $isElevated) { Write-Warn "not elevated: Store apps are listed for the current user only; software of other users and firewall data may be incomplete" }
 
 # Key from HX_API_KEY_FILE when no key is given. The file's access control is not checked here; an
 # unreadable or empty file leaves the run local-only with exit code 0.
 if (-not $ApiKey -and $env:HX_API_KEY_FILE) {
     try { if (Test-Path -LiteralPath $env:HX_API_KEY_FILE -PathType Leaf) { $ApiKey = ([System.IO.File]::ReadAllText($env:HX_API_KEY_FILE)).Trim() } } catch { $ApiKey = '' }
-    if (-not $ApiKey) { Write-Warn "HX_API_KEY_FILE not readable or empty -- saving to file only." }
+    if (-not $ApiKey) { Write-Warn "HX_API_KEY_FILE is not readable or is empty; not uploaded" }
 }
 
 # ---------------------------------------------------------------- registry and fingerprint helpers
@@ -248,7 +248,7 @@ function Get-MachineFingerprint {
 # ---------------------------------------------------------------- OS identity
 # Product name, release and build from HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion. The release
 # is DisplayVersion, else ReleaseId (older builds), else the version string.
-Write-Log "Collecting OS info..."
+Write-Log "collecting OS information"
 
 $osVersion = [System.Environment]::OSVersion.Version
 $osBuildString = "$($osVersion.Major).$($osVersion.Minor).$($osVersion.Build)"
@@ -340,14 +340,14 @@ try {
     if ($latestHotfix -and $latestHotfix.InstalledOn) {
         $lastPatchDate = $latestHotfix.InstalledOn.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
     }
-} catch { Write-Warn "Could not retrieve hotfix info: $($_.Exception.Message)" }
+} catch { Write-Warn "installed hotfixes not read: $($_.Exception.Message)" }
 
 Write-Log "OS: $osProductName $osDisplayVersion (Build $osBuildNumber)"
 
 # ---------------------------------------------------------------- listening ports
 # One entry per protocol and port from Get-NetTCPConnection and Get-NetUDPEndpoint. $openPorts stays
 # $null (ports not measured) when the TCP table cannot be read.
-Write-Log "Collecting open ports..."
+Write-Log "collecting listening ports"
 
 # Rank of a bind address when one port has several sockets: any (3) over one interface (2) over loopback (1)
 function Get-BindRank {
@@ -405,7 +405,7 @@ try {
             bindAddress = $entry.bind
         }
     }
-} catch { Write-Warn "Could not collect ports: $($_.Exception.Message)" }
+} catch { Write-Warn "listening ports not read: $($_.Exception.Message)" }
 
 # UDP has no listening state: Get-NetUDPEndpoint lists every bound socket, client sockets included.
 # Endpoints in the dynamic port range (49152 and up) are not recorded. A UDP failure keeps the TCP result.
@@ -435,10 +435,10 @@ try {
             bindAddress = $entry.bind
         }
     }
-} catch { Write-Warn "Could not collect UDP ports (TCP only): $($_.Exception.Message)" }
+} catch { Write-Warn "UDP ports not read (TCP ports only): $($_.Exception.Message)" }
 
 if (-not $portsProbed) { $openPorts = $null }
-Write-Log ("Open ports: " + $(if ($null -eq $openPorts) { "not measured" } else { $openPorts.Count }))
+Write-Log ("listening ports: " + $(if ($null -eq $openPorts) { "not measured" } else { $openPorts.Count }))
 
 # ---------------------------------------------------------------- inbound allowance per listening port
 # State filled once per run by Initialize-PortAllowance (tests/ps1 re-runs these assignments per case).
@@ -671,7 +671,7 @@ function Initialize-PortAllowance {
     try { Initialize-PortAllowanceRules }
     catch {
         $script:AlwPriv = $false
-        Write-Warn "Firewall rules not evaluated (allowance recorded as unknown): $($_.Exception.Message)"
+        Write-Warn "firewall rules not evaluated (inbound allowance recorded as unknown): $($_.Exception.Message)"
     }
 }
 # Sets the allowance state from the policy, then classifies the enabled inbound rules into AlwRules.
@@ -699,7 +699,7 @@ function Initialize-PortAllowanceRules {
     }
     if ($rules.Count -eq 0) { return }
     if ($rules.Count -gt 5000) {
-        Write-Warn "Firewall rules not evaluated: $($rules.Count) enabled inbound rules (allowance recorded as unknown)"
+        Write-Warn "firewall rules not evaluated: $($rules.Count) enabled inbound rules (inbound allowance recorded as unknown)"
         $script:AlwParsable = $false
         return
     }
@@ -853,7 +853,7 @@ if ($null -ne $openPorts) {
             catch {
                 $alwFailed = $true
                 $script:AlwPriv = $false
-                Write-Warn "Port allowance not evaluated (recorded as unknown): $($_.Exception.Message)"
+                Write-Warn "inbound allowance of a port not evaluated (recorded as unknown): $($_.Exception.Message)"
             }
         }
         if ($null -ne $verdict) { $op.allowance = $verdict.allowance; $op.allowanceReason = $verdict.reason }
@@ -866,11 +866,11 @@ if ($null -ne $openPorts) {
         }
     }
     $openPorts = $annotated
-    Write-Log ("Port inbound allowance: " + $(if ($script:AlwPriv) { "evaluated" } else { "not readable (unknown)" }))
+    Write-Log ("inbound allowance: " + $(if ($script:AlwPriv) { "evaluated" } else { "not readable (unknown)" }))
 }
 
 # ---------------------------------------------------------------- firewall and security agent state
-Write-Log "Collecting security status..."
+Write-Log "collecting firewall and security agent state"
 
 # $null is recorded as unknown. $defenderEnabled becomes network.edrXdrEnabled: Microsoft Defender
 # Antivirus, another antivirus with real-time protection, or a listed endpoint agent service.
@@ -883,18 +883,18 @@ $ipsIdsEnabled = $null
 # mix, an unresolved value or another firewall product
 try {
     $fwPolicy = Get-FwPolicy
-    if ($script:FwForeign) { Write-Warn "Another firewall product or non-enforced rules found (firewall status recorded as unknown)" }
+    if ($script:FwForeign) { Write-Warn "found another firewall product or rules that are not enforced (firewall state recorded as unknown)" }
     elseif ($fwPolicy -eq 'deny') { $firewallEnabled = $true }
     elseif ($fwPolicy -eq 'open') { $firewallEnabled = $false }
-    else { Write-Warn "Firewall status not resolved (recorded as unknown)" }
-} catch { Write-Warn "Firewall status unavailable (recorded as unknown)" }
+    else { Write-Warn "firewall state not resolved (recorded as unknown)" }
+} catch { Write-Warn "firewall state not readable (recorded as unknown)" }
 
 try {
     $defender = Get-MpComputerStatus -ErrorAction Stop
     if ($null -ne $defender -and $defender.AntivirusEnabled -eq $true) {
         $defenderEnabled = $true
     }
-} catch { Write-Warn "Defender status unavailable (falling back to security center)" }
+} catch { Write-Warn "Defender state not readable; Security Center is read instead" }
 
 # Security Center (client Windows only; on Windows Server the query fails and the value stays unknown).
 # Bit 0x1000 of productState is set while real-time protection is on.
@@ -903,7 +903,7 @@ if ($defenderEnabled -ne $true) {
         $avProducts = @(Get-CimInstance -Namespace root\SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction Stop)
         $activeAv = @($avProducts | Where-Object { ($_.productState -band 0x1000) -ne 0 })
         $defenderEnabled = ($activeAv.Count -gt 0)
-    } catch { Write-Warn "Antivirus inventory unavailable (recorded as unknown)" }
+    } catch { Write-Warn "antivirus list not readable (recorded as unknown)" }
 }
 
 # Endpoint agent services: Defender for Endpoint, CrowdStrike Falcon, SentinelOne, Carbon Black, Cylance,
@@ -913,7 +913,7 @@ if ($defenderEnabled -ne $true) {
         $edrServiceNames = @('Sense','CSFalconService','SentinelAgent','CbDefense','CylanceSvc','cyserver','WazuhSvc','ekrn')
         $edrRunning = @(Get-Service -Name $edrServiceNames -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Running' })
         if ($edrRunning.Count -gt 0) { $defenderEnabled = $true }
-    } catch { Write-Warn "Endpoint protection service list unavailable" }
+    } catch { Write-Warn "endpoint protection service list not readable" }
 }
 
 Write-Log ("Firewall: " + $(if ($null -eq $firewallEnabled) { "unknown" } else { $firewallEnabled }) + " / Defender: " + $(if ($null -eq $defenderEnabled) { "unknown" } else { $defenderEnabled }))
@@ -1040,11 +1040,11 @@ if ($CollectPublicIp) {
     } catch { $publicIpPresent = $null; Write-Warn "IP address inventory unavailable (recorded as unknown)" }
     if ($publicIpPresent -ne $true) {
         try { if (Test-CloudPublicAddress) { $publicIpPresent = $true } }
-        catch { Write-Warn "Cloud metadata probe unavailable (public address unchanged)" }
+        catch { Write-Warn "cloud metadata query not available (public address result unchanged)" }
     }
     Write-Log ("Public address present: " + $(if ($null -eq $publicIpPresent) { "unknown" } else { $publicIpPresent }))
 } else {
-    Write-Log "Public address: not collected (use -CollectPublicIp to report it)"
+    Write-Log "public address presence not recorded (-CollectPublicIp records it)"
 }
 
 # Asset importance as recorded: 1-4 become low, medium, high, critical; 0 or empty records nothing
@@ -1061,7 +1061,7 @@ switch ($impRaw) {
 }
 
 # ---------------------------------------------------------------- installed software
-Write-Log "Collecting installed software..."
+Write-Log "collecting installed software"
 
 # Registry Uninstall keys (machine 64-bit and 32-bit views, current user, loaded user profiles under
 # HKEY_USERS), then Store apps. One entry per name and version; $systemComponents stays $null (not
@@ -1113,7 +1113,7 @@ try {
     foreach ($sid in $userSids) {
         try { $uninstallEntries += @(Get-UninstallEntry 'Users' 'Registry64' "$sid\$uninstallKey") } catch { $userHivesUnread++ }
     }
-    if ($userHivesUnread -gt 0) { Write-Warn "User profile software not readable for $userHivesUnread profile(s) (not included)" }
+    if ($userHivesUnread -gt 0) { Write-Warn "user profiles whose software list was not read: $userHivesUnread (not included)" }
 
     foreach ($item in $uninstallEntries) {
         $displayName = ([string]$item['DisplayName']).Trim()
@@ -1141,9 +1141,9 @@ try {
             manager    = 'windows'
         }
     }
-    if ($script:UninstallSkipped -gt 0) { Write-Warn "Uninstall entries not readable: $($script:UninstallSkipped) (not included)" }
+    if ($script:UninstallSkipped -gt 0) { Write-Warn "uninstall entries not readable: $($script:UninstallSkipped) (not included)" }
 } catch {
-    Write-Warn "Could not collect installed software: $($_.Exception.Message)"
+    Write-Warn "installed software not read: $($_.Exception.Message)"
     $componentsProbed = $false
 }
 
@@ -1174,7 +1174,7 @@ if ($componentsProbed) {
 }
 
 if (-not $componentsProbed) { $systemComponents = $null }
-Write-Log ("Installed software: " + $(if ($null -eq $systemComponents) { "not measured" } else { $systemComponents.Count }))
+Write-Log ("installed software: " + $(if ($null -eq $systemComponents) { "not measured" } else { $systemComponents.Count }))
 
 # ---------------------------------------------------------------- hardware
 # CPU from HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0, firmware from HKLM\HARDWARE\DESCRIPTION\System\BIOS
@@ -1202,7 +1202,7 @@ try {
         $cpu.properties = $cpuProps
         $hardwareComponents += $cpu
     }
-} catch { if (-not $NoHardware) { Write-Warn "CPU details unavailable: $($_.Exception.Message)" } }
+} catch { if (-not $NoHardware) { Write-Warn "CPU details not readable: $($_.Exception.Message)" } }
 try {
     $biosReg = Get-ItemProperty -Path 'HKLM:\HARDWARE\DESCRIPTION\System\BIOS' -ErrorAction Stop
     $biosVersion = (Get-RegProp $biosReg 'BIOSVersion').Trim()
@@ -1220,11 +1220,11 @@ try {
         $fw.properties = $fwProps
         $hardwareComponents += $fw
     }
-} catch { if (-not $NoHardware) { Write-Warn "Firmware details unavailable: $($_.Exception.Message)" } }
+} catch { if (-not $NoHardware) { Write-Warn "firmware details not readable: $($_.Exception.Message)" } }
 # -NoHardware: the probes above still run, but nothing from them is written and hardware.measured is false
 if ($NoHardware) {
     $hardwareComponents = @(); $hwProbed = $false
-    Write-Log "Hardware details not recorded (-NoHardware)"
+    Write-Log "hardware details not recorded (-NoHardware)"
 }
 
 # ---------------------------------------------------------------- running services (-CollectServices)
@@ -1268,11 +1268,11 @@ if ($CollectServices) {
                 $systemComponents += [ordered]@{ type = 'application'; name = $vName; version = $vVer; publisher = $vPub; manager = 'service'; running = $true }
             } catch { $svcUnmapped++ }
         }
-    } catch { Write-Warn "Could not collect running services: $($_.Exception.Message)" }
+    } catch { Write-Warn "running services not read: $($_.Exception.Message)" }
 }
 
 # ---------------------------------------------------------------- OBOM document
-Write-Log "Building CycloneDX OBOM JSON..."
+Write-Log "building the CycloneDX OBOM"
 
 $timestamp    = Get-IsoTimestamp
 $serialNumber = "urn:uuid:$(New-Uuid)"
@@ -1384,7 +1384,7 @@ $hostComponent = [ordered]@{
 
 $assetIdClean = if ($AssetId) { $AssetId.Trim() } else { '' }
 if ($assetIdClean -and $assetIdClean -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$') {
-    Write-Warn "Invalid AssetId format - ignored (must start with alphanumeric, [A-Za-z0-9._-], max 64 chars)"
+    Write-Warn "AssetId ignored: start with a letter or digit, then use [A-Za-z0-9._-], up to 64 characters"
     $assetIdClean = ''
 }
 $mfp = if ($NoFingerprint) { @{ Fp = ''; Full = '' } } else { Get-MachineFingerprint }
@@ -1393,11 +1393,11 @@ if ($assetIdClean) { $hostProps += [ordered]@{ name = 'hexamind:obom:asset.id'; 
 if ($mfp.Fp) {
     $hostProps += [ordered]@{ name = 'hexamind:obom:asset.fingerprint'; value = $mfp.Fp }
     if ($mfp.Full) { $hostProps += [ordered]@{ name = 'hexamind:obom:asset.fingerprintFull'; value = $mfp.Full } }
-    Write-Log "Device fingerprint computed"
+    Write-Log "machine fingerprint recorded"
 } elseif ($NoFingerprint) {
-    Write-Log "Device fingerprint not recorded (-NoFingerprint)"
+    Write-Log "machine fingerprint not recorded (-NoFingerprint)"
 } else {
-    Write-Log "Device fingerprint unavailable - matching by environment name"
+    Write-Log "machine fingerprint not available; matching falls back to the environment name"
 }
 if ($assetImportance) { $hostProps += [ordered]@{ name = 'hexamind:obom:asset.importance'; value = $assetImportance } }
 
@@ -1484,26 +1484,26 @@ if (-not $outRemote) { try {
     }
     Set-Acl -LiteralPath $absOut -AclObject $outAcl -ErrorAction Stop
     $outAclApplied = $true
-} catch { Write-Warn "Could not restrict access to the output file: $($_.Exception.Message)" } }
-if ($outRemote) { Write-Warn "Output is on a network path: access is not restricted by this script" }
+} catch { Write-Warn "access to the output file not restricted: $($_.Exception.Message)" } }
+if ($outRemote) { Write-Warn "output is on a network path: access is not restricted by this script" }
 # A write that fails after the ACL was set is retried once on a new file, without the restricted ACL and
 # with a warning. Any other write failure stops the run.
 try {
     [System.IO.File]::WriteAllText($absOut, $rsbomJson, $utf8NoBom)
 } catch {
     if (-not $outAclApplied) { throw }
-    Write-Warn "Output file rewritten without restricted access: $($_.Exception.Message)"
+    Write-Warn "output file rewritten without restricted access: $($_.Exception.Message)"
     Remove-Item -LiteralPath $absOut -Force -ErrorAction SilentlyContinue
     [System.IO.File]::WriteAllText($absOut, $rsbomJson, $utf8NoBom)
 }
 Write-Log ("open-ports=" + $(if ($null -eq $openPorts) { "not-measured" } else { $openPorts.Count }) + ", system-components=" + $(if ($null -eq $systemComponents) { "not-measured" } else { $systemComponents.Count }))
-Write-Host "[+] CycloneDX 1.7 OBOM -> $OutputFile" -ForegroundColor Green
+Write-Host "[+] CycloneDX 1.7 OBOM written to $OutputFile" -ForegroundColor Green
 
 # ---------------------------------------------------------------- upload
 # Every exit from here on clears the key first (Clear-UploadSecret).
 # No computer name, no fingerprint and no asset ID: the receiver cannot tell hosts apart, so nothing is sent
 if (-not $SkipSend -and $ApiKey -and $Endpoint -and $hostName -eq 'unnamed-host' -and -not $mfp.Fp -and -not $assetIdClean) {
-    Write-Warn "Not sent: with -NoHostname and no device fingerprint, set -AssetId so the receiver can tell hosts apart. OBOM saved to $OutputFile."
+    Write-Warn "not uploaded: no computer name, no machine fingerprint and no asset ID (set -AssetId so that Hexamind Platform can tell hosts apart); OBOM saved to $OutputFile"
     Clear-UploadSecret
     Stop-Collector 1
     . $hxRestoreCaller
@@ -1511,10 +1511,10 @@ if (-not $SkipSend -and $ApiKey -and $Endpoint -and $hostName -eq 'unnamed-host'
 }
 if ($SkipSend -or -not $ApiKey -or -not $Endpoint) {
     if (-not $ApiKey) {
-        Write-Log "HX_API_KEY not set -- saving to file only."
-        Write-Log "To send: `$env:HX_API_KEY = 'hx_env_xxxx'; `$env:HX_ENDPOINT = 'https://<server>'; .\rsbom_builder.ps1"
+        Write-Log "HX_API_KEY not set; OBOM saved to the file only"
+        Write-Log "to upload: `$env:HX_API_KEY = 'hx_env_xxxx'; `$env:HX_ENDPOINT = 'https://<server>'; .\rsbom_builder.ps1"
     } elseif (-not $Endpoint -and -not $SkipSend) {
-        Write-Log "HX_ENDPOINT not set -- saving to file only."
+        Write-Log "HX_ENDPOINT not set; OBOM saved to the file only"
     }
     Clear-UploadSecret
     . $hxRestoreCaller
@@ -1526,7 +1526,7 @@ $endpointUri = $null
 $endpointOk = [System.Uri]::TryCreate($Endpoint, [System.UriKind]::Absolute, [ref]$endpointUri) -and (
     $endpointUri.Scheme -eq 'https' -or ($endpointUri.Scheme -eq 'http' -and ($endpointUri.IsLoopback -or $env:HX_ALLOW_HTTP -eq '1')))
 if (-not $endpointOk) {
-    Write-Warn "HX_ENDPOINT must start with https:// (HX_ALLOW_HTTP=1 allows http:// for test servers). Not sent; OBOM saved to $OutputFile."
+    Write-Warn "not uploaded: HX_ENDPOINT must start with https:// (HX_ALLOW_HTTP=1 allows http:// for test servers); OBOM saved to $OutputFile"
     Clear-UploadSecret
     Stop-Collector 1
     . $hxRestoreCaller
@@ -1537,7 +1537,7 @@ if (-not $endpointOk) {
 # The body is base64 of "Salted__", an 8-byte random salt and the AES-256-CBC ciphertext, with key and
 # IV from PBKDF2-SHA256 (600000 iterations) of the key and salt: the same format as the Linux
 # collector's `openssl enc -aes-256-cbc -pbkdf2 -iter 600000` (SHA-256 is the OpenSSL default digest).
-Write-Log "Sending to server ($Endpoint)..."
+Write-Log "uploading to Hexamind Platform ($Endpoint)"
 
 $plainBytes  = [System.Text.Encoding]::UTF8.GetBytes($rsbomJson)
 $apiKeyBytes = [System.Text.Encoding]::UTF8.GetBytes($ApiKey)
@@ -1547,7 +1547,7 @@ $signatureBytes = $hmac.ComputeHash($plainBytes)
 $hmac.Dispose()
 $signatureB64 = [System.Convert]::ToBase64String($signatureBytes)
 
-Write-Log "Encrypting payload..."
+Write-Log "encrypting the payload"
 
 $salt = [byte[]]::new(8)
 $rng  = [System.Security.Cryptography.RandomNumberGenerator]::Create()
@@ -1565,9 +1565,8 @@ try {
         [System.Security.Cryptography.HashAlgorithmName]::SHA256
     )
 } catch {
-    Write-Err "Requires .NET Framework 4.7.2 or later."
-    Write-Warn "Current .NET version: $([System.Environment]::Version)"
-    Write-Warn "RSBOM saved to $OutputFile. You can upload it manually via the Hexamind UI."
+    Write-Err "not uploaded: the upload needs .NET Framework 4.7.2 or later (runtime version $([System.Environment]::Version))"
+    Write-Warn "OBOM saved to $OutputFile; to upload it manually, use Hexamind Platform"
     Clear-UploadSecret
     Stop-Collector 1
     . $hxRestoreCaller
@@ -1595,7 +1594,7 @@ $magicBytes   = [System.Text.Encoding]::ASCII.GetBytes('Salted__')
 $payloadBytes = $magicBytes + $salt + $cipherBytes
 $encryptedB64 = [System.Convert]::ToBase64String($payloadBytes)
 
-Write-Log "Uploading to $Endpoint/api/environments/ingest..."
+Write-Log "POST $Endpoint/api/environments/ingest"
 
 $headers = @{
     'Authorization'        = "Bearer $ApiKey"
@@ -1625,16 +1624,16 @@ try {
             -ErrorAction Stop
     } finally { [System.Net.ServicePointManager]::SecurityProtocol = $tlsBefore }
 
-    Write-Host "[+] Environment registered successfully!" -ForegroundColor Green
+    Write-Host "[+] Environment registered" -ForegroundColor Green
     # Server text reaches the console only through Format-ServerText
     $respMessage = Format-ServerText (Get-RegProp $response 'message')
     $respEnvId   = Format-ServerText (Get-RegProp $response 'environmentId')
     $kc          = Format-ServerText (Get-RegProp $response 'keyConflict')
-    if ($respMessage) { Write-Log "Server: $respMessage" }
+    if ($respMessage) { Write-Log "server message: $respMessage" }
     if ($respEnvId)   { Write-Log "Environment ID: $respEnvId" }
     if ($kc) {
-        Write-Warn "Asset key conflict detected ($kc) - check the warning in the dashboard environment list."
-        Write-Warn "The same asset ID may be assigned to another device, or hardware was replaced/cloned (VM)."
+        Write-Warn "asset key conflict ($kc); see the warning in the environment list"
+        Write-Warn "the same asset ID may be set on another machine, or the hardware was replaced or cloned (VM)"
     }
 
     # The local file is removed only after a successful upload
@@ -1662,8 +1661,8 @@ try {
     if (-not $errBody -and $null -ne $uploadError.ErrorDetails -and $uploadError.ErrorDetails.Message) { $errBody = [string]$uploadError.ErrorDetails.Message }
     if (-not $errBody) { $errBody = [string]$uploadError.Exception.Message }
 
-    Write-Err "Upload failed (HTTP $statusCode): $(Format-ServerText $errBody)"
-    Write-Warn "RSBOM saved to $OutputFile. You can upload it manually via the Hexamind UI."
+    Write-Err "upload failed (HTTP $statusCode): $(Format-ServerText $errBody)"
+    Write-Warn "OBOM saved to $OutputFile; to upload it manually, use Hexamind Platform"
     Clear-UploadSecret
     Stop-Collector 1
     . $hxRestoreCaller

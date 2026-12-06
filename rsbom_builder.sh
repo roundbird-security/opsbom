@@ -10,20 +10,20 @@
 #
 # Usage: bash rsbom_builder.sh [options]        (run as root for complete firewall data)
 #   -o, --output FILE   output path (default: cdx.json; - for standard output) env OUTPUT_FILE
-#   --env-name NAME     name recorded for this host (default: the hostname)    env ENV_NAME
+#   --env-name NAME     name recorded for this host (default: the host name)   env ENV_NAME
 #   --asset-id ID       asset ID: [A-Za-z0-9._-], up to 64 chars               env ASSET_ID
-#   --no-hostname       do not record the hostname                             env HX_NO_HOSTNAME=1
+#   --no-hostname       do not record the host name                            env HX_NO_HOSTNAME=1
 #   --no-fingerprint    do not record the machine fingerprint                  env HX_NO_FINGERPRINT=1
 #   --no-hardware       do not record CPU and firmware details                 env HX_NO_HARDWARE=1
-#   --ports-process     record the process behind each port                    env SUDO_PORTS=1
+#   --ports-process     record the process name behind each port               env SUDO_PORTS=1
 #   --services          also record running systemd services                   env HX_COLLECT_SERVICES=1
 #   --public-ip         also record whether the host has a public address (yes/no only) env HX_COLLECT_PUBLIC_IP=1
 #   -h, --help          print this text and exit
 #   --version           print the version and exit
 #
-# Nothing is sent unless HX_ENDPOINT and a key (HX_API_KEY or HX_API_KEY_FILE) are both set.
+# Nothing is uploaded unless HX_ENDPOINT and a collection key (HX_API_KEY or HX_API_KEY_FILE) are both set.
 # After a successful upload the local file is removed.
-# More: upload settings and exit codes are in https://github.com/roundbird-security/opsbom/blob/main/docs/reference.md
+# More: upload settings and exit codes: https://github.com/roundbird-security/opsbom/blob/main/docs/reference.md
 #
 # Not printed by --help. Each option has an environment variable: OUTPUT_FILE, ENV_NAME, ASSET_ID,
 # HX_NO_HOSTNAME=1, HX_NO_FINGERPRINT=1, HX_NO_HARDWARE=1, SUDO_PORTS=1, HX_COLLECT_SERVICES=1,
@@ -84,7 +84,7 @@ unset BASH_ENV ENV CDPATH PYTHONPATH PYTHONHOME PYTHONSTARTUP PYTHONUSERBASE RUB
 # inherited HOME
 _h="$(awk -F: -v u="$(id -u)" '$3 == u { print $6; exit }' /etc/passwd 2>/dev/null || true)"
 if [ -n "$_h" ]; then export HOME="$_h"; fi
-trap 'echo "[-] Error at line $LINENO: $BASH_COMMAND" >&2' ERR
+trap 'echo "[-] error at line $LINENO: $BASH_COMMAND" >&2' ERR
 log()  { printf '[*] %s\n' "$*" >&2; }
 warn() { printf '[!] %s\n' "$*" >&2; }
 die()  { printf '[-] %s\n' "$*" >&2; exit 1; }
@@ -134,7 +134,7 @@ while [ $# -gt 0 ]; do
 done
 # Asset ID format and output path, checked before anything is collected
 if [ -n "$ASSET_ID" ] && ! printf '%s' "$ASSET_ID" | grep -qE '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'; then
-  printf '[-] --asset-id: must start with a letter or digit and use [A-Za-z0-9._-], up to 64 chars\n' >&2; exit 2
+  printf '[-] --asset-id: start with a letter or digit, then use [A-Za-z0-9._-], up to 64 characters\n' >&2; exit 2
 fi
 if [ "$OUTPUT_FILE" != "-" ] && [ -d "$OUTPUT_FILE" ]; then
   printf '[-] output path is a directory: %s (give a file name)\n' "$OUTPUT_FILE" >&2; exit 2
@@ -171,7 +171,7 @@ if [ -z "$HX_API_KEY" ] && [ -n "${HX_API_KEY_FILE:-}" ]; then
   if [ -f "$HX_API_KEY_FILE" ] && [ -r "$HX_API_KEY_FILE" ] && ! _key_file_ok "$HX_API_KEY_FILE"; then
     HX_KEY_FILE_ERR=1; warn "HX_API_KEY_FILE must be owned by root or the current user and not writable by group or others"
   elif [ -f "$HX_API_KEY_FILE" ] && [ -r "$HX_API_KEY_FILE" ]; then HX_API_KEY="$(tr -d '\r\n' < "$HX_API_KEY_FILE")"; fi
-  if [ -z "$HX_API_KEY" ] && [ "$HX_KEY_FILE_ERR" = "0" ]; then HX_KEY_FILE_ERR=1; warn "HX_API_KEY_FILE not readable or empty"; fi
+  if [ -z "$HX_API_KEY" ] && [ "$HX_KEY_FILE_ERR" = "0" ]; then HX_KEY_FILE_ERR=1; warn "HX_API_KEY_FILE is not readable or is empty"; fi
 fi
 # Trailing slashes are removed; the ingest path is appended at upload time
 HX_ENDPOINT="${HX_ENDPOINT:-}"
@@ -182,7 +182,7 @@ JQ_BIN="${JQ_BIN:-jq}"
 SUDO_BIN="$(command -v sudo || true)"
 SS_BIN="$(command -v ss || true)"
 NETSTAT_BIN="$(command -v netstat || true)"
-if [ -z "$SS_BIN" ] && [ -z "$NETSTAT_BIN" ]; then warn "Neither ss nor netstat found: listening ports are not recorded (install iproute2 or net-tools)."; fi
+if [ -z "$SS_BIN" ] && [ -z "$NETSTAT_BIN" ]; then warn "neither ss nor netstat found; listening ports recorded as not measured (install iproute2 or net-tools)"; fi
 
 # pip and pip3, once each when they are different files
 PIP_BINS=()
@@ -200,14 +200,14 @@ done
 for _cand in "${JQ_BIN:-}" jq /usr/bin/jq /usr/local/bin/jq /snap/bin/jq; do
   if [ -n "$_cand" ] && [ -x "$_cand" ]; then JQ_BIN="$_cand"; break; fi
 done
-command -v "$JQ_BIN" >/dev/null 2>&1 || die "jq not found. Set JQ_BIN or install jq"
+command -v "$JQ_BIN" >/dev/null 2>&1 || die "jq not found; install jq or set JQ_BIN"
 
 # Run through sudo: at exit, a hint with the chown command when the written file is still on disk
 # (owned by root). _OUT_WRITTEN is set to 1 once the output file is written.
 _OUT_WRITTEN=0
 _owner_hint() {
   if [ "$_OUT_WRITTEN" = "1" ] && [ -e "$OUTPUT_FILE" ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ] && [ "$(id -u 2>/dev/null)" = "0" ]; then
-    log "The file is owned by root. To read it as $SUDO_USER: sudo chown $SUDO_USER $OUTPUT_FILE"
+    log "$OUTPUT_FILE is owned by root; to read it as $SUDO_USER, run: sudo chown $SUDO_USER $OUTPUT_FILE"
   fi
   return 0
 }
@@ -246,7 +246,7 @@ else
 fi
 TIMESTAMP_UTC=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-log "Build start (spec=$SPEC_VERSION, out=$OUTPUT_FILE)"
+log "collection started (CycloneDX $SPEC_VERSION, output $OUTPUT_FILE)"
 
 # --- OS identity ---
 # /etc/os-release (shell-compatible by its specification), else lsb_release; kernel from uname
@@ -925,7 +925,7 @@ annotate_port_allowance() {
     mv "${PORT_LINES}.ann" "$PORT_LINES"
   else
     rm -f "${PORT_LINES}.ann"
-    log "Port allowance skipped (port list unparsable); left as not measured"
+    log "inbound allowance not evaluated (port list not parsable); recorded as not measured"
   fi
   return 0
 }
@@ -1486,12 +1486,12 @@ collect_packages
 detect_extras
 collect_open_ports
 annotate_port_allowance
-if [ "$HX_NO_HARDWARE" = "1" ]; then HW_PROBED=0; echo '[]' > "$HBOM_JSON"; log "Hardware details not recorded (--no-hardware)"
-else collect_hardware || { HW_PROBED=0; echo '[]' > "$HBOM_JSON"; warn "Hardware details not collected"; }; fi
-collect_services || { SVC_PROBED=0; : > "$SVC_LINES"; warn "Running services not collected"; }
+if [ "$HX_NO_HARDWARE" = "1" ]; then HW_PROBED=0; echo '[]' > "$HBOM_JSON"; log "hardware details not recorded (--no-hardware)"
+else collect_hardware || { HW_PROBED=0; echo '[]' > "$HBOM_JSON"; warn "hardware details not read"; }; fi
+collect_services || { SVC_PROBED=0; : > "$SVC_LINES"; warn "running services not read"; }
 
 FIREWALL_ENABLED=$(detect_firewall)
-case "$HX_COLLECT_PUBLIC_IP" in ""|0|1) ;; *) warn "HX_COLLECT_PUBLIC_IP ignored: use 1 to collect public address presence (default off)" ;; esac
+case "$HX_COLLECT_PUBLIC_IP" in ""|0|1) ;; *) warn "HX_COLLECT_PUBLIC_IP ignored: use 1 to record whether the host has a public address (default off)" ;; esac
 if [ "$HX_COLLECT_PUBLIC_IP" = "1" ]; then
   PUBLIC_IP_CHECKED=true
   PUBLIC_IP_PRESENT=$(detect_public_ip)
@@ -1592,12 +1592,12 @@ cat "$PORT_LINES" | sed '/^\s*$/d' \
 if [ -z "$ENV_NAME" ]; then ENV_NAME="${ASSET_ID:-unnamed-host}"; fi
 MACHINE_FP=""; MACHINE_FP_FULL=""
 if [ "$HX_NO_FINGERPRINT" = "1" ]; then
-  log "Machine fingerprint not recorded (--no-fingerprint)"
+  log "machine fingerprint not recorded (--no-fingerprint)"
 else
   MACHINE_FP_PAIR="$(compute_machine_fingerprint)"
   MACHINE_FP="${MACHINE_FP_PAIR%% *}"
   case "$MACHINE_FP_PAIR" in *" "*) MACHINE_FP_FULL="${MACHINE_FP_PAIR#* }";; esac
-  [ -z "$MACHINE_FP" ] && log "Machine fingerprint unavailable; matching falls back to the environment name" || log "Machine fingerprint computed"
+  [ -z "$MACHINE_FP" ] && log "machine fingerprint not available; matching falls back to the environment name" || log "machine fingerprint recorded"
 fi
 
 # The OBOM. Package components are included only when an OS package manager was read, services only
@@ -1699,7 +1699,7 @@ if [ -n "$RSBOM_CHECKSUM" ]; then
   "$JQ_BIN" --arg cs "$RSBOM_CHECKSUM" '(.metadata.properties[] | select(.name == "hexamind:obom:checksum") | .value) = $cs' "$TMP_OUTPUT" > "$TMPDIR/cdx.cs.json"
   mv -f "$TMPDIR/cdx.cs.json" "$TMP_OUTPUT"
 else
-  warn "sha256 tool not found (sha256sum/shasum/openssl) - checksum left empty"
+  warn "no SHA-256 tool found (sha256sum, shasum or openssl); checksum left empty"
 fi
 
 sys_n=$("$JQ_BIN" -r '[.components[] | select(.type != "operating-system") | select(((.properties // []) | map(select(.name == "hexamind:obom:bucket" and .value == "system")) | length) > 0)] | length' "$TMP_OUTPUT")
@@ -1713,12 +1713,12 @@ cp "$TMP_OUTPUT" "$RSBOM_PAYLOAD"
 if [ "$OUTPUT_FILE" = "-" ]; then
   OUT_DESC="standard output"
   cat "$TMP_OUTPUT"
-  echo "[+] CycloneDX $SPEC_VERSION OBOM generated at standard output" >&2
+  echo "[+] CycloneDX $SPEC_VERSION OBOM written to standard output" >&2
 else
   OUT_DESC="$OUTPUT_FILE"
   mv -f "$TMP_OUTPUT" "$OUTPUT_FILE"
   _OUT_WRITTEN=1
-  echo "[+] CycloneDX $SPEC_VERSION OBOM generated at $OUTPUT_FILE"
+  echo "[+] CycloneDX $SPEC_VERSION OBOM written to $OUTPUT_FILE"
 fi
 
 # --- Upload ---
@@ -1772,18 +1772,18 @@ _printable() { tr -cd '\040-\176' | cut -c1-300; }
 # Optional upload: HMAC-signed, AES-256 encrypted, to $HX_ENDPOINT/api/environments/ingest.
 # Every refusal below keeps the written file; the exit codes are listed in the header.
 if [ "$HX_KEY_FILE_ERR" = "1" ]; then
-  warn "HX_API_KEY_FILE could not be read. Not sent; OBOM saved to $OUT_DESC."
+  warn "not uploaded: HX_API_KEY_FILE was rejected or not read; OBOM saved to $OUT_DESC"
   exit 1
 fi
 
 if [ -n "${HX_API_KEY:-}" ] && [ -z "${HX_ENDPOINT:-}" ]; then
-  warn "HX_ENDPOINT not set. Skipping auto-send; OBOM saved to $OUT_DESC."
+  warn "not uploaded: HX_ENDPOINT is not set; OBOM saved to $OUT_DESC"
   unset HX_API_KEY
   exit 0
 fi
 
 if [ -n "${HX_API_KEY:-}" ] && ! _upload_endpoint_ok "$HX_ENDPOINT"; then
-  warn "HX_ENDPOINT must start with https:// (HX_ALLOW_HTTP=1 allows http:// for test servers). Not sent; OBOM saved to $OUT_DESC."
+  warn "not uploaded: HX_ENDPOINT must start with https:// (HX_ALLOW_HTTP=1 allows http:// for test servers); OBOM saved to $OUT_DESC"
   unset HX_API_KEY
   exit 1
 fi
@@ -1792,46 +1792,45 @@ case "$HX_ENDPOINT" in [Hh][Tt][Tt][Pp][Ss]://*) UPLOAD_PROTO="=https" ;; *) UPL
 
 # No hostname, no fingerprint and no asset ID: the receiver cannot tell hosts apart, so nothing is sent
 if [ -n "${HX_API_KEY:-}" ] && [ "$ENV_NAME" = "unnamed-host" ] && [ -z "$MACHINE_FP" ] && [ -z "$ASSET_ID" ]; then
-  warn "Not sent: with --no-hostname and no machine fingerprint, set --asset-id so the receiver can tell hosts apart. OBOM saved to $OUT_DESC."
+  warn "not uploaded: no host name, no machine fingerprint and no asset ID (set --asset-id so that Hexamind Platform can tell hosts apart); OBOM saved to $OUT_DESC"
   exit 1
 fi
 if [ -z "${HX_API_KEY:-}" ] && [ -n "${HX_ENDPOINT:-}" ] && [ "$HX_KEY_FILE_ERR" = "0" ]; then
-  warn "HX_ENDPOINT is set but no key (HX_API_KEY or HX_API_KEY_FILE). Not sent; OBOM saved to $OUT_DESC."
+  warn "not uploaded: HX_ENDPOINT is set but no collection key (HX_API_KEY or HX_API_KEY_FILE); OBOM saved to $OUT_DESC"
 fi
 case "$ENV_NAME" in localhost|localhost.localdomain)
-  if [ -z "$ASSET_ID" ]; then warn "Host name is $ENV_NAME and no --asset-id is set: other hosts with this name are hard to tell apart."; fi ;;
+  if [ -z "$ASSET_ID" ]; then warn "host name is $ENV_NAME and --asset-id is not set; hosts with this name are hard to tell apart"; fi ;;
 esac
 if [ -n "${HX_API_KEY:-}" ]; then
   ENDPOINT_LOG="$(_endpoint_for_log "$HX_ENDPOINT")"
-  log "Sending to Hexamind ($ENDPOINT_LOG)..."
+  log "uploading to Hexamind Platform ($ENDPOINT_LOG)"
 
   if ! command -v openssl >/dev/null 2>&1; then
-    warn "openssl not found. Skipping auto-send."
-    warn "Install: apt-get install openssl  or  yum install openssl"
+    warn "not uploaded: openssl not found (apt-get install openssl or yum install openssl); OBOM saved to $OUT_DESC"
     exit 0
   fi
 
   if ! command -v curl >/dev/null 2>&1; then
-    warn "curl not found. Skipping auto-send."
+    warn "not uploaded: curl not found; OBOM saved to $OUT_DESC"
     exit 0
   fi
 
   # Tool versions the upload needs: openssl enc -pbkdf2 (OpenSSL 1.1.1), curl -H @file (curl 7.55)
   if ! openssl enc -help 2>&1 | grep -q -- '-pbkdf2'; then
-    warn "openssl 1.1.1 or later is needed for the upload. Not sent; OBOM saved to $OUT_DESC."
+    warn "not uploaded: the upload needs OpenSSL 1.1.1 or later; OBOM saved to $OUT_DESC"
     exit 1
   fi
   CURL_VER="$(curl --version 2>/dev/null | sed -n '1s/^curl \([0-9]*\)\.\([0-9]*\).*/\1 \2/p')"
   CURL_MAJOR="${CURL_VER%% *}"; CURL_MINOR="${CURL_VER##* }"
   if [ -n "$CURL_VER" ] && { [ "$CURL_MAJOR" -lt 7 ] || { [ "$CURL_MAJOR" -eq 7 ] && [ "$CURL_MINOR" -lt 55 ]; }; }; then
-    warn "curl 7.55 or later is needed for the upload. Not sent; OBOM saved to $OUT_DESC."
+    warn "not uploaded: the upload needs curl 7.55 or later; OBOM saved to $OUT_DESC"
     exit 1
   fi
 
-  log "Signing payload..."
+  log "signing the payload"
   SIGNATURE_B64=$(_hmac_sha256_b64 "$HX_API_KEY" "$RSBOM_PAYLOAD")
 
-  log "Encrypting payload..."
+  log "encrypting the payload"
   ENCRYPTED_TMP="$TMPDIR/hx_encrypted.bin"
   ENCRYPTED_B64_TMP="$TMPDIR/hx_encrypted.b64"
 
@@ -1841,11 +1840,11 @@ if [ -n "${HX_API_KEY:-}" ]; then
        -in "$RSBOM_PAYLOAD" \
        -out "$ENCRYPTED_TMP" \
      || ! openssl base64 -A -in "$ENCRYPTED_TMP" > "$ENCRYPTED_B64_TMP"; then
-    warn "Payload encryption failed. Not sent; OBOM saved to $OUT_DESC."
+    warn "not uploaded: payload encryption failed; OBOM saved to $OUT_DESC"
     exit 1
   fi
 
-  log "Uploading to $ENDPOINT_LOG/api/environments/ingest..."
+  log "POST $ENDPOINT_LOG/api/environments/ingest"
   HTTP_RESPONSE_TMP="$TMPDIR/hx_response.txt"
   HX_HDR_TMP="$TMPDIR/hx_auth_header"
   : > "$HTTP_RESPONSE_TMP"
@@ -1875,18 +1874,18 @@ if [ -n "${HX_API_KEY:-}" ]; then
     if [ -n "$RESP_NAME" ]; then log "Environment: '${RESP_NAME}' (${RESP_ACTION:-registered})"; fi
     if [ -n "$RESP_ID" ]; then log "Environment ID: ${RESP_ID}"; fi
     if [ "$RESP_ACTION" = "updated" ] && [ -n "$RESP_NAME" ] && [ -z "$ASSET_ID" ] && [ "$RESP_NAME" != "$ENV_NAME" ]; then
-      warn "The receiver matched an existing environment named '${RESP_NAME}'; this host reported '$(printf '%s' "$ENV_NAME" | _printable)'. If these are two machines (a cloned image), give each its own --asset-id."
+      warn "Hexamind Platform matched this host to the existing environment '${RESP_NAME}' (this host reported '$(printf '%s' "$ENV_NAME" | _printable)'); if these are two machines, such as a cloned image, give each its own --asset-id"
     fi
     if [ -n "$KEY_CONFLICT" ]; then
-      warn "Asset key conflict (${KEY_CONFLICT}). Check the warning in the environment list."
-      warn "The same asset ID may be set on another machine, or the hardware was replaced or cloned (VM)."
+      warn "asset key conflict (${KEY_CONFLICT}); see the warning in the environment list"
+      warn "the same asset ID may be set on another machine, or the hardware was replaced or cloned (VM)"
     fi
     [ "$OUTPUT_FILE" = "-" ] || rm -f "$OUTPUT_FILE"
   else
-    warn "Upload failed (HTTP $HTTP_STATUS). OBOM saved to $OUT_DESC."
+    warn "upload failed (HTTP $HTTP_STATUS); OBOM saved to $OUT_DESC"
     RESP_TEXT=$(_printable < "$HTTP_RESPONSE_TMP" || true)
-    warn "Response: ${RESP_TEXT:-(no response)}"
-    warn "You can upload the file manually via the Hexamind UI."
+    warn "server response: ${RESP_TEXT:-(none)}"
+    warn "to upload the file manually, use Hexamind Platform"
     exit 1
   fi
 fi

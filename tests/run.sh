@@ -40,7 +40,7 @@ awk '
   /^(PKGS|PORTS|HW|SVC)_PROBED=/ { print }
 ' "$BUILDER" > "$LIB"
 # The extract must hold definitions only: stop if the builder's main body came along
-if grep -qE '^(collect_packages$|log "Build start|TMPDIR=)' "$LIB"; then echo "function extract failed (awk)" >&2; exit 2; fi
+if grep -qE '^(collect_packages$|log "collection started|TMPDIR=)' "$LIB"; then echo "function extract failed (awk)" >&2; exit 2; fi
 
 # Common head of every case: same shell options as the builder, stub commands as functions
 cat > "$WORK/prelude.sh" <<'EOF'
@@ -319,7 +319,7 @@ a="$(SUDO_USER=alice _OUT_WRITTEN=1 _owner_hint)"
 b="$(SUDO_USER=alice _OUT_WRITTEN=0 _owner_hint)"
 c="$(SUDO_USER=root _OUT_WRITTEN=1 _owner_hint)"
 rm -f "$OUTPUT_FILE"; d="$(SUDO_USER=alice _OUT_WRITTEN=1 _owner_hint)"
-[ "$a" = "The file is owned by root. To read it as alice: sudo chown alice $OUTPUT_FILE|" ] && a=hint
+[ "$a" = "$OUTPUT_FILE is owned by root; to read it as alice, run: sudo chown alice $OUTPUT_FILE|" ] && a=hint
 echo "$a|$b|$c|$d"
 EOF
 
@@ -535,19 +535,19 @@ check "converter: no hostname, no fingerprint, no asset ID is not uploaded (exit
 $CONV
 mklog "\$HOSTN"
 rc=0; HX_API_KEY=k HX_ENDPOINT=https://192.0.2.1 bash "\$CONVERTER" --input "\$SBX/snap.log" --sink hexamind --no-hostname --no-fingerprint 2>"\$SBX/g.err" || rc=\$?
-grep -c 'not sent' "\$SBX/g.err"; exit \$rc
+grep -c 'not uploaded: no host name' "\$SBX/g.err"; exit \$rc
 EOF
 check "converter: a log without system_info (no host name) is not uploaded (exit 1)" "1 [exit 1]" <<EOF
 grep -v obom_system_info "\$FX/osquery-snapshot.log" > "\$SBX/snap.log"
 curl() { echo 000; }; export -f curl
 rc=0; HX_API_KEY=k HX_ENDPOINT=https://192.0.2.1 bash "\$CONVERTER" --input "\$SBX/snap.log" --sink hexamind 2>"\$SBX/g.err" || rc=\$?
-grep -c 'not sent' "\$SBX/g.err"; exit \$rc
+grep -c 'not uploaded: no host name' "\$SBX/g.err"; exit \$rc
 EOF
 check "converter: the same log with --env-name is uploaded" "1 0" <<EOF
 grep -v obom_system_info "\$FX/osquery-snapshot.log" > "\$SBX/snap.log"
 curl() { case "\$1" in --version) echo "curl 8.5.0 (x86_64-pc-linux-gnu)" ;; *) echo 200 ;; esac; }; export -f curl
 rc=0; HX_API_KEY=k HX_ENDPOINT=https://192.0.2.1 bash "\$CONVERTER" --input "\$SBX/snap.log" --sink hexamind --env-name web-01 2>"\$SBX/g.err" || rc=\$?
-echo "\$(grep -c 'ingest ok' "\$SBX/g.err") \$rc"
+echo "\$(grep -c 'uploaded (HTTP 200)' "\$SBX/g.err") \$rc"
 EOF
 check "converter: curl older than 7.55 is refused before the upload" "1 [exit 1]" <<EOF
 $CONV
@@ -608,7 +608,7 @@ printf '%s %s' "$(grep -c '^After a successful upload the local file is removed\
 EOF
 check "builder: an invalid --asset-id exits 2 before anything is collected" "1 [exit 2]" <<'EOF'
 rc=0; HX_NO_HARDWARE=yes bash "$BUILDER" --asset-id 'bad id' 2>"$SBX/e" || rc=$?
-grep -c -e '--asset-id: must start' "$SBX/e"; exit $rc
+grep -c -e '--asset-id: start with a letter or digit' "$SBX/e"; exit $rc
 EOF
 check "builder: an output path that is a directory exits 2 before anything is collected" "1 [exit 2]" <<'EOF'
 rc=0; HX_NO_HARDWARE=yes bash "$BUILDER" -o "$SBX" 2>"$SBX/e" || rc=$?
