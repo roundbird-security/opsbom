@@ -26,7 +26,7 @@
 
 <p align="center">
   한국어 안내: 서버 운영 명세서(OBOM) 수집기와 KISA 상세가이드를 참고한 Linux·Windows 서버 보안 설정 자동 점검 스크립트 ·
-  <a href="README.ko.md">README.ko.md</a> · <a href="posture/README.ko.md">점검 스크립트 안내</a>
+  <a href="#한국어-요약">요약</a> · <a href="README.ko.md">README.ko.md</a> · <a href="posture/README.ko.md">점검 스크립트 안내</a>
 </p>
 
 <p align="center">
@@ -34,18 +34,29 @@
        alt="opsbom in three steps: collect the host, check whether a package is installed, list listening ports with bind scope and inbound allowance">
 </p>
 
-An SBOM describes what went into a build. An OBOM describes what a host actually runs. When a
-vulnerability is disclosed, the OBOM answers two questions: which hosts have the package
-installed, and what those hosts listen on.
+An SBOM describes what went into a build. An OBOM describes what a host runs. When a vulnerability
+is disclosed, the OBOM shows which hosts have the package installed and which ports those hosts
+listen on.
 
-- **No agent.** The script runs once, writes one file and exits. Nothing is installed.
-- **Nothing is sent by default.** There is no telemetry and no default server.
-- **No IP addresses in the output.** The host's IP addresses and raw machine identifiers are not written to the OBOM.
-- **Unknown stays unknown.** A value that could not be read is recorded as `unknown` or marked as not measured, not as `0` or an empty list.
-  Security agent detection is a name match; the [reference](docs/reference.md#security-agent-state) says what `false` means there.
+- No agent. The script runs once, writes one file and exits. It installs nothing.
+- Nothing is sent by default. There is no telemetry and no default server.
+- No IP addresses in the output. The host's IP addresses and raw machine identifiers are not written to the OBOM.
+- A value that could not be read is recorded as `unknown` or marked as not measured, never as `0` or an empty list.
+  Security agent detection is a name match. The [reference](docs/reference.md#security-agent-state) explains what `false` means there.
 
-opsbom is maintained by RoundBird, which also sells Hexamind Platform; uploading to it is optional and off by default.
-`rsbom_builder` is the historical file name of the collector, and `hexamind:obom:` is the namespace of its output properties.
+RoundBird maintains opsbom and also sells Hexamind Platform. Uploading to Hexamind Platform is optional and off by default.
+The collector keeps its earlier file name, `rsbom_builder`. `hexamind:obom:` is the namespace of its output properties.
+
+## 한국어 요약
+
+opsbom은 Linux와 Windows 서버의 운영 명세서(OBOM)를 수집하는 오픈소스 스크립트입니다.
+수집기를 한 번 실행하면 설치 패키지, 열린 포트, 방화벽 상태를 CycloneDX 1.7 파일 하나에 기록합니다.
+취약점이 공개되면 수집한 OBOM 파일에서 해당 패키지가 설치된 서버와 각 서버의 열린 포트를 조회해 영향 서버를 확인합니다.
+`posture/` 디렉터리의 서버 보안 설정 자동 점검 스크립트는 Linux, Windows Server, Windows 10과 11의 설정을 변경하지 않고 점검합니다.
+점검 스크립트는 KISA 상세가이드를 참고한 자동 점검 스크립트이며, 참고한 가이드는 「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」입니다.
+opsbom은 KISA나 그 밖의 기관이 검토하거나 보증한 소프트웨어가 아니며, 점검 결과는 법령이나 평가 제도에 따른 판정이 아닙니다.
+
+[README.ko.md](README.ko.md) · [점검 스크립트 안내](posture/README.ko.md)
 
 ## Quick start
 
@@ -63,7 +74,7 @@ curl -fsSLO $BASE/rsbom-dist-pubkey.pem
 ```
 
 The result is `cdx.json`, owned by root when run through `sudo`. Without root, firewall values are mostly `unknown`
-([details](docs/reference.md#privileges-on-linux)).
+([details](docs/reference.md#privileges-on-linux)). The Linux collector needs jq (on CentOS 7, only from EPEL).
 
 **Windows** (PowerShell 5.1 or later, elevated console). The script runs only if its SHA-256 hash
 matches the `SHA256SUMS` of the same release.
@@ -78,10 +89,10 @@ if ((Get-FileHash rsbom_builder.ps1 -Algorithm SHA256).Hash -eq $want) {
 } else { Write-Error 'SHA-256 mismatch: do not run this file' }
 ```
 
-The result is `obom_windows.json`. This is a hash check, not a signature check; to verify the
-signature too, see [Verifying a release](#verifying-a-release).
+The result is `obom_windows.json`. This checks the hash, not the signature. To verify the
+signature, see [Verifying a release](#verifying-a-release).
 
-**Read the result** with `jq`:
+Read the result with `jq`:
 
 ```sh
 # Which OpenSSL packages are installed here, and which builds?
@@ -101,6 +112,8 @@ Ubuntu); without it, leave out `| column -t` and the output is tab-separated. Pr
 only with `--ports-process`. `ports=not-measured` means that the listening ports could not be read,
 for example because neither `ss` nor `netstat` is installed.
 
+The scripts were tested in containers and virtual machines, not on production, domain-joined or EDR-protected hosts ([Tested platforms](docs/reference.md#tested-platforms)).
+
 ## What it collects
 
 | Item | Linux | Windows |
@@ -119,7 +132,7 @@ are out of scope.
 
 Each port gets an inbound allowance: `blocked`, `restricted`, `open-any` or `unknown`. The value
 describes the host firewall rules the collector could read. It says nothing about cloud security
-groups, upstream firewalls or NAT, and rulesets the collector cannot evaluate give `unknown`.
+groups, upstream firewalls or NAT. Rulesets the collector cannot evaluate give `unknown`.
 Security agent state is a match against a fixed list of product names, not a product inventory.
 The rules and their limits are in the [reference](docs/reference.md#inbound-allowance).
 
@@ -147,11 +160,11 @@ sudo bash rsbom_builder.sh -o srv.json --asset-id srv-01 --no-hostname --no-fing
 
 The OS version, kernel version, packages, ports, firewall state and last patch date cannot be
 turned off. Each is recorded when the host provides it. All options, their environment variables
-and exit codes are in the [reference](docs/reference.md#options). Running on many hosts is
-described in [Running on many hosts](docs/reference.md#running-on-many-hosts).
+and exit codes are in the [reference](docs/reference.md#options). For scheduled runs and fleets, see
+[Running on many hosts](docs/reference.md#running-on-many-hosts).
 
-**osquery.** Hosts that already run osquery can use the pack and converter in `obom/` instead of
-the collector ([reference](docs/reference.md#osquery)).
+Hosts that already run osquery can use the pack and converter in `obom/` instead of the collector
+([reference](docs/reference.md#osquery)).
 
 ## Posture checks
 
@@ -183,19 +196,19 @@ Items, output, report tool and known limitations: [posture/README.md](posture/RE
 
 ## Send results to Hexamind Platform
 
-Optional. opsbom works on its own. With an upload address and a collection key, the collector
-sends the OBOM to [Hexamind Platform](https://roundbird.io/en/product/hexamind-ai) by RoundBird,
-which uses it to prioritize vulnerabilities for the environment the host belongs to.
+Uploading is optional. With an upload address and a collection key, the collector uploads the
+OBOM to [Hexamind Platform](https://roundbird.io/en/product/hexamind-ai) by RoundBird, which uses
+it to prioritize vulnerabilities for the environment the host belongs to.
 
 ```sh
 HX_API_KEY_FILE=/etc/opsbom/key HX_ENDPOINT=https://<Hexamind address> bash rsbom_builder.sh
 ```
 
-The key file holds only the collection key. It must be a regular file owned by root or the user
-who runs the collector, and not writable by group or others (for example mode 600). A key typed on the command line stays in the
-shell history. Uploads happen only when both values are set. A result with no host name, no fingerprint and no
-asset ID is not uploaded. Settings and exit codes:
-[reference](docs/reference.md#upload-to-hexamind-platform).
+The key file holds only the collection key. It must be a regular file owned by root or by the user
+who runs the collector, and not writable by group or others (for example mode 600). A key typed on
+the command line stays in the shell history. The collector uploads only when both values are set.
+A result with no host name, no fingerprint and no asset ID is not uploaded. Settings and exit
+codes are in the [reference](docs/reference.md#upload-to-hexamind-platform).
 
 ## Verifying a release
 
@@ -209,26 +222,9 @@ openssl pkey -pubin -in rsbom-dist-pubkey.pem -outform DER | openssl dgst -sha25
 openssl dgst -sha256 -verify rsbom-dist-pubkey.pem -signature <file>.sig <file>
 ```
 
-## Requirements
-
-| Script | Required | For upload |
-|---|---|---|
-| Linux collector | bash 4.2, jq 1.5; for listening ports `ss` (iproute2) or `netstat` (net-tools) | OpenSSL 1.1.1, curl 7.55 |
-| Windows collector | PowerShell 5.1 | .NET Framework 4.7.2 |
-| osquery converter | osquery, bash, jq | OpenSSL 1.1.1, curl 7.55 |
-| Posture checker | bash 4.2, coreutils, grep, sed, awk and find (Linux), Windows PowerShell 5.1 (Windows) | does not upload |
-| Posture report | Python 3, standard library only | does not upload |
-
-Versions are minimums. Without `ss` and `netstat` the collector warns and records listening ports
-as not measured. Every host that runs the Linux collector needs jq; on CentOS 7, jq is in EPEL
-only. Checking a release with the commands in [Quick start](#quick-start) needs OpenSSL and curl,
-which minimal container images do not include. [Tested platforms](docs/reference.md#tested-platforms) lists where each
-script was run. Tests ran in containers and virtual machines, not on production, domain-joined
-or EDR-protected hosts.
-
 ## Contributing and security
 
-Issues and pull requests are welcome; commits need a DCO sign-off
+Issues and pull requests are welcome. Commits need a DCO sign-off
 ([CONTRIBUTING.md](CONTRIBUTING.md)). Report vulnerabilities privately as described in
 [SECURITY.md](SECURITY.md). The [code of conduct](CODE_OF_CONDUCT.md) applies to issues and pull
 requests.

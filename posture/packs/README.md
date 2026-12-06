@@ -102,9 +102,9 @@ c_ACME-2026-0001() {
 ```
 
 `apache_conf` stands for a helper function in `linux/lib/` of the same pack. The header is the copyright line and
-the SPDX line of the pack license. The header
-`# Copyright 2026 RoundBird Inc.` / `# SPDX-License-Identifier: Apache-2.0` is dropped from the built checker,
-because the checker starts with it; any other header stays in the built checker above the code it covers.
+the SPDX line of the pack license. The header `# Copyright 2026 RoundBird Inc.` /
+`# SPDX-License-Identifier: Apache-2.0` is dropped from the built checker, because the checker starts with it. Any
+other header stays in the built checker above the code it covers.
 
 **`meta.tsv`**: the column header and one row.
 
@@ -133,9 +133,10 @@ Results show them as `refs` (`{"<framework>": ["<ref>", ...]}`). The official pa
 
 **`windows/vars.txt`**: names of the script-level variables (`$NAME = ...` at column 0 in a fragment of the pack)
 that items read. Every name in it is assigned at column 0 in a fragment of the pack, and every such assignment is
-listed. A name listed by two selected packs stops the build, and so does a reserved name ("Reserved variables"). The items run one after another in one runspace;
-after an item exceeds its time limit, the runspace is replaced. The runspace receives the variables of the core and
-the variables named in the `vars.txt` files of the built packs; another script-level variable is `$null` there.
+listed. A name listed by two selected packs stops the build, and so does a reserved name ("Reserved variables").
+The items run one after another in one runspace. After an item exceeds its time limit, the runspace is replaced.
+The runspace receives the variables of the core and the variables named in the `vars.txt` files of the built packs.
+Any other script-level variable is `$null` there.
 
 ## Item contract
 
@@ -331,7 +332,7 @@ throwaway host before building a checker for real hosts.
 
 - `license` in `pack.tsv` is the license of the whole pack; every fragment carries its SPDX line.
 - Packs in this repository are licensed under Apache-2.0 (`CONTRIBUTING.md`). A pack in another repository
-  may use another license; check that it allows you to distribute the checker you build from it.
+  may have another license. Check that it allows you to distribute the checker you build from it.
 - Do not copy text, item names or identifiers from a guide or benchmark unless its terms allow it, and name the
   document in `source`. The official pack `kisa-2026` uses the item codes, Korean item names and importance
   grades of the KISA guide, and its own check logic and texts (`NOTICE`, `catalog/README.md`).

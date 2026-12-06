@@ -13,7 +13,7 @@ The rows of the three `kisa-*.tsv` files live in the item metas of the packs
 (`packs/<pack>/<platform>/items/<ID>/meta.tsv`). Each generated file has the head comments of `aggregates.txt`,
 then the column header of `meta.tsv` (`id`, `severity`, `category`, `policy`, `control`, `risk`, `title_en`,
 `title_ko`, `criterion_ko`, `note_ko`, `risk_reason_ko`, `flags`) and one row per item, with `-` for empty flags.
-The files are aggregates for the report and are not edited by hand. The report tool uses their texts only for
+The files are aggregates for the report. Do not edit them by hand. The report tool uses their texts only for
 results of the official packs `kisa-2026` and `opsbom-x` from a checker that recorded `tool.build.official: true`,
 and for results of release 1.0.0.
 
@@ -47,9 +47,9 @@ Take the first tier whose question is answered yes:
 | Medium | Does it change what particular accounts, groups, privileges, scheduled jobs or clients can do? Must use be confirmed before applying? Does it need a package update or a service restart? Does it delete data? |
 | Low | Does it apply from the next event (next password change, next login), or change only permissions, wording or records of administrative files, and can it be undone at once by restoring the file? |
 
-An item's risk is its control's default unless the item row says otherwise and why
-(`risk_reason_ko` explains the impact for every item). The tier is for a typical host where the item
-fails and the standard fix is applied; adjust per asset in the apply plan (for example NFS on a NAS).
+An item's risk is the default of its control unless the item row sets another value.
+`risk_reason_ko` explains the impact for every item. The tier describes a typical host where the item
+fails and the standard fix is applied. Adjust it per asset in the apply plan (for example NFS on a NAS).
 A fix that takes effect at a later event (the next password change or login, the end of a password age) is
 medium, not low, when from then on it stops particular accounts, scheduled jobs, scripts or clients (U-02, U-12,
 U-55). Narrowing which particular accounts or hosts one service admits or trusts (root login U-01 and U-57, the FTP
@@ -69,10 +69,10 @@ The checker only reports the tier (`risk` in each result, `--risk` to select); i
 
 ## How to cite it
 
-No primary standard defines a three-tier operational-impact classification, so this is our own
-classification. Cite it as "an operational-impact classification defined with reference to the common practice
-of grouping hardening settings into tiers by their expected impact on operations, NIST SP 800-128 §3.2.2, and
-NIST SP 800-53 Rev.5 CM-3(2), CM-4 and SI-2". Do not equate a tier with a level or profile of a published
+No primary standard defines a three-tier operational-impact classification. This classification is
+defined by this project. Cite it as "an operational-impact classification defined with reference to NIST SP 800-128
+§3.2.2 (testing secure configurations for their functional impact before production) and §3.3.2 (pre-approved
+changes), and NIST SP 800-53 Rev.5 CM-3(2), CM-4 and SI-2". Do not equate a tier with a level or profile of a published
 hardening benchmark, and do not write "NIST high" or equate a tier with a severity category of a weakness (such a
 category rates the severity of a weakness, not the impact of its fix).
 NIST SP 800-70 Rev.4 was withdrawn on 2026-05-08; cite Rev.5.

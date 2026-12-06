@@ -2,6 +2,11 @@
 
 Read-only configuration check for Linux and Windows hosts, with a report over many hosts. [한국어](README.ko.md)
 
+한국어 요약: opsbom posture는 Linux, Windows Server, Windows 10과 11의 보안 설정을 읽기 전용으로 점검하는 서버 보안 설정 자동 점검 스크립트입니다.
+U, W, PC 항목은 KISA 상세가이드를 참고한 자동 점검이며, 참고한 가이드는 「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」입니다.
+결과 상태는 PASS, FAIL, MANUAL, NA, ERROR이며, 읽지 못한 값은 PASS로 판정하지 않고 MANUAL로 기록합니다.
+스크립트가 직접 여는 네트워크 연결은 없으며, KISA나 그 밖의 기관이 발행, 검토, 보증한 도구가 아닙니다.
+
 > **Notice.** Automated checks written with reference to the KISA guide
 > (KISA 상세가이드를 참고한 자동 점검 스크립트). opsbom posture is not issued, reviewed or endorsed by
 > KISA or any other authority. A result is the outcome of an automated check on one host at one time.
@@ -17,12 +22,12 @@ Read-only configuration check for Linux and Windows hosts, with a report over ma
 | `src/` | core fragments of the two checkers (`src/linux/parts/`, `src/windows/parts/`, `assembly.txt`) and the result identifiers and notices of the official packs (`src/linux/identity.tsv`, `src/windows/identity.tsv`) | |
 | `packs/` | check packs: the items, their catalog rows and profiles ([packs/README.md](packs/README.md)) | |
 | `tools/build_posture.py` | generator: builds the two checkers, the catalog files and the test expect files from `src/` and `packs/` | the generated files |
-| `tools/build_catalog.py` | runs `tools/build_posture.py`; with `--check`, prints the item and control counts when every generated file is current | the generated files |
+| `tools/build_catalog.py` | runs `tools/build_posture.py`; `--check` also prints the item and control counts when every generated file is current | the generated files |
 | `tools/posturectl.py` | build-machine tool: list, add, remove, verify and lint packs, build a checker from a pack selection, create a pack or an item | `packs/`, `packs.lock`, its output directory |
 | `schema/posture-result.schema.json` | contract of `results.json` | |
 
-opsbom posture only reads and reports. It contains no tool that changes a host, and the opsbom collector
-(`rsbom_builder.sh`, `rsbom_builder.ps1`) does not call it. The tools under `tools/` run on a build machine; a
+opsbom posture only reads and reports. It contains no tool that changes a host. The opsbom collector
+(`rsbom_builder.sh`, `rsbom_builder.ps1`) does not call it. The tools under `tools/` run on a build machine. A
 checked host needs only the checker file.
 
 ## What is checked
@@ -34,12 +39,12 @@ checked host needs only the checker file.
 - **Source of the items**: the U-, W- and PC- items are written with reference to the 2026 edition of the
   KISA critical information infrastructure technical vulnerability analysis and evaluation guide
   (「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」, Ministry of Science and ICT and
-  KISA). Item codes, Korean item names and importance grades follow that guide. The check logic, the
+  KISA, posted on the KISA website on 2025-12-24). Item codes, Korean item names and importance grades follow that guide. The check logic, the
   English titles and every criterion text are written by RoundBird; they are not the guide's wording.
 - **Unknown stays unknown**: anything that could not be read or decided is `MANUAL`, never `PASS`.
 - **Host services only** (Linux): processes of containers running on the host are not counted as host
-  services. An open port counts for a service only when its owning process is that service; without
-  root the owner cannot be read and the item is `MANUAL`.
+  services. An open port counts for a service only when its owning process is that service. Without
+  root the owner is not readable, and the item is `MANUAL`.
 
 ## Behaviour on the host
 
@@ -50,19 +55,19 @@ checked host needs only the checker file.
   Linux: package managers run in simulation with cache, lock and planner-log writes disabled; rpm
   queries run as an unprivileged user; firewall rules are read only when the kernel module is already
   loaded; `timedatectl` is not called (it would start a service over D-Bus).
-- They make no network connection of their own. On a Windows domain member, translating a SID to a name may
-  reach a domain controller, and a path on a network share (for example a redirected AppData folder or an
-  FTP home directory given as a UNC path) is read over the network; on Linux, owner and account lookups go
-  through the name service the host uses (for example SSSD or LDAP), and a home directory on an automounted
-  network file system is mounted when it is checked.
+- They make no network connection of their own. The operating system may still use the network:
+  - Windows domain member: translating a SID to a name may reach a domain controller. A path on a network share
+    (for example a redirected AppData folder or an FTP home directory given as a UNC path) is read over the network.
+  - Linux: owner and account lookups go through the name service of the host (for example SSSD or LDAP). A home
+    directory on an automounted network file system is mounted when it is checked.
 - They ask for the lowest CPU priority (Linux: also the lowest I/O priority).
-- **What the tests show**: in containers of the six Linux images below, `docker diff` shows no change
-  outside the output directory (root, `--full`, and a normal user). In one container booted with
+- **What the tests show**: in containers of the six Linux images of `tests/run-tests.sh`, `docker diff` shows no
+  change outside the output directory (root, `--full`, and a normal user). In one container booted with
   systemd, no unit changed state and no file appeared under `/run` or `/tmp` during a run
-  (`tests/systemd-test.sh`). On Windows VMs, a digest of security settings is identical before and after
-  and the NTFS change journal shows no file written outside the output directory, apart from a list of
-  writes that Windows and the PowerShell host make on their own (caches in the user profile, event logs;
-  `tests/win/usn-diff.ps1`). A real production host has more moving parts than these tests.
+  (`tests/systemd-test.sh`). On Windows VMs, a digest of security settings is identical before and after a run.
+  The NTFS change journal shows no file written outside the output directory, apart from writes that Windows and
+  the PowerShell host make on their own: caches in the user profile and event logs (`tests/win/usn-diff.ps1`).
+  A production host has more moving parts than these tests.
 
 ## What reaches the output
 
@@ -80,20 +85,23 @@ checked host needs only the checker file.
 | `stderr.log`, when an item wrote to stderr (addresses masked) | |
 
 Host names inside evidence lines are kept unless `--mask-hostname` is given. That option replaces
-this host's name with `<host>` and records `maskHostname: true` in `results.json`; it needs
+this host's name with `<host>` and records `maskHostname: true` in `results.json`. It needs
 `--asset-id`, because the result is otherwise keyed by the host name. The names replaced are the
-host name, its first label and the fully qualified name (Linux: as written in `/etc/hostname` or in the
-`/etc/hosts` entries of this host, without a name lookup; Windows: the DNS host name and domain), in any
-letter case and only where they stand alone. A common word used as the host name is replaced
+host name, its first label and the fully qualified name, in any letter case and only where they stand alone.
+Linux takes them from `/etc/hostname` and the `/etc/hosts` entries of this host, without a name lookup. Windows
+takes the DNS host name and domain. A common word used as the host name is replaced
 everywhere: on a host named `ubuntu`, `Ubuntu 22.04` becomes `<host> 22.04`. Another host whose
 name begins with the same label keeps only the rest of its name (`<host>.other.example`). Names of
-other hosts, such as NFS clients or NTP servers, are kept. Every evidence line is cut at 300 bytes (Linux) or
-300 characters (Windows), and bytes that are not valid UTF-8 are dropped (without `iconv`, Linux drops
-every non-ASCII byte). The Linux work directory `<out>/.work` holds process names, listening ports and
-socket owners while the run lasts; it is removed on exit and on INT, TERM and HUP, after the item that is
-running ends (a filesystem scan may take up to its time limit). Only SIGKILL leaves it. The Windows work
-directory is removed on every exit of the script. Control characters in a file name are shown as `?`, so that
-one name stays one evidence line. Machine and domain SIDs (Windows) are not masked by `--mask-hostname`.
+other hosts, such as NFS clients or NTP servers, are kept. Machine and domain SIDs (Windows) are not masked.
+
+Every evidence line is cut at 300 bytes (Linux) or 300 characters (Windows). Bytes that are not valid UTF-8 are
+dropped; without `iconv`, Linux drops every non-ASCII byte. Control characters in a file name are shown as `?`, so
+that one name stays one evidence line.
+
+The Linux work directory `<out>/.work` holds process names, listening ports and socket owners while the run
+lasts. It is removed on exit and on INT, TERM and HUP, after the running item ends (a filesystem scan may take up
+to its time limit). Only SIGKILL leaves it behind. The Windows work directory is removed on every exit of the
+script.
 
 ## Run on Linux
 
@@ -106,7 +114,7 @@ Keep the script in a directory that only root can write to: each item re-execute
 | Option | Meaning |
 |---|---|
 | `-o DIR`, `--out DIR` | output directory (must not exist, its parent must; as root the parent must not be writable by another user; default `./posture-<host>-<UTC time>`) |
-| `--asset-id ID` | record this key instead of the hostname (`[A-Za-z0-9._-]`, up to 64) |
+| `--asset-id ID` | record this key instead of the host name (`[A-Za-z0-9._-]`, up to 64 characters) |
 | `--severity H,M,L` | only items with these importance grades (상/중/하 in the guide) |
 | `--risk low,medium,high` | only items whose fix has this apply risk (`L,M,H` also accepted; see `catalog/README.md`) |
 | `--only IDS` / `--skip IDS` | comma separated item ids; the selection is profile AND severity AND risk AND only, minus skip |
@@ -122,12 +130,12 @@ Keep the script in a directory that only root can write to: each item re-execute
 
 The list options, `--help` and `--version` exit before the checker reaches the code of its packs.
 
-Exit code: `0` finished (findings never change it), `2` usage error, `3` output error. A caller should
-read `results.json`, not the exit code, to learn what was checked. Without root the run still finishes;
-items that need root are `MANUAL`.
+Exit code: `0` finished (findings never change it), `2` usage error, `3` output error. Read `results.json`,
+not the exit code, to learn what was checked. Without root the run still finishes, and items that need root
+are `MANUAL`.
 
-**Time limit.** Each item runs under `timeout` in a child of the script file. When `timeout` is missing,
-or the script is not started from a file (for example piped into `bash`), no limit can be enforced: the
+Time limit: each item runs under `timeout` in a child of the script file. When `timeout` is missing,
+or the script is not started from a file (for example piped into `bash`), no limit is enforced. The
 three filesystem scans U-15, U-23 and U-25 are then not run and are reported as `MANUAL`.
 
 Output directory (mode 700, files 600):
@@ -178,10 +186,10 @@ With `--profile`, the selection line of `summary.txt` ends with `profile=<ids>`.
 powershell -NoProfile -ExecutionPolicy Bypass -File posture_check.ps1 -o C:\posture-H01 -AssetId H01
 ```
 
-Windows PowerShell 5.1 (built into Windows Server 2016 and later, Windows 10 and 11); nothing to
-install. Run from an elevated prompt for complete results; as a standard user the run still finishes
-and items that need elevation are `MANUAL`. The script must be run from a file. Options, exit codes,
-output files and statuses are the Linux ones:
+The checker needs Windows PowerShell 5.1, which Windows Server 2016 and later and Windows 10 and 11 include.
+Run it from an elevated prompt for complete results. As a standard user the run still finishes, and items that
+need elevation are `MANUAL`. Run the script from a file. Options, exit codes, output files and statuses are the
+Linux ones:
 
 | Linux | Windows |
 |---|---|
@@ -225,10 +233,10 @@ they print and exit.
 python3 posture_report.py results/ -o report --title "Server check" --cdx
 ```
 
-Reads every `results.json` under the given paths (the newest run per host key wins, so give every host
-its own `--asset-id`) and writes `report.html` (Korean, self-contained, with a notice described below),
-`matrix.csv` and `findings.csv` (UTF-8 with BOM), and with `--cdx` `posture.cdx.json`. Python 3
-standard library only. The tool needs `schema/posture-result.schema.json` next to it; without that file it stops
+The tool reads every `results.json` under the given paths. The newest run per host key wins, so give every host
+its own `--asset-id`. It writes `report.html` (Korean, self-contained, with a notice described below),
+`matrix.csv` and `findings.csv` (UTF-8 with BOM), and with `--cdx` also `posture.cdx.json`. It uses the Python 3
+standard library only. It needs `schema/posture-result.schema.json` next to it; without that file it stops
 with one line on stderr. It takes the Korean item texts from the `catalog/` directory next to it; without that
 directory every result shows the title recorded in it. A result whose `pack`, `refs`,
 `profiles` or `tool.build` values do not match the patterns of `schema/posture-result.schema.json` is refused
@@ -259,13 +267,12 @@ What the report shows for packs and builds:
 `posture.cdx.json` is CycloneDX 1.7. Each check set of the official packs is a `definitions.standards` entry owned
 by RoundBird. It holds the items of results from a checker that recorded `tool.build.official: true` and of
 results of release 1.0.0. The KISA check sets cite the guide as an external reference. Items of other packs, and
-items of
-builds with `tool.build.official: false`, go into one standard `std:pack:<id>` per pack, whose description lists
-each version and sha256 recorded for that pack (the `version` field is set when there is one version). Each host
-run is an attestation in `declarations` (PASS = claim with conformance score 1, FAIL = counter-claim with score 0,
-MANUAL and ERROR = confidence 0, NA = rationale only). The conformance rationale of PASS and FAIL and the summary of
-each attestation say that the result is an automated check result and not a determination under any law,
-regulation or evaluation scheme. Properties use the
+items of builds with `tool.build.official: false`, go into one standard `std:pack:<id>` per pack. Its description
+lists each version and sha256 recorded for that pack, and its `version` field is set when there is one version.
+Each host run is an attestation in `declarations`: PASS is a claim with conformance score 1, FAIL a counter-claim
+with score 0, MANUAL and ERROR have confidence 0, and NA has a rationale only. The conformance rationale of PASS
+and FAIL and the summary of each attestation say that the result is an automated check result and not a
+determination under any law, regulation or evaluation scheme. Properties use the
 `hexamind:posture:` namespace: `control`, `applyRisk`, `pack`, `ref:<framework>` (requirements); `defaultApplyRisk`,
 `nist80053` (common controls); `hostKey`, `platform`, `checkedAsRoot`, `scanMode`, `profiles`, `buildOfficial`,
 `pack:<id>` with the value `<version>@<sha256>` (host components). The claim target is a component `host:<key>` of
@@ -290,16 +297,16 @@ this document.
 - **Profile**: a named list of items of one pack, selected with `--profile` (Windows `-Profile`) and a comma
   separated list of profile ids. The official build has `kisa-2026-unix`, `kisa-2026-windows`, `kisa-2026-pc` and
   `opsbom-x`; `--list-profiles` prints the profiles of the checker at hand. A pack may have no profile.
-- **Packs are built in.** `tools/build_posture.py` writes the code of the selected packs into the checker file.
+- **Built in**: `tools/build_posture.py` writes the code of the selected packs into the checker file.
   The checker reads no pack file and loads no code at run time.
-- **A pack is code that runs as root** (Administrator on Windows) on the checked host. Read the code of every pack
-  before you build a checker with it.
+- **Rights**: a pack is code that runs as root (Administrator on Windows) on the checked host. Read the code of
+  every pack before you build a checker with it.
 - **Added packs**: `tools/posturectl.py pack add` copies a pack from a directory or from a git URL at a tag or a
   full commit id into `packs/<id>` and records its source, commit and sha256 in `packs.lock`. `posturectl build`
   runs `pack verify` first and stops when `pack verify` reports a problem, such as a pack that differs from its
-  recorded sha256. A build from any pack set other
-  than `packs/official.txt` goes to `--out-dir` and records `tool.build.official: false` and every pack with its
-  sha256 in each `results.json`; `--list-packs` prints the same packs.
+  recorded sha256. A build from any pack set other than `packs/official.txt` goes to `--out-dir`. It records
+  `tool.build.official: false` and every pack with its sha256 in each `results.json`, and `--list-packs` prints
+  the same packs.
 - **`tool.build.official`** is a value that the build writes into the checker: `true` when the pack list equals
   `packs/official.txt` and the checker is built in place. It does not prove where a checker comes from: a pack
   edited in a clone and built in place also gives `true`. A released checker is identified by its signature and
@@ -376,7 +383,7 @@ repository; a test fails when it or a pack directory that is not official is com
 ## Known limitations
 
 - **Domain members and Group Policy** were not part of the tests. The values read are the effective
-  values on the host; the report marks domain members. Shares that a domain controller always has may
+  values on the host, and the report marks domain members. Shares that a domain controller always has may
   show as FAIL.
 - **Support end dates are a built-in table** with an as-of date (Linux: 2026-10; Windows: 2026-10-22).
   A build that is not in the table is `MANUAL`. Windows 11 26H1 and 26H2 are not in the table.
@@ -418,13 +425,17 @@ repository; a test fails when it or a pack directory that is not official is com
   and is no account's primary group (as `getent` lists them); otherwise the evidence names the reason.
 - **Credential files** (Linux X-04): a `.pem` file in `~/.ssh` readable by others that holds only `CERTIFICATE` or
   `TRUSTED CERTIFICATE` blocks and blank lines is not counted. Any other text outside the blocks (for example a
-  PuTTY or RFC 4716 key) keeps the file counted. The file is read (at most 1 MiB, the content is not recorded) only
-  when it is a regular file of the account itself; a larger file, a link or any other file is counted as before.
+  PuTTY or RFC 4716 key) keeps the file counted. The file is read only when it is a regular file of the account
+  itself, at most 1 MiB, and its content is not recorded. A larger file, or a file of another owner or type, is
+  counted.
 - **Files in home directories** (Linux U-14, U-27, X-04): start-up files, `.rhosts` and `.pem` files are read only
-  when they are regular files of root or the account (X-04: the account). Each is opened once without following a
-  symbolic link and without waiting on a FIFO, and read only when the object opened is the file checked before; a
-  file that was replaced in between is not read (U-14 and U-27: `MANUAL`, X-04: counted). This needs `dd` and
-  `/proc`.
+  when they are regular files of root or the account (X-04: the account). Each is opened once, without following a
+  symbolic link and without waiting on a FIFO. It is read only when the object opened is the file checked before. A
+  file replaced in between is not read (U-14 and U-27: `MANUAL`, X-04: counted). This needs `dd` and `/proc`.
+- **Links in home directories** (Linux U-24, X-04): the owner and mode are read from the path itself, and a
+  symbolic link is not followed. A link at a checked path is recorded in the evidence and gives `MANUAL`, unless
+  another file gives `FAIL`. For X-04 the same holds for a linked `.ssh`, `.aws`, `.docker` or `.kube` directory:
+  the files below it are not read.
 - **SSH Match blocks** (Linux U-01, U-62, X-03): `sshd -T` without a connection reads no `Match` block and fails
   on a `Match LocalPort` block (then the global values are read from the files). The items read the `Match` blocks
   of the files themselves: a block that can apply to some connection and weakens the setting is `FAIL` (a
@@ -458,7 +469,8 @@ password in a logging rule and a planted address never reach the output; a multi
 evidence limit still gives valid JSON), `--keep-addresses`, a `--severity H --risk low` run, a run
 without an enforceable time limit, a hardened fixture against `tests/expect/harden.expect`, values written in
 one place and overridden in another after the hardened fixture (`tests/fixtures/effective.sh` against
-`tests/expect/effective.expect`, one fresh container per step, nothing changed outside the output directory), broken
+`tests/expect/effective.expect`, one fresh container per step, nothing changed outside the output directory;
+the steps also place symbolic links in a home directory), broken
 inputs and tools (`tests/fixtures/guards.sh` against `tests/expect/guards.expect`: none of them may give
 `PASS`), the output directory rules (a refused parent, a directory replaced by a symbolic link during the
 run) and `--mask-hostname` without a name lookup. Then, unless `SKIP_HOST=1` is set, the checker runs on the test
@@ -466,7 +478,7 @@ machine itself as the current user (items U-43 and U-52, output in a temporary d
 process inside a container is not a host service. Last, the report over all collected hosts. With
 `POSTURE_NODE_MODULES` pointing at a `node_modules` directory
 that has `ajv`, `ajv-formats` and `@cyclonedx/cyclonedx-library`, `results.json` and the CycloneDX output
-are validated against their schemas; without it both checks are printed as `SKIPPED` and counted in the
+are validated against their schemas. Without it, both checks are printed as `SKIPPED` and counted in the
 last line. Base images are pinned by digest in `tests/run-tests.sh`.
 
 `tests/systemd-test.sh` (opt-in) boots one container with systemd and checks that a run changes no unit
@@ -483,8 +495,8 @@ Boot, swtpm, xorriso). `POSTURE_VM_ROOT` (base images, SSH key, generated passwo
 `tests/win/build-base.sh`, `POSTURE_ISO_DIR` (Microsoft evaluation media that the tester downloads) must
 be set; neither has a default. Keys and passwords stay outside the repository. Before the read-only
 measurement the runner removes the default route inside the guest and waits until two state digests are
-equal: a freshly booted, online Windows (Defender, Edge, Store and Windows Update) otherwise changes
-services and files of its own during the measurement, and the result cannot be attributed.
+equal. Without this, a freshly booted, online Windows (Defender, Edge, Store and Windows Update) changes
+services and files of its own during the measurement, and a change cannot be attributed to the checker.
 
 ## Adding or changing an item
 

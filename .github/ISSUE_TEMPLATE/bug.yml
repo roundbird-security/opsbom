@@ -46,7 +46,7 @@ body:
     id: command
     attributes:
       label: Command
-      description: The exact command and options. Do not include an API key.
+      description: The exact command and options. Do not include the collection key (HX_API_KEY).
       render: shell
     validations:
       required: true
