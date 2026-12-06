@@ -73,3 +73,5 @@ X-04 MANUAL home-dir-link   # the files under a linked directory are not read an
 X-03 FAIL ssh-lport   # Match LocalPort 2222 turns password login on for a listening port
 # ssh-idle: the same Match block for port 2223, where sshd does not listen
 X-03 PASS ssh-idle   # the Match block names a port where sshd does not listen
+# ssh-cmdport: Match LocalPort 2222 without a Port line, and sshd -p 2222 listening there
+X-03 FAIL ssh-cmdport   # sshd -p 2222 listens on a port that no Port line names

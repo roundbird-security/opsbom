@@ -179,9 +179,21 @@ sshd_ports() {
     k == "listenaddress" && $2 ~ /(^\[.*\]|^[^:]*):[0-9]+$/ { a = $2; sub(/.*:/, "", a); p[a + 0] = 1 }
     END { if (!n) p[22] = 1; for (x in p) print x }'
 }
+# sshd_lports - the TCP ports on which sshd may accept connections besides those that its configuration names (sshd -p,
+# a ListenStream= of ssh.socket, inetd): each listening TCP port whose socket belongs to sshd, systemd, inetd or
+# xinetd, or to a process that is not identified (port_owner); "*" (any port) when /proc/net/tcp and tcp6 are not
+# readable, so that a port is never taken as closed unread
+sshd_lports() {
+  local n
+  [ -r /proc/net/tcp ] || [ -r /proc/net/tcp6 ] || { echo '*'; return; }
+  for n in $(listen_ports | awk '$1 == "tcp" { print $2 }' | sort -un); do
+    case "$(port_owner tcp "$n")" in ''|sshd|systemd|inetd|xinetd|openbsd-inetd|inetutils-inetd) echo "$n" ;; esac
+  done
+}
 # sshd_match_any CRITERIA PORTS - whether a Match line applies to some connection: yes (All), some (each criterion can
-# match: a pattern list with a pattern that is not negated, LocalPort one of PORTS, separated by spaces), no (a list of
-# negated patterns only, or LocalPort not among PORTS), or unknown (a criterion that is not read here)
+# match: a pattern list with a pattern that is not negated, LocalPort one of PORTS, separated by spaces, or any port
+# when PORTS holds *), no (a list of negated patterns only, or LocalPort not among PORTS), or unknown (a criterion
+# that is not read here)
 sshd_match_any() {
   local k v r=yes ports=" $2 "
   set -f; set -- $1; set +f
@@ -194,7 +206,7 @@ sshd_match_any() {
       localport)
         case "$v" in ''|*[!0-9]*) echo unknown; return ;; esac
         [ "${#v}" -le 5 ] || { echo no; return; }
-        case "$ports" in *" $((10#$v)) "*) r=some ;; *) echo no; return ;; esac ;;
+        case "$ports" in *" $((10#$v)) "*|*" * "*) r=some ;; *) echo no; return ;; esac ;;
       *) echo unknown; return ;;
     esac
     shift 2 || { echo unknown; return; }

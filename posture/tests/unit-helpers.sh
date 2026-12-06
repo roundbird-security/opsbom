@@ -517,7 +517,7 @@ if have sys_path pam_cx_line pam_cx_args; then
 fi
 
 # X-03: sshd_ports - the listening ports of the configuration outside Match blocks; sshd_match_any - whether a Match
-# line applies to some connection (LocalPort only for a listening port)
+# line applies to some connection (LocalPort only for a port that sshd may listen on)
 if have sshd_ports sshd_match_any; then
   mkdir -p "$T/sshp"
   printf 'Port 22\nPort 2222\nListenAddress 192.0.2.1:2200\nListenAddress [2001:db8::1]:2201\nListenAddress 192.0.2.2\nMatch User x\n    Port 9\n' > "$T/sshp/a"
@@ -536,6 +536,19 @@ User alice LocalPort 2223|no
 User alice LocalPort 22|some
 Foo bar|unknown
 CASES
+  ok "sshd_match_any LocalPort with any port possible" "$(sshd_match_any 'LocalPort 2223' '22 *')" some
+fi
+
+# X-03: sshd_lports - listening TCP ports of sshd, systemd, inetd or an unidentified process; not those of another
+# known process or a container; "*" when the socket tables are not readable
+if have sshd_lports; then
+  printf 'tcp 22 any 201\ntcp 2222 any 202\ntcp 2223 any 203\ntcp 8080 any 204\ntcp 9000 local 205\nudp 2224 any 206\ntcp 2225 any 207\n' > "$T/ports.txt"
+  printf '201 51\n202 51\n203 52\n204 53\n205 54\n206 51\n' > "$T/sockowners.txt"
+  printf '51\tsshd\t\n52\tsystemd\t\n53\tnginx\t\n54\tdocker-proxy\t\n' > "$T/procs.tsv"
+  ok "sshd_lports" "$(sshd_lports | paste -sd' ' -)" "22 2222 2223 2225"
+  : > "$T/sockowners.txt"
+  ok "sshd_lports owners not read (not root)" "$(sshd_lports | paste -sd' ' -)" "22 2222 2223 2225 8080 9000"
+  rm -f "$T/ports.txt" "$T/sockowners.txt" "$T/procs.tsv"
 fi
 
 # U-27: a .rhosts that passes the regular-file check and is then replaced by a link (home_file answers yes, as if the

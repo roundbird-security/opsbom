@@ -6,7 +6,8 @@
 # place the checker used to read still does (expect/effective.expect). Runs only inside a test container (refuses to
 # run elsewhere: /.dockerenv missing).
 # Usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|
-#   utmp-member|utmp-dup|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|home-links|home-dir-link|ssh-lport|ssh-idle
+#   utmp-member|utmp-dup|utmp-acl|utmp-nss|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|home-links|home-dir-link|
+#   ssh-lport|ssh-idle|ssh-cmdport
 #   (run as root by tests/run-tests.sh with docker exec, in a fresh container after fixtures/harden.sh;
 #   tests/run-tests.sh selects the items of each step per family)
 #   order  a file read later wins: TMOUT=0 after TMOUT=600 (U-12); umask 002 for uid > 199 in an && list (U-30);
@@ -54,6 +55,8 @@
 #   ssh-lport    sshd listens on 22 and 2222, and Match LocalPort 2222 turns PasswordAuthentication on; plain sshd -T
 #                fails on such a block (X-03: FAIL)
 #   ssh-idle     the same block for port 2223, where sshd does not listen (X-03 stays PASS)
+#   ssh-cmdport  no Port line, Match LocalPort 2222 turns PasswordAuthentication on, and a second sshd started with
+#                -p 2222 listens there, as OPTIONS of /etc/sysconfig/sshd or a ListenStream= of ssh.socket do (X-03: FAIL)
 # The PAM files name pam_cracklib.so whether or not the image has the module: the checker reads the configuration.
 # Exit: 0 applied, 1 refused or the sshd configuration is invalid, 2 unknown step.
 set -u
@@ -143,6 +146,10 @@ case "${1:-}" in
     sed -i '1i Port 22\nPort 2222' /etc/ssh/sshd_config
     printf 'Match LocalPort %s\n    PasswordAuthentication yes\n' "$p" >> /etc/ssh/sshd_config
     sshd_ok || exit 1 ;;
+  ssh-cmdport)
+    sed -i '/^[[:space:]]*[Pp]ort[[:space:]]/d' /etc/ssh/sshd_config
+    printf 'Match LocalPort 2222\n    PasswordAuthentication yes\n' >> /etc/ssh/sshd_config
+    sshd_ok || exit 1; /usr/sbin/sshd -p 2222 || exit 1 ;;
   home-links)
     mkdir -p /root/posture-private && chmod 700 /root/posture-private
     printf -- '-----%s CERTIFICATE-----\nQUJD\n-----%s CERTIFICATE-----\n' BEGIN END > /root/posture-private/only.pem
@@ -154,6 +161,6 @@ case "${1:-}" in
     mkdir -p /root/posture-private/kube && chmod 700 /root/posture-private /root/posture-private/kube
     echo 'apiVersion: v1' > /root/posture-private/kube/config && chmod 600 /root/posture-private/kube/config
     rm -rf /home/tester/.kube && ln -s /root/posture-private/kube /home/tester/.kube && chown -h tester:tester /home/tester/.kube ;;
-  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|utmp-member|utmp-dup|utmp-acl|utmp-nss|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|home-links|home-dir-link|ssh-lport|ssh-idle" >&2; exit 2 ;;
+  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|utmp-member|utmp-dup|utmp-acl|utmp-nss|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|home-links|home-dir-link|ssh-lport|ssh-idle|ssh-cmdport" >&2; exit 2 ;;
 esac
 exit 0

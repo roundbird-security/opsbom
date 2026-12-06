@@ -4,3 +4,4 @@ harden	PASS	-	-
 weak	FAIL	-	-
 effective/ssh-lport	FAIL	ssh-lport	Match LocalPort 2222 turns password login on for a listening port
 effective/ssh-idle	PASS	ssh-idle	the Match block names a port where sshd does not listen
+effective/ssh-cmdport	FAIL	ssh-cmdport	sshd -p 2222 listens on a port that no Port line names

@@ -3,7 +3,8 @@
 # X-03: sshd PasswordAuthentication, PermitEmptyPasswords, KbdInteractiveAuthentication (or
 # ChallengeResponseAuthentication) and UsePAM (sshd_opt), and the Match blocks that set the first three for some
 # connection (sshd_match_lines, sshd_match_any): sshd -T without a connection reads no Match block, and fails on a
-# Match LocalPort block, where the global values are read from the files
+# Match LocalPort block, where the global values are read from the files. A LocalPort applies when a Port or
+# ListenAddress line names it or a listening socket of sshd may be on it (sshd_lports: sshd -p, ssh.socket)
 c_X-03() {
   ssh_in_use || { none_na "SSH is not in use"; return; }
   local pa pe; pa="$(sshd_opt PasswordAuthentication)"; pe="$(sshd_opt PermitEmptyPasswords)"
@@ -13,7 +14,7 @@ c_X-03() {
   # Match blocks: the first value a block sets for a keyword; a block that turns password login on for some
   # connection is FAIL, one whose criteria are not read here is MANUAL
   local file ln crit txt key val m seen="" unsure="" kbm="" ports
-  ports="$(sshd_ports /etc/ssh/sshd_config | tr '\n' ' ')"
+  ports="$({ sshd_ports /etc/ssh/sshd_config; sshd_lports; } | sort -u | tr '\n' ' ')"
   while IFS=$'\t' read -r file ln crit txt; do
     [ "$crit" = "!" ] && { ev "$file:$ln: $txt"; unsure="${unsure:-$file:$ln ($txt)}"; continue; }
     key="$(printf '%s' "${txt%%[[:space:]=]*}" | tr 'A-Z' 'a-z')"
@@ -22,7 +23,7 @@ c_X-03() {
     val="$(printf '%s' "${txt#*[[:space:]=]}" | tr -d ' ="'"'"'\t' | tr 'A-Z' 'a-z')"
     [ "$val" = yes ] || continue
     m="$(sshd_match_any "$crit" "$ports")"
-    ev "$file:$ln: Match $crit: $key $val (applies to some connection: $m)"
+    ev "$file:$ln: Match $crit: $key $val (applies to some connection: $m$(case "${crit,,}" in *localport*) printf '; ports sshd may listen on: %s' "${ports% }" ;; esac))"
     case "$m" in no) continue ;; unknown) unsure="${unsure:-$file:$ln (Match $crit)}"; continue ;; esac
     case "$key" in
       passwordauthentication) res FAIL "SSH accepts password authentication in a Match block ($file:$ln, Match $crit)"; return ;;

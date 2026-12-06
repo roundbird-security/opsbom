@@ -443,9 +443,11 @@ repository; a test fails when it or a pack directory that is not official is com
   the files below it are not read.
 - **SSH Match blocks** (Linux U-01, U-62, X-03): `sshd -T` without a connection reads no `Match` block and fails
   on a `Match LocalPort` block (then the global values are read from the files). The items read the `Match` blocks
-  of the files themselves: a block that can apply to some connection and weakens the setting is `FAIL` (a
-  `LocalPort` only for a port that a `Port` or `ListenAddress` line names); a block whose criteria are not read here
-  is `MANUAL`.
+  of the files themselves: a block that can apply to some connection and weakens the setting is `FAIL`; a block
+  whose criteria are not read here is `MANUAL`. A `LocalPort` applies to a port that a `Port` or `ListenAddress` line
+  names, and to a port with a listening socket of sshd, systemd (socket activation) or inetd, or of a process that is
+  not identified (sshd also listens on ports from its command line, such as `-p` in `/etc/sysconfig/sshd`); when the
+  listening sockets are not readable, it applies to any port.
 - **Time synchronization** (Linux U-65): the kernel's synchronized flag is not read. chrony or ntpd
   without readable server lines is `MANUAL`.
 - **Linux families**: Debian/Ubuntu and RHEL-like systems. Others run, with more `MANUAL` results (for example

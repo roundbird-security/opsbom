@@ -164,7 +164,7 @@ X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password auth
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
 PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|6590e5a76786e4a3d2221948c9b1dddaa27deecd58123990048ff1c90b2a2403
-opsbom-x|1.0.0|baseline|Apache-2.0|5|6dafdd731e969478bbb472cb2be7654b46fd14e0d52e7f0abb2415ab37e698f4'
+opsbom-x|1.0.0|baseline|Apache-2.0|5|4b4994cc71b75dfd6b2f64871436856c282eb01e5127c1905dae823c0f9f87bf'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
 MAPPINGS=''
@@ -824,9 +824,21 @@ sshd_ports() {
     k == "listenaddress" && $2 ~ /(^\[.*\]|^[^:]*):[0-9]+$/ { a = $2; sub(/.*:/, "", a); p[a + 0] = 1 }
     END { if (!n) p[22] = 1; for (x in p) print x }'
 }
+# sshd_lports - the TCP ports on which sshd may accept connections besides those that its configuration names (sshd -p,
+# a ListenStream= of ssh.socket, inetd): each listening TCP port whose socket belongs to sshd, systemd, inetd or
+# xinetd, or to a process that is not identified (port_owner); "*" (any port) when /proc/net/tcp and tcp6 are not
+# readable, so that a port is never taken as closed unread
+sshd_lports() {
+  local n
+  [ -r /proc/net/tcp ] || [ -r /proc/net/tcp6 ] || { echo '*'; return; }
+  for n in $(listen_ports | awk '$1 == "tcp" { print $2 }' | sort -un); do
+    case "$(port_owner tcp "$n")" in ''|sshd|systemd|inetd|xinetd|openbsd-inetd|inetutils-inetd) echo "$n" ;; esac
+  done
+}
 # sshd_match_any CRITERIA PORTS - whether a Match line applies to some connection: yes (All), some (each criterion can
-# match: a pattern list with a pattern that is not negated, LocalPort one of PORTS, separated by spaces), no (a list of
-# negated patterns only, or LocalPort not among PORTS), or unknown (a criterion that is not read here)
+# match: a pattern list with a pattern that is not negated, LocalPort one of PORTS, separated by spaces, or any port
+# when PORTS holds *), no (a list of negated patterns only, or LocalPort not among PORTS), or unknown (a criterion
+# that is not read here)
 sshd_match_any() {
   local k v r=yes ports=" $2 "
   set -f; set -- $1; set +f
@@ -839,7 +851,7 @@ sshd_match_any() {
       localport)
         case "$v" in ''|*[!0-9]*) echo unknown; return ;; esac
         [ "${#v}" -le 5 ] || { echo no; return; }
-        case "$ports" in *" $((10#$v)) "*) r=some ;; *) echo no; return ;; esac ;;
+        case "$ports" in *" $((10#$v)) "*|*" * "*) r=some ;; *) echo no; return ;; esac ;;
       *) echo unknown; return ;;
     esac
     shift 2 || { echo unknown; return; }
@@ -3344,7 +3356,8 @@ c_X-02() {
 # X-03: sshd PasswordAuthentication, PermitEmptyPasswords, KbdInteractiveAuthentication (or
 # ChallengeResponseAuthentication) and UsePAM (sshd_opt), and the Match blocks that set the first three for some
 # connection (sshd_match_lines, sshd_match_any): sshd -T without a connection reads no Match block, and fails on a
-# Match LocalPort block, where the global values are read from the files
+# Match LocalPort block, where the global values are read from the files. A LocalPort applies when a Port or
+# ListenAddress line names it or a listening socket of sshd may be on it (sshd_lports: sshd -p, ssh.socket)
 c_X-03() {
   ssh_in_use || { none_na "SSH is not in use"; return; }
   local pa pe; pa="$(sshd_opt PasswordAuthentication)"; pe="$(sshd_opt PermitEmptyPasswords)"
@@ -3354,7 +3367,7 @@ c_X-03() {
   # Match blocks: the first value a block sets for a keyword; a block that turns password login on for some
   # connection is FAIL, one whose criteria are not read here is MANUAL
   local file ln crit txt key val m seen="" unsure="" kbm="" ports
-  ports="$(sshd_ports /etc/ssh/sshd_config | tr '\n' ' ')"
+  ports="$({ sshd_ports /etc/ssh/sshd_config; sshd_lports; } | sort -u | tr '\n' ' ')"
   while IFS=$'\t' read -r file ln crit txt; do
     [ "$crit" = "!" ] && { ev "$file:$ln: $txt"; unsure="${unsure:-$file:$ln ($txt)}"; continue; }
     key="$(printf '%s' "${txt%%[[:space:]=]*}" | tr 'A-Z' 'a-z')"
@@ -3363,7 +3376,7 @@ c_X-03() {
     val="$(printf '%s' "${txt#*[[:space:]=]}" | tr -d ' ="'"'"'\t' | tr 'A-Z' 'a-z')"
     [ "$val" = yes ] || continue
     m="$(sshd_match_any "$crit" "$ports")"
-    ev "$file:$ln: Match $crit: $key $val (applies to some connection: $m)"
+    ev "$file:$ln: Match $crit: $key $val (applies to some connection: $m$(case "${crit,,}" in *localport*) printf '; ports sshd may listen on: %s' "${ports% }" ;; esac))"
     case "$m" in no) continue ;; unknown) unsure="${unsure:-$file:$ln (Match $crit)}"; continue ;; esac
     case "$key" in
       passwordauthentication) res FAIL "SSH accepts password authentication in a Match block ($file:$ln, Match $crit)"; return ;;
