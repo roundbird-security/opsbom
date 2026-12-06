@@ -3,7 +3,7 @@
 # W-21: SSL policy of the control and data channels of each FTP site (IIS configuration)
 function c_W_21 {
     $st = FtpState
-    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'IIS configuration is unreadable (run elevated)'; return }
+    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'IIS configuration is not readable; run as administrator'; return }
     if (-not $st.InUse) { res 'NA' $st.Why; return }
     $bad = 0
     foreach ($s in $st.Sites) {

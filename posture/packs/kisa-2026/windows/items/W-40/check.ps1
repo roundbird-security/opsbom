@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # W-40: settings of the AUDIT_REQUIRED subcategories from the audit policy backup
 function c_W_40 {
-    if (-not $FACTS.AuditOk) { if (NeedElevated) { return }; res 'MANUAL' ('The audit policy could not be read: ' + $FACTS.AuditError); return }
+    if (-not $FACTS.AuditOk) { if (NeedElevated) { return }; res 'MANUAL' ('The audit policy is not readable: ' + $FACTS.AuditError); return }
     $miss = @()
     foreach ($a in $AUDIT_REQUIRED) {
         $v = [int](AuditValue $a[1])

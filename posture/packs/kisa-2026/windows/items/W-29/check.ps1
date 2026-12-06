@@ -6,5 +6,5 @@ function c_W_29 {
     if (-not (SvcRunning 'SNMP')) { res 'PASS' 'The SNMP service is not running'; return }
     $c = RegNames ((SnmpParams) + '\ValidCommunities')
     if ($null -ne $c) { ev "community strings configured: $($c.Count) (values not recorded)" }
-    res 'MANUAL' 'The SNMP service is running; confirm it is needed (and see W-30, W-31)'
+    res 'MANUAL' 'The SNMP service is running; confirm it is needed and see W-30 and W-31'
 }

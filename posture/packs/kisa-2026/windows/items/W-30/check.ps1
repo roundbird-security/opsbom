@@ -5,7 +5,7 @@ function c_W_30 {
     if (-not (SvcRunning 'SNMP')) { res 'NA' 'The SNMP service is not running'; return }
     $c = RegNames ((SnmpParams) + '\ValidCommunities')
     if ($null -eq $c) {
-        if (RegKeyExists ((SnmpParams) + '\ValidCommunities')) { res 'MANUAL' 'SNMP communities could not be read (run elevated)'; return }
+        if (RegKeyExists ((SnmpParams) + '\ValidCommunities')) { res 'MANUAL' 'SNMP communities are not readable; run as administrator'; return }
         $c = @()
     }
     ev "community strings configured: $($c.Count) (values not recorded)"

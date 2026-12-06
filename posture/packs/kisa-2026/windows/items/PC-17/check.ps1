@@ -12,6 +12,6 @@ function c_PC_17 {
         ev "user $sid DisableAutoplay: $(if ($null -eq $d) { 'not set' } else { $d })"
         if ((AsInt $d 0) -eq 1) { $off++ }
     }
-    if ($hives.Count -gt 0 -and $off -eq $hives.Count) { res 'MANUAL' 'AutoPlay is turned off for the signed-in users only; other users cannot be read, turn AutoRun off for all drives'; return }
+    if ($hives.Count -gt 0 -and $off -eq $hives.Count) { res 'MANUAL' 'AutoPlay is turned off for the signed-in users only and other users are not readable; turn AutoRun off for all drives'; return }
     res 'FAIL' 'AutoRun is not turned off for all drives'
 }

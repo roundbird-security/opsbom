@@ -30,7 +30,7 @@ cd -P -- "$OUT_DIR" 2>/dev/null || die "cannot enter $OUT_DIR" 3
 # the directory entered is the one created above: owned by this user and empty
 { [ -O . ] && [ -z "$(ls -A . 2>/dev/null)" ]; } || die "the output directory $OUT_DIR was replaced while it was created" 3
 OUT_DIR="$(pwd)"
-WORK_DIR=.work; mkdir -m 700 "$WORK_DIR" || die "cannot create work directory" 3
+WORK_DIR=.work; mkdir -m 700 "$WORK_DIR" || die "cannot create the work directory" 3
 # the work directory (process and port snapshots) is removed on exit and on INT, TERM and HUP; only SIGKILL leaves it
 trap 'rm -rf "$WORK_DIR"' EXIT
 trap 'exit 130' INT TERM HUP

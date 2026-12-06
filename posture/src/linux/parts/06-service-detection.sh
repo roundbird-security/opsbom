@@ -133,7 +133,7 @@ svc_on() {
 # svc_unsure - MANUAL when a checked port was open but its service could not be decided; false when decided
 svc_unsure() {
   if [ "$SVC_OTHER" = 1 ]; then res MANUAL "A port of this service is open by another process; confirm which service listens on it"
-  elif [ "$SVC_UNCERTAIN" = 1 ]; then res MANUAL "A matching port is open but its process could not be identified (run as root)"
+  elif [ "$SVC_UNCERTAIN" = 1 ]; then res MANUAL "A matching port is open but its process is not identified; run as root"
   else return 1; fi
 }
 # none_found SUMMARY - PASS, or MANUAL when a matching port was open but its service was not decided

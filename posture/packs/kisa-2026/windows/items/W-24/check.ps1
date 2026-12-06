@@ -3,7 +3,7 @@
 # W-24: allowUnlisted of the FTP IP restrictions, global and per site (IIS configuration)
 function c_W_24 {
     $st = FtpState
-    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'IIS configuration is unreadable (run elevated)'; return }
+    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'IIS configuration is not readable; run as administrator'; return }
     if (-not $st.InUse) { res 'NA' $st.Why; return }
     $glob = XAttr $st.X '/configuration/system.ftpServer/security/ipSecurity/@allowUnlisted'
     ev "global FTP IP restriction allowUnlisted: $(if ($null -eq $glob) { 'not set (true)' } else { $glob })"

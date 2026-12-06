@@ -64,7 +64,7 @@ if ($BASELINE -notin @('auto', 'server', 'pc')) { Stop-Posture '-Baseline: use a
 # -MaskHostname: the computer name, the DNS host name and the fully qualified name, as one pattern for Mask
 # (names shorter than 2 characters are not masked)
 if ($MASK_HOST) {
-    if (-not $ASSET_ID) { Stop-Posture '-MaskHostname needs -AssetId (without it the result is keyed by the hostname)' }
+    if (-not $ASSET_ID) { Stop-Posture '-MaskHostname needs -AssetId; without it the result is keyed by the host name' }
     $hostNames = @([string]$env:COMPUTERNAME)
     try {
         $dnsName = [string][System.Net.Dns]::GetHostName()

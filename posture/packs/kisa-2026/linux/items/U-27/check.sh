@@ -24,7 +24,7 @@ c_U-27() {
   rm -f "$WORK_DIR/u27.tmp"
   if ! rservices_on; then svc_unsure || res PASS "r-services are not enabled"; [ -n "$bad" ] && ev "unsafe trust files remain:$bad"; return; fi
   if [ -n "$bad" ]; then res FAIL "r-services enabled with unsafe trust files:$bad"; return; fi
-  [ -n "$unread" ] && { res MANUAL "r-services enabled; trust files could not be read:$unread"; return; }
+  [ -n "$unread" ] && { res MANUAL "r-services enabled; trust files not readable:$unread"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "r-services enabled; .rhosts files of other accounts need root to check"; return; }
   res PASS "Trust files are restricted"
 }

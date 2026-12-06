@@ -30,7 +30,7 @@ c_U-67() {
   ev "log files checked: $total, not root-owned or above 644: $n (wtmp, btmp, their rotated copies and lastlog: 664 at most with group utmp)"
   printf '%s\n' "$bad" | sed '/^$/d' | head -n 80 | ev_lines
   if [ -n "$uw" ]; then ev "write by the group utmp not accepted for wtmp, btmp and lastlog: $uw"; else ev "group utmp: gid $ug, no members, no account's primary group"; fi
-  [ "$n" -gt 0 ] && { res FAIL "Log files not root-owned or above 644 (keep the logging daemon able to write)"; return; }
+  [ "$n" -gt 0 ] && { res FAIL "Log files are not root-owned or exceed 644; the logging daemon must keep write access"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the log files readable without root; run as root to check every log directory"; return; }
   { [ "$rc" = 0 ] || [ "$total" -gt 0 ]; } || { res MANUAL "The walk of /var/log ended with an error and found nothing; check manually"; return; }
   res PASS "Log files are root-owned, 644 or less (wtmp, btmp, their rotated copies and lastlog 664 or less with group utmp)"

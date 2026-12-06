@@ -11,7 +11,7 @@ c_U-45() {
   if [ "$OS_FAMILY" = debian ] && [ -n "$(apt_sim)" ]; then
     local p; p="$(security_pending "^($m|$pkg)([:=]|$)")"
     [ -n "$p" ] && { ev "$p"; res FAIL "Security update pending for the mail service"; return; }
-    apt_lists_current || { res MANUAL "No pending mail service update in the package lists, but they are missing or older than 30 days; check with the package manager"; return; }
+    apt_lists_current || { res MANUAL "No mail service update pending, but the package lists are missing or older than 30 days; check with the package manager"; return; }
     res PASS "No security update pending for the mail service"; return
   fi
   res MANUAL "Compare the mail service version with the vendor's current release"

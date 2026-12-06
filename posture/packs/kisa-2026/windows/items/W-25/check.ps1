@@ -4,7 +4,7 @@
 function c_W_25 {
     ev (SvcText 'DNS')
     if (-not (SvcRunning 'DNS')) { res 'NA' 'The DNS Server service is not running'; return }
-    try { $z = DnsZones } catch { res 'MANUAL' 'DNS zones could not be read (run elevated)'; return }
+    try { $z = DnsZones } catch { res 'MANUAL' 'DNS zones are not readable; run as administrator'; return }
     if ($z.Count -eq 0) { res 'PASS' 'No primary zone is hosted'; return }
     $bad = 0
     foreach ($x in $z) {

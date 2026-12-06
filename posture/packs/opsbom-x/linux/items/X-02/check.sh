@@ -25,7 +25,7 @@ c_X-02() {
   port_open tcp 2375 && { ev "listening tcp/2375 (plain Docker API port)"; exposed=1; }
   rm -f "$WORK_DIR/x02.tmp"
   [ -n "$exposed" ] && { res FAIL "Container API is reachable over TCP without TLS verification"; return; }
-  [ -n "$unread" ] && { ev "not readable:$unread"; res MANUAL "Container runtime options could not be read; confirm the API is not exposed over TCP"; return; }
+  [ -n "$unread" ] && { ev "not readable:$unread"; res MANUAL "Container runtime options are not readable; confirm the API is not exposed over TCP"; return; }
   res PASS "Container API is not exposed over plain TCP"
 }
 

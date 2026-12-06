@@ -7,7 +7,7 @@ c_U-51() {
   ev "${u:-allow-update not set (default none)}"
   printf '%s' "$u" | grep -Eq '(^|[^A-Za-z0-9_-])any([^A-Za-z0-9_-]|$)' && { res FAIL "Dynamic update allowed from any host"; return; }
   for f in /etc/named.conf /etc/bind/named.conf; do [ -e "$f" ] && [ ! -r "$f" ] && { ev "$f: not readable"; nc=""; }; done
-  [ -n "$nc" ] || { res MANUAL "DNS service runs but its configuration could not be read"; return; }
+  [ -n "$nc" ] || { res MANUAL "DNS service runs but its configuration is not readable"; return; }
   res PASS "Dynamic update disabled or restricted"
 }
 

@@ -3,7 +3,7 @@
 # W-08: lockout duration and reset period from PwPolicy
 function c_W_08 {
     $p = PwPolicy
-    if (-not $p.Source) { res 'MANUAL' 'The account lockout policy could not be read'; return }
+    if (-not $p.Source) { res 'MANUAL' 'The account lockout policy is not readable'; return }
     ev "lockout threshold: $($p.LockCount), lockout duration: $($p.LockDuration) min, reset counter after: $($p.LockReset) min (from $($p.Source); -1 = until an administrator unlocks)"
     if ($p.LockCount -eq 0) { res 'FAIL' 'Account lockout is not enabled, so no lockout duration applies'; return }
     if ($null -eq $p.LockDuration -or $null -eq $p.LockReset) { res 'MANUAL' 'The lockout duration is not in the policy export'; return }

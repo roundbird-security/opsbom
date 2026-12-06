@@ -5,7 +5,7 @@ function c_W_31 {
     if (-not (SvcRunning 'SNMP')) { res 'NA' 'The SNMP service is not running'; return }
     $m = RegNames ((SnmpParams) + '\PermittedManagers')
     if ($null -eq $m) {
-        if (RegKeyExists ((SnmpParams) + '\PermittedManagers')) { res 'MANUAL' 'SNMP permitted managers could not be read'; return }
+        if (RegKeyExists ((SnmpParams) + '\PermittedManagers')) { res 'MANUAL' 'SNMP permitted managers are not readable'; return }
         $m = @()
     }
     ev "permitted managers: $($m.Count)"

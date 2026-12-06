@@ -42,7 +42,7 @@ c_U-14() {
   if [ -s "$WORK_DIR/u14.tmp" ]; then ev_lines < "$WORK_DIR/u14.tmp"; rm -f "$WORK_DIR/u14.tmp" "$WORK_DIR/u14.unread"; res FAIL "PATH puts the current directory before the end"; return; fi
   rm -f "$WORK_DIR/u14.tmp" "$WORK_DIR/u14r.tmp"
   case ":$PATH:" in *:.:*|*::*) ev "current PATH=$PATH" ;; esac
-  [ -s "$WORK_DIR/u14.unread" ] && { rm -f "$WORK_DIR/u14.unread"; res MANUAL "No PATH problem in the files read; some environment files could not be read"; return; }
+  [ -s "$WORK_DIR/u14.unread" ] && { rm -f "$WORK_DIR/u14.unread"; res MANUAL "No PATH problem in the files read; some environment files are not readable"; return; }
   rm -f "$WORK_DIR/u14.unread"
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No PATH problem in the files read; other accounts' files need root to read"; return; }
   res PASS "No PATH setting has '.' or an empty entry before the end"

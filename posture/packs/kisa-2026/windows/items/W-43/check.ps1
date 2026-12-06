@@ -6,8 +6,8 @@ function c_W_43 {
     $sc = ScanEveryone $dirs
     foreach ($d in $dirs) { ev "checked: $d$(if ($FULL) { ' (and below)' })" }
     foreach ($h in $sc.Hits) { ev $h }
-    foreach ($u in ($sc.Unreadable | Select-Object -First 20)) { ev "unreadable: $u" }
+    foreach ($u in ($sc.Unreadable | Select-Object -First 20)) { ev "not readable: $u" }
     if ($sc.Hits.Count -gt 0) { res 'FAIL' 'Everyone has permissions on a log directory'; return }
-    if ($sc.Unreadable.Count -gt 0) { res 'MANUAL' "$($sc.Unreadable.Count) log path(s) could not be read (run elevated)"; return }
+    if ($sc.Unreadable.Count -gt 0) { res 'MANUAL' "$($sc.Unreadable.Count) log path(s) not readable; run as administrator"; return }
     res 'PASS' 'No Everyone permission on the log directories'
 }

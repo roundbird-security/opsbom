@@ -1280,7 +1280,7 @@ def resolve_ref(repo, ref):
     if f"refs/tags/{ref}" not in named:
         if re.fullmatch(r"[0-9a-f]{4,63}", ref):
             raise Fail(f"--ref {ref}: an abbreviated commit id is not accepted; give a tag or the full commit id")
-        raise Fail(f"--ref {ref} is not a tag of the repository (or give the full commit id)")
+        raise Fail(f"--ref {ref} is not a tag of the repository; give a tag or the full commit id")
     return git(["rev-parse", "--verify", "--end-of-options", f"refs/tags/{ref}^{{commit}}"], repo).strip()
 
 

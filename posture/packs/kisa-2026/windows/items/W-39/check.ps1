@@ -10,5 +10,5 @@ function c_W_39 {
         res 'MANUAL' "Antivirus signatures are $age days old; confirm the update procedure (isolated networks)"; return
     }
     foreach ($p in (AvProducts)) { $s = AvState $p; ev "antivirus: $($p.displayName) up to date=$($s.Current)"; if ($s.Current) { res 'PASS' "$($p.displayName) reports current signatures"; return } }
-    res 'MANUAL' 'No antivirus status could be read; confirm the engine and signature updates'
+    res 'MANUAL' 'Antivirus status is not readable; confirm the engine and signature updates'
 }

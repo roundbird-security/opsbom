@@ -6,6 +6,6 @@ function c_PC_14 {
     foreach ($x in $p) { $s = AvState $x; ev "antivirus: $($x.displayName) real-time=$($s.On)"; if ($s.On) { res 'PASS' "$($x.displayName) real-time protection is on"; return } }
     $d = DefenderStatus
     if ($d) { ev "Microsoft Defender real-time protection: $($d.RealTimeProtectionEnabled)"; if ($d.RealTimeProtectionEnabled) { res 'PASS' 'Microsoft Defender real-time protection is on'; return } }
-    if ($p.Count -eq 0 -and $null -eq $d) { res 'MANUAL' 'No antivirus status could be read'; return }
+    if ($p.Count -eq 0 -and $null -eq $d) { res 'MANUAL' 'Antivirus status is not readable'; return }
     res 'FAIL' 'Antivirus real-time protection is off'
 }

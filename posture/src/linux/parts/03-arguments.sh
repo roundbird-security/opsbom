@@ -40,7 +40,7 @@ fi
 # files) as one alternation for mask(); a child (--run-one) takes it from the parent in PC_MASK_HOST_RE
 MASK_HOST_RE=""
 if [ "$MASK_HOST" = 1 ]; then
-  [ -n "$RUN_ONE" ] || [ -n "$ASSET_ID" ] || die "--mask-hostname needs --asset-id (without it the result is keyed by the hostname)"
+  [ -n "$RUN_ONE" ] || [ -n "$ASSET_ID" ] || die "--mask-hostname needs --asset-id; without it the result is keyed by the host name"
   if [ -n "$RUN_ONE" ]; then MASK_HOST_RE="${PC_MASK_HOST_RE:-}"; else
   _hn="$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname 2>/dev/null || uname -n)"
   # fully qualified names from local files only (no name lookup): /etc/hostname and /etc/hosts entries of this host

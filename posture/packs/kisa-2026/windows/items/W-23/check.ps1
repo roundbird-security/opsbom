@@ -10,7 +10,7 @@ function c_W_23 {
     if ((AsInt $rn 1) -ne 1) { $f += 'SMB null sessions are not restricted' }
     if ($ns.Count -gt 0) { $f += "$($ns.Count) share(s) open to null sessions" }
     $st = FtpState
-    if ($st.Why -eq 'unreadable') { ev 'IIS configuration is unreadable' }
+    if ($st.Why -eq 'unreadable') { ev 'IIS configuration is not readable' }
     elseif ($st.InUse) {
         foreach ($s in $st.Sites) {
             $a = FtpSetting $st.X $s 'ftpServer/security/authentication/anonymousAuthentication/@enabled' 'false'
@@ -21,7 +21,7 @@ function c_W_23 {
     $other = @()
     foreach ($n in @('NfsService', 'WDSServer')) { if (SvcRunning $n) { $other += $n; ev "running: $n (NFS or TFTP sharing; anonymous access not checked)" } }
     if ($f.Count -gt 0) { res 'FAIL' ($f -join '; '); return }
-    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'FTP anonymous access could not be read (run elevated)'; return }
+    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'FTP anonymous access settings are not readable; run as administrator'; return }
     if ($other.Count -gt 0) { res 'MANUAL' "No anonymous FTP or SMB access; confirm anonymous access for $($other -join ', ')"; return }
     res 'PASS' 'No anonymous access to FTP or SMB shares (no NFS or TFTP server running)'
 }

@@ -5,7 +5,7 @@ function c_PC_13 {
     $p = AvProducts
     if ($p.Count -eq 0) {
         $d = DefenderStatus
-        if ($null -eq $d) { res 'MANUAL' 'No antivirus status could be read'; return }
+        if ($null -eq $d) { res 'MANUAL' 'Antivirus status is not readable'; return }
         ev "Microsoft Defender: antivirus=$($d.AntivirusEnabled) signatures $($d.AntivirusSignatureAge) days old"
         if (-not $d.AntivirusEnabled) { res 'FAIL' 'No active antivirus'; return }
         if ([int]$d.AntivirusSignatureAge -le 7) { res 'PASS' 'Microsoft Defender is active with current signatures' } else { res 'FAIL' "Antivirus signatures are $($d.AntivirusSignatureAge) days old" }

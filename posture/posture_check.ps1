@@ -8,7 +8,7 @@
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File posture_check.ps1 [options]
 #   (run from an elevated prompt for complete results)
 #   -OutputDir DIR, -o DIR  output directory, must not exist (default .\posture-<host>-<UTC time>)
-#   -AssetId ID        record this key instead of the hostname ([A-Za-z0-9._-], up to 64)
+#   -AssetId ID        record this key instead of the host name ([A-Za-z0-9._-], up to 64)
 #   -Only IDS          run only these items, comma separated (e.g. W-01,W-18)
 #   -Skip IDS          skip these items
 #   -Severity LIST     run only items of these severities: H,M,L
@@ -169,7 +169,7 @@ PC-17|H|security|1|MEDIA|L|kisa-2026|win-pc|Removable media autorun protection
 PC-18|M|security|0|AUTH-REMOTE-ADMIN|M|kisa-2026|win-pc|Disallow Remote Assistance
 '@
 $PACKS = @'
-kisa-2026|1.0.0|baseline|Apache-2.0|82|5db2ca4da6e020423cd4f9bed913d1cb5a095799edeeb76f634623d37bdf5044
+kisa-2026|1.0.0|baseline|Apache-2.0|82|5ee0a2f3ea4f910f6fa7d89cc18dead73deb91ed84ba7456277e0a6afa748476
 '@
 $PROFILES = @'
 kisa-2026-pc|kisa-2026|PC-01,PC-02,PC-03,PC-04,PC-05,PC-06,PC-07,PC-08,PC-09,PC-10,PC-11,PC-12,PC-13,PC-14,PC-15,PC-16,PC-17,PC-18
@@ -323,7 +323,7 @@ function RegGet([string]$Path, [string]$Name) {
         return $p.$Name
     } catch {
         $denied = $_.CategoryInfo.Category -eq 'PermissionDenied' -or $_.Exception -is [System.Security.SecurityException] -or $_.Exception -is [System.UnauthorizedAccessException]
-        if ($denied -and $null -ne $global:R) { Unreadable "access to the registry value $Name under $Path was denied (run elevated)" }
+        if ($denied -and $null -ne $global:R) { Unreadable "access to the registry value $Name under $Path was denied; run as administrator" }
         return $null
     }
 }
@@ -403,13 +403,13 @@ function RightSids([string]$Priv) {
 # the security policy export; usage: if (NeedSecPol) { return }
 function NeedElevated {
     if ($FACTS.Elevated) { return $false }
-    res 'MANUAL' 'Needs an elevated administrator (run from an elevated prompt)'
+    res 'MANUAL' 'Needs administrator rights; run from an elevated prompt'
     return $true
 }
 function NeedSecPol {
     if ($FACTS.SecPolOk) { return $false }
-    if (-not $FACTS.Elevated) { res 'MANUAL' 'Needs an elevated administrator to read the security policy' }
-    else { res 'MANUAL' ('The security policy could not be exported: ' + $FACTS.SecPolError) }
+    if (-not $FACTS.Elevated) { res 'MANUAL' 'Needs administrator rights to read the security policy' }
+    else { res 'MANUAL' ('The security policy export failed: ' + $FACTS.SecPolError) }
     return $true
 }
 
@@ -419,7 +419,7 @@ function Unreadable([string]$What) { throw "posture-manual: $What" }
 # Svc NAME - the service record (Name, State, StartMode, DisplayName) from the list read once in Get-Facts,
 # $null when not installed; stops the item as MANUAL when the list could not be read
 function Svc([string]$Name) {
-    if (-not $FACTS.ServicesOk) { Unreadable 'the service list could not be read (standard users signed in over the network cannot open the service manager; run elevated)' }
+    if (-not $FACTS.ServicesOk) { Unreadable 'the service list is not readable (standard users signed in over the network cannot open the service manager); run as administrator' }
     $k = $Name.ToLowerInvariant()
     if ($FACTS.Services.ContainsKey($k)) { return $FACTS.Services[$k] }
     return $null
@@ -695,12 +695,12 @@ function ShareEveryone([string]$Name) {
 # shares whose permissions cannot be read, shares in all (share list unreadable: Unknown 1, Count 1)
 function SharesCheck([string]$Kind) {
     $shares = OrdinaryShares
-    if ($null -eq $shares) { ev 'shares could not be read (needs WMI access)'; return @{ Bad = 0; Unknown = 1; Count = 1 } }
+    if ($null -eq $shares) { ev 'shares not readable (needs WMI access)'; return @{ Bad = 0; Unknown = 1; Count = 1 } }
     if ($shares.Count -eq 0) { ev 'no shares other than the administrative ones'; return @{ Bad = 0; Unknown = 0; Count = 0 } }
     $bad = 0; $unknown = 0
     foreach ($s in $shares) {
         $e = ShareEveryone $s.Name
-        if ($null -eq $e) { $unknown++; ev "share $($s.Name) ($($s.Path)): permissions unreadable" }
+        if ($null -eq $e) { $unknown++; ev "share $($s.Name) ($($s.Path)): permissions not readable" }
         elseif ($e) { $bad++; ev "share $($s.Name) ($($s.Path)): Everyone has access" }
         else { ev "share $($s.Name) ($($s.Path)): no Everyone permission" }
     }
@@ -793,7 +793,7 @@ function AvState($p) {
 # W-01: name of the built-in Administrator account (RID 500) from the local accounts
 function c_W_01 {
     $adm = LocalUsers | Where-Object { (Rid $_.SID) -eq '500' } | Select-Object -First 1
-    if ($null -eq $adm) { res 'MANUAL' 'The built-in Administrator account (RID 500) could not be read'; return }
+    if ($null -eq $adm) { res 'MANUAL' 'The built-in Administrator account (RID 500) is not readable'; return }
     ev "built-in Administrator (RID 500): name=$($adm.Name) disabled=$($adm.Disabled)"
     if ($adm.Name -ne 'Administrator') { res 'PASS' 'The built-in Administrator account is renamed'; return }
     res 'MANUAL' 'The built-in Administrator account keeps its default name; confirm it has a strong password or rename it'
@@ -801,7 +801,7 @@ function c_W_01 {
 # W-02: the Guest account (RID 501) from the local accounts
 function c_W_02 {
     $g = LocalUsers | Where-Object { (Rid $_.SID) -eq '501' } | Select-Object -First 1
-    if ($null -eq $g) { res 'MANUAL' 'The Guest account (RID 501) could not be read'; return }
+    if ($null -eq $g) { res 'MANUAL' 'The Guest account (RID 501) is not readable'; return }
     ev "Guest (RID 501): name=$($g.Name) disabled=$($g.Disabled)"
     if ($g.Disabled) { res 'PASS' 'The Guest account is disabled' } else { res 'FAIL' 'The Guest account is enabled' }
 }
@@ -809,7 +809,7 @@ function c_W_03 { AccountReview }
 # AccountReview (W-03) - local accounts (WMI or SAM) with last logon and password-set dates from the SAM API
 function AccountReview {
     $users = LocalUsers
-    if ($users.Count -eq 0) { res 'MANUAL' 'Local accounts could not be read'; return }
+    if ($users.Count -eq 0) { res 'MANUAL' 'Local accounts are not readable'; return }
     $lu = @{}
     try { foreach ($u in @(Get-LocalUser -ErrorAction Stop)) { $lu[$u.SID.Value] = $u } } catch { $null = $_ }
     $extra = @()
@@ -830,7 +830,7 @@ function AccountReview {
 # W-04: lockout threshold from PwPolicy
 function c_W_04 {
     $p = PwPolicy
-    if (-not $p.Source) { res 'MANUAL' 'The account lockout policy could not be read'; return }
+    if (-not $p.Source) { res 'MANUAL' 'The account lockout policy is not readable'; return }
     ev "lockout threshold: $($p.LockCount) (from $($p.Source))"
     if ($null -eq $p.LockCount) { res 'MANUAL' 'The lockout threshold is not in the policy export'; return }
     if ($p.LockCount -ge 1 -and $p.LockCount -le 5) { res 'PASS' "Account lockout after $($p.LockCount) failed attempts"; return }
@@ -849,7 +849,7 @@ function c_W_05 {
 # W-06: members of the local Administrators group (by SID)
 function c_W_06 {
     $m = GroupMembers $SID_ADMINS
-    if ($null -eq $m) { res 'MANUAL' 'The Administrators group could not be read'; return }
+    if ($null -eq $m) { res 'MANUAL' 'The Administrators group is not readable'; return }
     foreach ($x in $m) { ev "Administrators member: $($x.Name) ($($x.Sid))$(if ($x.Disabled) { ' disabled' })" }
     $active = @($m | Where-Object { -not $_.Disabled })
     if ($active.Count -eq 0) { res 'MANUAL' 'No enabled member of the Administrators group could be read'; return }
@@ -870,7 +870,7 @@ function LsaFlag([string]$Name, [int]$Good, $Default, [string]$PassText, [string
 # W-08: lockout duration and reset period from PwPolicy
 function c_W_08 {
     $p = PwPolicy
-    if (-not $p.Source) { res 'MANUAL' 'The account lockout policy could not be read'; return }
+    if (-not $p.Source) { res 'MANUAL' 'The account lockout policy is not readable'; return }
     ev "lockout threshold: $($p.LockCount), lockout duration: $($p.LockDuration) min, reset counter after: $($p.LockReset) min (from $($p.Source); -1 = until an administrator unlocks)"
     if ($p.LockCount -eq 0) { res 'FAIL' 'Account lockout is not enabled, so no lockout duration applies'; return }
     if ($null -eq $p.LockDuration -or $null -eq $p.LockReset) { res 'MANUAL' 'The lockout duration is not in the policy export'; return }
@@ -882,7 +882,7 @@ function c_W_08 {
 # W-09: complexity, length, ages and history from PwPolicy
 function c_W_09 {
     $p = PwPolicy
-    if (-not $p.Source) { res 'MANUAL' 'The password policy could not be read'; return }
+    if (-not $p.Source) { res 'MANUAL' 'The password policy is not readable'; return }
     ev "from $($p.Source): complexity=$($p.Complexity) minLength=$($p.MinLen) maxAge=$($p.MaxAge) days minAge=$($p.MinAge) days history=$($p.History)"
     $f = @()
     if ($null -ne $p.Complexity -and $p.Complexity -ne 1) { $f += 'complexity off' }
@@ -891,7 +891,7 @@ function c_W_09 {
     if ($null -ne $p.MinAge -and $p.MinAge -lt 1) { $f += 'minimum age below 1 day' }
     if ($null -ne $p.History -and $p.History -lt 4) { $f += "history $($p.History)" }
     if ($f.Count -gt 0) { res 'FAIL' ('Password policy: ' + ($f -join ', ')); return }
-    if ($null -eq $p.Complexity) { res 'MANUAL' 'Length, age and history match the check criterion; complexity needs an elevated run'; return }
+    if ($null -eq $p.Complexity) { res 'MANUAL' 'Length, age and history match the check criterion; complexity needs administrator rights to read'; return }
     res 'PASS' 'Password policy matches the check criterion (complexity, length 8, age 1-90 days, history 4)'
 }
 # W-10: DontDisplayLastUserName under Policies\System
@@ -929,9 +929,9 @@ function c_W_14 {
     if (-not (RdpEnabled)) { res 'NA' 'Remote Desktop is not enabled'; return }
     ev 'Remote Desktop: enabled'
     $m = GroupMembers $SID_RDU
-    if ($null -eq $m) { res 'MANUAL' 'The Remote Desktop Users group could not be read'; return }
+    if ($null -eq $m) { res 'MANUAL' 'The Remote Desktop Users group is not readable'; return }
     foreach ($x in $m) { ev "Remote Desktop Users member: $($x.Name)$(if ($x.Disabled) { ' (disabled)' })" }
-    if ($m.Count -eq 0) { res 'FAIL' 'No separate remote access account: the Remote Desktop Users group is empty, so only administrators connect'; return }
+    if ($m.Count -eq 0) { res 'FAIL' 'No separate remote access account; the Remote Desktop Users group is empty and only administrators connect'; return }
     res 'MANUAL' "The Remote Desktop Users group has $($m.Count) member(s); confirm each needs remote access"
 }
 # W-15: ForceKeyProtection policy value under Policies\Microsoft\Cryptography
@@ -946,7 +946,7 @@ function c_W_16 {
     $s = SharesCheck
     if ($s.Count -eq 0) { res 'PASS' 'No ordinary shared folders'; return }
     if ($s.Bad -gt 0) { res 'FAIL' "$($s.Bad) shared folder(s) grant access to Everyone"; return }
-    if ($s.Unknown -gt 0) { res 'MANUAL' 'Share permissions could not be read (run elevated)'; return }
+    if ($s.Unknown -gt 0) { res 'MANUAL' 'Share permissions are not readable; run as administrator'; return }
     res 'PASS' "$($s.Count) shared folder(s), none grants access to Everyone"
 }
 # DefaultShareCheck VALUE (W-17, PC-04) - AutoShareServer or AutoShareWks under LanmanServer\Parameters and the
@@ -955,7 +955,7 @@ function DefaultShareCheck([string]$Value) {
     $v = RegGet 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters' $Value
     ev "${Value}: $(if ($null -eq $v) { 'not set (default shares are created)' } else { $v })"
     $all = AdminShares
-    if ($null -eq $all) { ev 'shares could not be read (needs WMI access)'; return @{ RegOk = ((AsInt $v 1) -eq 0); Shares = -1 } }
+    if ($null -eq $all) { ev 'shares not readable (needs WMI access)'; return @{ RegOk = ((AsInt $v 1) -eq 0); Shares = -1 } }
     $adm = @($all | Where-Object { $_.Name -ne 'IPC$' })
     foreach ($a in $adm) { ev "default share: $($a.Name) $($a.Path)" }
     return @{ RegOk = ((AsInt $v 1) -eq 0); Shares = $adm.Count }
@@ -963,7 +963,7 @@ function DefaultShareCheck([string]$Value) {
 # W-17: DefaultShareCheck with AutoShareServer
 function c_W_17 {
     $d = DefaultShareCheck 'AutoShareServer'
-    if ($d.Shares -lt 0) { if ($d.RegOk) { res 'MANUAL' 'Shares could not be read (run elevated)' } else { res 'FAIL' 'Default administrative shares are recreated at restart (AutoShareServer is not 0)' }; return }
+    if ($d.Shares -lt 0) { if ($d.RegOk) { res 'MANUAL' 'Shares are not readable; run as administrator' } else { res 'FAIL' 'Default administrative shares are recreated at restart (AutoShareServer is not 0)' }; return }
     if ($d.RegOk -and $d.Shares -eq 0) { res 'PASS' 'Default administrative shares are removed and not recreated'; return }
     res 'FAIL' "Default administrative shares are present or recreated at restart ($($d.Shares) share(s))"
 }
@@ -1005,7 +1005,7 @@ function c_W_20 {
 # W-21: SSL policy of the control and data channels of each FTP site (IIS configuration)
 function c_W_21 {
     $st = FtpState
-    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'IIS configuration is unreadable (run elevated)'; return }
+    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'IIS configuration is not readable; run as administrator'; return }
     if (-not $st.InUse) { res 'NA' $st.Why; return }
     $bad = 0
     foreach ($s in $st.Sites) {
@@ -1020,15 +1020,15 @@ function c_W_21 {
 # W-22: Everyone entries on the root directory of each FTP site (below it with -Full)
 function c_W_22 {
     $st = FtpState
-    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'IIS configuration is unreadable (run elevated)'; return }
+    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'IIS configuration is not readable; run as administrator'; return }
     if (-not $st.InUse) { res 'NA' $st.Why; return }
     $roots = @(); $unresolved = 0
     foreach ($s in $st.Sites) { $r = FtpRoot $s; ev "FTP site $($s.name) root: $r"; if ($r) { $roots += $r } else { $unresolved++ } }
     $sc = ScanEveryone $roots
     foreach ($h in $sc.Hits) { ev $h }
-    foreach ($u in $sc.Unreadable) { ev "unreadable: $u" }
+    foreach ($u in $sc.Unreadable) { ev "not readable: $u" }
     if ($sc.Hits.Count -gt 0) { res 'FAIL' 'Everyone has permissions on an FTP home directory'; return }
-    if ($sc.Unreadable.Count -gt 0) { res 'MANUAL' 'Some FTP directories could not be read'; return }
+    if ($sc.Unreadable.Count -gt 0) { res 'MANUAL' 'Some FTP directories are not readable'; return }
     if ($unresolved -gt 0 -or $roots.Count -eq 0) { res 'MANUAL' 'The home directory of an FTP site could not be resolved; check its permissions manually'; return }
     res 'PASS' 'No Everyone permission on the FTP home directories'
 }
@@ -1042,7 +1042,7 @@ function c_W_23 {
     if ((AsInt $rn 1) -ne 1) { $f += 'SMB null sessions are not restricted' }
     if ($ns.Count -gt 0) { $f += "$($ns.Count) share(s) open to null sessions" }
     $st = FtpState
-    if ($st.Why -eq 'unreadable') { ev 'IIS configuration is unreadable' }
+    if ($st.Why -eq 'unreadable') { ev 'IIS configuration is not readable' }
     elseif ($st.InUse) {
         foreach ($s in $st.Sites) {
             $a = FtpSetting $st.X $s 'ftpServer/security/authentication/anonymousAuthentication/@enabled' 'false'
@@ -1053,14 +1053,14 @@ function c_W_23 {
     $other = @()
     foreach ($n in @('NfsService', 'WDSServer')) { if (SvcRunning $n) { $other += $n; ev "running: $n (NFS or TFTP sharing; anonymous access not checked)" } }
     if ($f.Count -gt 0) { res 'FAIL' ($f -join '; '); return }
-    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'FTP anonymous access could not be read (run elevated)'; return }
+    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'FTP anonymous access settings are not readable; run as administrator'; return }
     if ($other.Count -gt 0) { res 'MANUAL' "No anonymous FTP or SMB access; confirm anonymous access for $($other -join ', ')"; return }
     res 'PASS' 'No anonymous access to FTP or SMB shares (no NFS or TFTP server running)'
 }
 # W-24: allowUnlisted of the FTP IP restrictions, global and per site (IIS configuration)
 function c_W_24 {
     $st = FtpState
-    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'IIS configuration is unreadable (run elevated)'; return }
+    if ($st.Why -eq 'unreadable') { res 'MANUAL' 'IIS configuration is not readable; run as administrator'; return }
     if (-not $st.InUse) { res 'NA' $st.Why; return }
     $glob = XAttr $st.X '/configuration/system.ftpServer/security/ipSecurity/@allowUnlisted'
     ev "global FTP IP restriction allowUnlisted: $(if ($null -eq $glob) { 'not set (true)' } else { $glob })"
@@ -1080,7 +1080,7 @@ function c_W_24 {
 function c_W_25 {
     ev (SvcText 'DNS')
     if (-not (SvcRunning 'DNS')) { res 'NA' 'The DNS Server service is not running'; return }
-    try { $z = DnsZones } catch { res 'MANUAL' 'DNS zones could not be read (run elevated)'; return }
+    try { $z = DnsZones } catch { res 'MANUAL' 'DNS zones are not readable; run as administrator'; return }
     if ($z.Count -eq 0) { res 'PASS' 'No primary zone is hosted'; return }
     $bad = 0
     foreach ($x in $z) {
@@ -1106,7 +1106,7 @@ function c_W_28 {
     $n = AsInt $v.Value -1
     if ($n -ge 2) { res 'PASS' 'Remote Desktop encryption level is client compatible or higher'; return }
     if ($n -eq 1) { res 'FAIL' 'Remote Desktop encryption level is low'; return }
-    res 'MANUAL' 'The Remote Desktop encryption level could not be read'
+    res 'MANUAL' 'The Remote Desktop encryption level is not readable'
 }
 # W-29: SNMP service state and the number of community strings (names not recorded)
 function c_W_29 {
@@ -1114,14 +1114,14 @@ function c_W_29 {
     if (-not (SvcRunning 'SNMP')) { res 'PASS' 'The SNMP service is not running'; return }
     $c = RegNames ((SnmpParams) + '\ValidCommunities')
     if ($null -ne $c) { ev "community strings configured: $($c.Count) (values not recorded)" }
-    res 'MANUAL' 'The SNMP service is running; confirm it is needed (and see W-30, W-31)'
+    res 'MANUAL' 'The SNMP service is running; confirm it is needed and see W-30 and W-31'
 }
 # W-30: names of the SNMP community strings under ValidCommunities (only counts are recorded)
 function c_W_30 {
     if (-not (SvcRunning 'SNMP')) { res 'NA' 'The SNMP service is not running'; return }
     $c = RegNames ((SnmpParams) + '\ValidCommunities')
     if ($null -eq $c) {
-        if (RegKeyExists ((SnmpParams) + '\ValidCommunities')) { res 'MANUAL' 'SNMP communities could not be read (run elevated)'; return }
+        if (RegKeyExists ((SnmpParams) + '\ValidCommunities')) { res 'MANUAL' 'SNMP communities are not readable; run as administrator'; return }
         $c = @()
     }
     ev "community strings configured: $($c.Count) (values not recorded)"
@@ -1134,7 +1134,7 @@ function c_W_31 {
     if (-not (SvcRunning 'SNMP')) { res 'NA' 'The SNMP service is not running'; return }
     $m = RegNames ((SnmpParams) + '\PermittedManagers')
     if ($null -eq $m) {
-        if (RegKeyExists ((SnmpParams) + '\PermittedManagers')) { res 'MANUAL' 'SNMP permitted managers could not be read'; return }
+        if (RegKeyExists ((SnmpParams) + '\PermittedManagers')) { res 'MANUAL' 'SNMP permitted managers are not readable'; return }
         $m = @()
     }
     ev "permitted managers: $($m.Count)"
@@ -1144,7 +1144,7 @@ function c_W_31 {
 # W-32: dynamic update setting (AllowUpdate) of each primary DNS zone
 function c_W_32 {
     if (-not (SvcRunning 'DNS')) { res 'NA' 'The DNS Server service is not running'; return }
-    try { $z = DnsZones } catch { res 'MANUAL' 'DNS zones could not be read (run elevated)'; return }
+    try { $z = DnsZones } catch { res 'MANUAL' 'DNS zones are not readable; run as administrator'; return }
     if ($z.Count -eq 0) { res 'PASS' 'No primary zone is hosted'; return }
     $bad = 0; $secure = 0
     foreach ($x in $z) {
@@ -1162,7 +1162,7 @@ function c_W_33 {
     $x = IisConfig
     if (SvcRunning 'W3SVC') {
         $any = $true
-        if ($x -is [string] -or $null -eq $x) { $manual += 'IIS configuration unreadable' }
+        if ($x -is [string] -or $null -eq $x) { $manual += 'IIS configuration not readable' }
         else {
             $rs = XAttr $x '/configuration/system.webServer/security/requestFiltering/@removeServerHeader'
             ev "HTTP: requestFiltering removeServerHeader=$(if ($null -eq $rs) { 'not set (false)' } else { $rs })"
@@ -1184,7 +1184,7 @@ function c_W_33 {
             ev "FTP site $($s.name): suppressDefaultBanner=$b"
             if ($b -ne 'true') { $f += "FTP site $($s.name) shows the default banner" }
         }
-    } elseif ($st.Why -eq 'unreadable') { $any = $true; $manual += 'FTP configuration unreadable' }
+    } elseif ($st.Why -eq 'unreadable') { $any = $true; $manual += 'FTP configuration not readable' }
     if (SvcRunning 'SMTPSVC') { $any = $true; ev (SvcText 'SMTPSVC'); $manual += 'SMTP banner (IIS 6 metabase) needs a manual check' }
     if (-not $any) { res 'NA' 'No HTTP, FTP or SMTP service is running'; return }
     if ($f.Count -gt 0) { res 'FAIL' ($f -join '; '); return }
@@ -1225,15 +1225,15 @@ function c_W_36 {
 }
 # W-37: scheduled tasks outside \Microsoft\ with state and program path (WMI; the arguments are not recorded)
 function c_W_37 {
-    try { $t = @(Get-CimInstance -Namespace 'root/Microsoft/Windows/TaskScheduler' -ClassName MSFT_ScheduledTask -ErrorAction Stop) } catch { res 'MANUAL' 'Scheduled tasks could not be read'; return }
+    try { $t = @(Get-CimInstance -Namespace 'root/Microsoft/Windows/TaskScheduler' -ClassName MSFT_ScheduledTask -ErrorAction Stop) } catch { res 'MANUAL' 'Scheduled tasks are not readable'; return }
     $own = @($t | Where-Object { $_.TaskPath -notlike '\Microsoft\*' })
     foreach ($x in $own) {
         $exe = @($x.Actions | ForEach-Object { $_.Execute } | Where-Object { $_ }) -join '; '
         $stt = switch ([int]$x.State) { 1 { 'disabled' } 2 { 'queued' } 3 { 'ready' } 4 { 'running' } default { 'unknown' } }
         ev "task $($x.TaskPath)$($x.TaskName) state=$stt runs: $exe (arguments not recorded)"
     }
-    if (-not $FACTS.Elevated) { ev 'tasks of other users are visible only to an elevated administrator' }
-    if ($own.Count -eq 0 -and -not $FACTS.Elevated) { res 'MANUAL' 'No other scheduled task is visible to this user; run elevated to see every task'; return }
+    if (-not $FACTS.Elevated) { ev 'tasks of other users are visible only with administrator rights' }
+    if ($own.Count -eq 0 -and -not $FACTS.Elevated) { res 'MANUAL' 'No other scheduled task is visible to this user; run as administrator to see every task'; return }
     if ($own.Count -eq 0) { res 'PASS' 'No scheduled tasks besides the Microsoft ones'; return }
     res 'MANUAL' "$($own.Count) scheduled task(s) besides the Microsoft ones; confirm each is needed"
 }
@@ -1253,7 +1253,7 @@ function c_W_39 {
         res 'MANUAL' "Antivirus signatures are $age days old; confirm the update procedure (isolated networks)"; return
     }
     foreach ($p in (AvProducts)) { $s = AvState $p; ev "antivirus: $($p.displayName) up to date=$($s.Current)"; if ($s.Current) { res 'PASS' "$($p.displayName) reports current signatures"; return } }
-    res 'MANUAL' 'No antivirus status could be read; confirm the engine and signature updates'
+    res 'MANUAL' 'Antivirus status is not readable; confirm the engine and signature updates'
 }
 # Guide recommendation: category -> (subcategory GUID, required setting 1 success / 2 failure / 3 both);
 # the label is for evidence only, the lookup uses the GUID
@@ -1267,7 +1267,7 @@ $AUDIT_REQUIRED = @(
 )
 # W-40: settings of the AUDIT_REQUIRED subcategories from the audit policy backup
 function c_W_40 {
-    if (-not $FACTS.AuditOk) { if (NeedElevated) { return }; res 'MANUAL' ('The audit policy could not be read: ' + $FACTS.AuditError); return }
+    if (-not $FACTS.AuditOk) { if (NeedElevated) { return }; res 'MANUAL' ('The audit policy is not readable: ' + $FACTS.AuditError); return }
     $miss = @()
     foreach ($a in $AUDIT_REQUIRED) {
         $v = [int](AuditValue $a[1])
@@ -1301,7 +1301,7 @@ function c_W_42 {
         if ($null -ne $v.Value) { $kb = AsInt $v.Value 0 }
         else {
             $b = RegGet "HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\$l" 'MaxSize'
-            if ($null -eq $b) { $unk += $l; ev "${l}: maximum size unreadable"; continue }
+            if ($null -eq $b) { $unk += $l; ev "${l}: maximum size not readable"; continue }
             # a DWORD of 2 GB or more reads back negative
             $n = AsInt $b 0; if ($n -lt 0) { $n += 4294967296 }
             $kb = [long]($n / 1024)
@@ -1311,7 +1311,7 @@ function c_W_42 {
         if ($kb -lt 10240) { $bad += $l }
     }
     if ($bad.Count -gt 0) { res 'FAIL' ('Maximum log size below 10,240 KB: ' + ($bad -join ', ')); return }
-    if ($unk.Count -gt 0) { res 'MANUAL' ('Log size unreadable: ' + ($unk -join ', ')); return }
+    if ($unk.Count -gt 0) { res 'MANUAL' ('Log size not readable: ' + ($unk -join ', ')); return }
     ev 'Windows 2008 and later cannot set "overwrite events older than 90 days"; confirm the retention period'
     res 'PASS' 'Application, Security and System logs are 10,240 KB or larger'
 }
@@ -1321,9 +1321,9 @@ function c_W_43 {
     $sc = ScanEveryone $dirs
     foreach ($d in $dirs) { ev "checked: $d$(if ($FULL) { ' (and below)' })" }
     foreach ($h in $sc.Hits) { ev $h }
-    foreach ($u in ($sc.Unreadable | Select-Object -First 20)) { ev "unreadable: $u" }
+    foreach ($u in ($sc.Unreadable | Select-Object -First 20)) { ev "not readable: $u" }
     if ($sc.Hits.Count -gt 0) { res 'FAIL' 'Everyone has permissions on a log directory'; return }
-    if ($sc.Unreadable.Count -gt 0) { res 'MANUAL' "$($sc.Unreadable.Count) log path(s) could not be read (run elevated)"; return }
+    if ($sc.Unreadable.Count -gt 0) { res 'MANUAL' "$($sc.Unreadable.Count) log path(s) not readable; run as administrator"; return }
     res 'PASS' 'No Everyone permission on the log directories'
 }
 # W-44: RemoteRegistry service state and start mode
@@ -1350,7 +1350,7 @@ function AvInstalled {
 function c_W_46 {
     $sam = Join-Path $env:SystemRoot 'System32\config\SAM'
     $rules = AclRules $sam
-    if ($null -eq $rules) { res 'MANUAL' 'The SAM file permissions could not be read (run elevated)'; return }
+    if ($null -eq $rules) { res 'MANUAL' 'The SAM file permissions are not readable; run as administrator'; return }
     $bad = @()
     foreach ($r in $rules) {
         if (-not $r.Allow) { continue }
@@ -1458,9 +1458,9 @@ function c_W_58 {
     $sc = ScanEveryone $dirs
     foreach ($d in $dirs) { ev "home directory: $d" }
     foreach ($h in $sc.Hits) { ev $h }
-    foreach ($u in ($sc.Unreadable | Select-Object -First 20)) { ev "unreadable: $u" }
+    foreach ($u in ($sc.Unreadable | Select-Object -First 20)) { ev "not readable: $u" }
     if ($sc.Hits.Count -gt 0) { res 'FAIL' 'Everyone has permissions on a user home directory'; return }
-    if ($sc.Unreadable.Count -gt 0) { res 'MANUAL' "$($sc.Unreadable.Count) home path(s) could not be read (run elevated)"; return }
+    if ($sc.Unreadable.Count -gt 0) { res 'MANUAL' "$($sc.Unreadable.Count) home path(s) not readable; run as administrator"; return }
     res 'PASS' "No Everyone permission on $($dirs.Count) user home directories"
 }
 # W-59: LmCompatibilityLevel under Lsa
@@ -1489,11 +1489,11 @@ function NtfsCheck {
     if ($d.Count -eq 0) {
         $d = @([System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady } | ForEach-Object { [pscustomobject]@{ DeviceID = $_.Name.TrimEnd('\'); FileSystem = $_.DriveFormat } })
     }
-    if ($d.Count -eq 0) { res 'MANUAL' 'Local disks could not be read'; return }
+    if ($d.Count -eq 0) { res 'MANUAL' 'Local disks are not readable'; return }
     $bad = @()
     foreach ($x in $d) { ev "$($x.DeviceID) $($x.FileSystem)"; if ($x.FileSystem -notin @('NTFS', 'ReFS')) { $bad += "$($x.DeviceID) $($x.FileSystem)" } }
     if ($bad.Count -gt 0) { res 'FAIL' ('Volumes without NTFS: ' + ($bad -join ', ')); return }
-    res 'PASS' 'All local fixed volumes use NTFS (or ReFS)'
+    res 'PASS' 'All local fixed volumes use NTFS or ReFS'
 }
 # W-62: Run and RunOnce keys (machine, 32-bit view, loaded user hives) and the Startup folders of the machine
 # and the current user; the program path is recorded, the arguments are not
@@ -1532,7 +1532,7 @@ function c_W_64 { FirewallCheck }
 # PC-01: maximum password age from PwPolicy
 function c_PC_01 {
     $p = PwPolicy
-    if (-not $p.Source) { res 'MANUAL' 'The password policy could not be read'; return }
+    if (-not $p.Source) { res 'MANUAL' 'The password policy is not readable'; return }
     ev "maximum password age: $($p.MaxAge) days (from $($p.Source); 0 or -1 = never expires)"
     if ($null -eq $p.MaxAge) { res 'MANUAL' 'The maximum password age is not in the policy export'; return }
     if ($p.MaxAge -ge 1 -and $p.MaxAge -le 90) { res 'PASS' "Passwords expire after $($p.MaxAge) days" } else { res 'FAIL' 'Passwords do not expire within 90 days' }
@@ -1540,10 +1540,10 @@ function c_PC_01 {
 # PC-02: complexity and minimum length from PwPolicy
 function c_PC_02 {
     $p = PwPolicy
-    if (-not $p.Source) { res 'MANUAL' 'The password policy could not be read'; return }
+    if (-not $p.Source) { res 'MANUAL' 'The password policy is not readable'; return }
     ev "from $($p.Source): complexity=$($p.Complexity) minLength=$($p.MinLen)"
     if ($null -ne $p.MinLen -and $p.MinLen -lt 8) { res 'FAIL' "Minimum password length is $($p.MinLen)"; return }
-    if ($null -eq $p.Complexity) { res 'MANUAL' 'Length matches the check criterion; complexity needs an elevated run'; return }
+    if ($null -eq $p.Complexity) { res 'MANUAL' 'Length matches the check criterion; complexity needs administrator rights to read'; return }
     if ($p.Complexity -ne 1) { res 'FAIL' 'Password complexity is not required'; return }
     res 'PASS' 'Password complexity is required with a minimum length of 8 or more'
 }
@@ -1563,7 +1563,7 @@ function c_PC_04 {
     elseif ($d.Shares -gt 0) { $f += 'default administrative shares are present' }
     elseif ($d.Shares -lt 0) { $s.Unknown++ }
     if ($f.Count -gt 0) { res 'FAIL' ($f -join '; '); return }
-    if ($s.Unknown -gt 0) { res 'MANUAL' 'Share permissions could not be read (run elevated)'; return }
+    if ($s.Unknown -gt 0) { res 'MANUAL' 'Share permissions are not readable; run as administrator'; return }
     if ($s.Count -gt 0) { res 'MANUAL' "$($s.Count) shared folder(s) with permissions; confirm each is needed"; return }
     res 'PASS' 'No shared folders and no default administrative shares'
 }
@@ -1599,7 +1599,7 @@ function c_PC_08 {
     if (NeedElevated) { return }
     $bm = 'HKLM:\BCD00000000\Objects\{9dea862c-5cdd-4e70-acc1-f32b344d4795}\Elements\24000001'
     $v = RegGet $bm 'Element'
-    if ($null -eq $v) { res 'MANUAL' 'The boot menu could not be read'; return }
+    if ($null -eq $v) { res 'MANUAL' 'The boot menu is not readable'; return }
     $n = @($v).Count
     ev "Windows Boot Manager menu entries: $n (firmware boot entries of other disks are not visible here)"
     if ($n -le 1) { res 'PASS' 'One operating system in the Windows boot menu' } else { res 'FAIL' "$n operating systems in the Windows boot menu" }
@@ -1629,7 +1629,7 @@ function c_PC_10 {
     $au = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
     if ((AsInt (RegGet $au 'NoAutoUpdate') 0) -eq 1) { res 'FAIL' 'Automatic updates are disabled by policy'; return }
     if ((AsInt (RegGet $au 'AUOptions') 0) -eq 1) { res 'FAIL' 'Automatic updates are set to never check'; return }
-    res 'MANUAL' 'Automatic updates are not disabled; confirm hot fixes are installed and the update procedure'
+    res 'MANUAL' 'Automatic updates are not disabled; confirm that hotfixes are installed and the update procedure is followed'
 }
 function c_PC_11 { BuildCheck -NeedLatest }
 function c_PC_12 { AutoLogonCheck }
@@ -1638,7 +1638,7 @@ function c_PC_13 {
     $p = AvProducts
     if ($p.Count -eq 0) {
         $d = DefenderStatus
-        if ($null -eq $d) { res 'MANUAL' 'No antivirus status could be read'; return }
+        if ($null -eq $d) { res 'MANUAL' 'Antivirus status is not readable'; return }
         ev "Microsoft Defender: antivirus=$($d.AntivirusEnabled) signatures $($d.AntivirusSignatureAge) days old"
         if (-not $d.AntivirusEnabled) { res 'FAIL' 'No active antivirus'; return }
         if ([int]$d.AntivirusSignatureAge -le 7) { res 'PASS' 'Microsoft Defender is active with current signatures' } else { res 'FAIL' "Antivirus signatures are $($d.AntivirusSignatureAge) days old" }
@@ -1654,7 +1654,7 @@ function c_PC_14 {
     foreach ($x in $p) { $s = AvState $x; ev "antivirus: $($x.displayName) real-time=$($s.On)"; if ($s.On) { res 'PASS' "$($x.displayName) real-time protection is on"; return } }
     $d = DefenderStatus
     if ($d) { ev "Microsoft Defender real-time protection: $($d.RealTimeProtectionEnabled)"; if ($d.RealTimeProtectionEnabled) { res 'PASS' 'Microsoft Defender real-time protection is on'; return } }
-    if ($p.Count -eq 0 -and $null -eq $d) { res 'MANUAL' 'No antivirus status could be read'; return }
+    if ($p.Count -eq 0 -and $null -eq $d) { res 'MANUAL' 'Antivirus status is not readable'; return }
     res 'FAIL' 'Antivirus real-time protection is off'
 }
 function c_PC_15 { FirewallCheck -AllowThirdParty }
@@ -1671,7 +1671,7 @@ function c_PC_17 {
         ev "user $sid DisableAutoplay: $(if ($null -eq $d) { 'not set' } else { $d })"
         if ((AsInt $d 0) -eq 1) { $off++ }
     }
-    if ($hives.Count -gt 0 -and $off -eq $hives.Count) { res 'MANUAL' 'AutoPlay is turned off for the signed-in users only; other users cannot be read, turn AutoRun off for all drives'; return }
+    if ($hives.Count -gt 0 -and $off -eq $hives.Count) { res 'MANUAL' 'AutoPlay is turned off for the signed-in users only and other users are not readable; turn AutoRun off for all drives'; return }
     res 'FAIL' 'AutoRun is not turned off for all drives'
 }
 # PC-18: fAllowToGetHelp and fAllowUnsolicited (policy key first, else Control\Remote Assistance)
@@ -2024,7 +2024,7 @@ if ($BASELINE -notin @('auto', 'server', 'pc')) { Stop-Posture '-Baseline: use a
 # -MaskHostname: the computer name, the DNS host name and the fully qualified name, as one pattern for Mask
 # (names shorter than 2 characters are not masked)
 if ($MASK_HOST) {
-    if (-not $ASSET_ID) { Stop-Posture '-MaskHostname needs -AssetId (without it the result is keyed by the hostname)' }
+    if (-not $ASSET_ID) { Stop-Posture '-MaskHostname needs -AssetId; without it the result is keyed by the host name' }
     $hostNames = @([string]$env:COMPUTERNAME)
     try {
         $dnsName = [string][System.Net.Dns]::GetHostName()
@@ -2121,7 +2121,7 @@ try {
     $FACTS.Baseline = $BASELINE
     $MODE = if ($FULL) { 'full' } else { 'quick' }
     Write-PostureLog "opsbom-posture $POSTURE_CHECK_VERSION on $($FACTS.OsName) (baseline $BASELINE, platform $($FACTS.Platform), elevated=$($FACTS.Elevated), mode $MODE)"
-    if (-not $FACTS.Elevated) { Write-PostureLog 'not elevated: items that need an elevated administrator are reported as MANUAL' }
+    if (-not $FACTS.Elevated) { Write-PostureLog 'not elevated: items that need administrator rights are reported as MANUAL' }
 
     $RESULTS = @{}
     $ERRLOG = New-Object System.Collections.Generic.List[string]

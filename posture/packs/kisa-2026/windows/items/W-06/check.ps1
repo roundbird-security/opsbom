@@ -3,7 +3,7 @@
 # W-06: members of the local Administrators group (by SID)
 function c_W_06 {
     $m = GroupMembers $SID_ADMINS
-    if ($null -eq $m) { res 'MANUAL' 'The Administrators group could not be read'; return }
+    if ($null -eq $m) { res 'MANUAL' 'The Administrators group is not readable'; return }
     foreach ($x in $m) { ev "Administrators member: $($x.Name) ($($x.Sid))$(if ($x.Disabled) { ' disabled' })" }
     $active = @($m | Where-Object { -not $_.Disabled })
     if ($active.Count -eq 0) { res 'MANUAL' 'No enabled member of the Administrators group could be read'; return }

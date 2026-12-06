@@ -33,10 +33,10 @@ c_X-03() {
   local kb up; kb="$(sshd_opt KbdInteractiveAuthentication)"; [ -n "$kb" ] || kb="$(sshd_opt ChallengeResponseAuthentication)"; up="$(sshd_opt UsePAM)"
   ev "KbdInteractiveAuthentication=${kb:-yes (default)} UsePAM=${up:-no (default)}"
   if [ "$(printf '%s' "${kb:-yes}" | tr A-Z a-z)" = yes ] && [ "$(printf '%s' "$up" | tr A-Z a-z)" = yes ]; then
-    res MANUAL "SSH keyboard-interactive login through PAM is enabled; it accepts passwords unless the PAM stack asks for something else"; return
+    res MANUAL "SSH keyboard-interactive login through PAM is enabled and accepts passwords unless the PAM stack asks for another method"; return
   fi
   if [ -n "$kbm" ] && [ "$(printf '%s' "$up" | tr A-Z a-z)" = yes ]; then
-    res MANUAL "SSH keyboard-interactive login through PAM is enabled in a Match block ($kbm); it accepts passwords unless the PAM stack asks for something else"; return
+    res MANUAL "SSH keyboard-interactive login through PAM is enabled in a Match block ($kbm) and accepts passwords unless the PAM stack asks for another method"; return
   fi
   [ -n "$unsure" ] && { res MANUAL "Password login may be enabled in a Match block that is not decided here: $unsure"; return; }
   res PASS "SSH requires key-based authentication"

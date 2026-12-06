@@ -4,7 +4,7 @@
 function c_W_46 {
     $sam = Join-Path $env:SystemRoot 'System32\config\SAM'
     $rules = AclRules $sam
-    if ($null -eq $rules) { res 'MANUAL' 'The SAM file permissions could not be read (run elevated)'; return }
+    if ($null -eq $rules) { res 'MANUAL' 'The SAM file permissions are not readable; run as administrator'; return }
     $bad = @()
     foreach ($r in $rules) {
         if (-not $r.Allow) { continue }

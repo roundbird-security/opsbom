@@ -22,6 +22,6 @@ c_U-23() {
   [ "$n" -gt 150 ] && { res MANUAL "More than 150 SUID/SGID files; review the list"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "Files found in the directories readable without root belong to packages; run as root to walk every directory"; return; }
   [ "$n" = 0 ] && scan_failed_empty "" && return
-  res PASS "All $n SUID/SGID files belong to installed packages (review the list for ones not needed)"
+  res PASS "All $n SUID/SGID files belong to installed packages; review the list for files not needed"
 }
 

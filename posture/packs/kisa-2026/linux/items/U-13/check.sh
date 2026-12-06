@@ -19,7 +19,7 @@ c_U-13() {
     ev "stored hashes not checked (needs root)"
   fi
   if [ -n "$weak" ]; then res FAIL "Weak password hashing: ${weak#; }"; return; fi
-  [ "$IS_ROOT" = 1 ] || { res MANUAL "Configuration uses SHA-2 or better; stored hashes need root to verify"; return; }
+  [ "$IS_ROOT" = 1 ] || { res MANUAL "SHA-2 or stronger hashing is configured; stored hashes need root to check"; return; }
   res PASS "SHA-2 or stronger hashing is configured and used"
 }
 

@@ -3,7 +3,7 @@
 # AccountReview (W-03) - local accounts (WMI or SAM) with last logon and password-set dates from the SAM API
 function AccountReview {
     $users = LocalUsers
-    if ($users.Count -eq 0) { res 'MANUAL' 'Local accounts could not be read'; return }
+    if ($users.Count -eq 0) { res 'MANUAL' 'Local accounts are not readable'; return }
     $lu = @{}
     try { foreach ($u in @(Get-LocalUser -ErrorAction Stop)) { $lu[$u.SID.Value] = $u } } catch { $null = $_ }
     $extra = @()

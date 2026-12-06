@@ -3,7 +3,7 @@
 # W-32: dynamic update setting (AllowUpdate) of each primary DNS zone
 function c_W_32 {
     if (-not (SvcRunning 'DNS')) { res 'NA' 'The DNS Server service is not running'; return }
-    try { $z = DnsZones } catch { res 'MANUAL' 'DNS zones could not be read (run elevated)'; return }
+    try { $z = DnsZones } catch { res 'MANUAL' 'DNS zones are not readable; run as administrator'; return }
     if ($z.Count -eq 0) { res 'PASS' 'No primary zone is hosted'; return }
     $bad = 0; $secure = 0
     foreach ($x in $z) {

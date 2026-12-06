@@ -12,8 +12,8 @@ function c_W_58 {
     $sc = ScanEveryone $dirs
     foreach ($d in $dirs) { ev "home directory: $d" }
     foreach ($h in $sc.Hits) { ev $h }
-    foreach ($u in ($sc.Unreadable | Select-Object -First 20)) { ev "unreadable: $u" }
+    foreach ($u in ($sc.Unreadable | Select-Object -First 20)) { ev "not readable: $u" }
     if ($sc.Hits.Count -gt 0) { res 'FAIL' 'Everyone has permissions on a user home directory'; return }
-    if ($sc.Unreadable.Count -gt 0) { res 'MANUAL' "$($sc.Unreadable.Count) home path(s) could not be read (run elevated)"; return }
+    if ($sc.Unreadable.Count -gt 0) { res 'MANUAL' "$($sc.Unreadable.Count) home path(s) not readable; run as administrator"; return }
     res 'PASS' "No Everyone permission on $($dirs.Count) user home directories"
 }

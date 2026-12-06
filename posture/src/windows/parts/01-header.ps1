@@ -6,7 +6,7 @@
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File posture_check.ps1 [options]
 #   (run from an elevated prompt for complete results)
 #   -OutputDir DIR, -o DIR  output directory, must not exist (default .\posture-<host>-<UTC time>)
-#   -AssetId ID        record this key instead of the hostname ([A-Za-z0-9._-], up to 64)
+#   -AssetId ID        record this key instead of the host name ([A-Za-z0-9._-], up to 64)
 #   -Only IDS          run only these items, comma separated {{help-only}}
 #   -Skip IDS          skip these items
 #   -Severity LIST     run only items of these severities: H,M,L

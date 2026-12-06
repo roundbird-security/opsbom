@@ -8,7 +8,7 @@
 #
 # Usage: sudo bash posture_check.sh [options]
 #   -o, --out DIR      output directory, must not exist (default ./posture-<host>-<UTC time>)
-#   --asset-id ID      record this key instead of the hostname ([A-Za-z0-9._-], up to 64)
+#   --asset-id ID      record this key instead of the host name ([A-Za-z0-9._-], up to 64)
 #   --only IDS         run only these items, comma separated (e.g. U-01,U-18)
 #   --skip IDS         skip these items
 #   --severity LIST    run only items of these severities: H,M,L
@@ -163,8 +163,8 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|5db2ca4da6e020423cd4f9bed913d1cb5a095799edeeb76f634623d37bdf5044
-opsbom-x|1.0.0|baseline|Apache-2.0|5|c9ec26153a2f93b30d443cfba7207b957fe663fbe17976a3b0175cb3bb24c561'
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|5ee0a2f3ea4f910f6fa7d89cc18dead73deb91ed84ba7456277e0a6afa748476
+opsbom-x|1.0.0|baseline|Apache-2.0|5|24e3b3ac2fa01565706a9ba2b525f94264f9e9ced0f2819f6d891cc992b2ec5c'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
 MAPPINGS=''
@@ -255,7 +255,7 @@ fi
 # files) as one alternation for mask(); a child (--run-one) takes it from the parent in PC_MASK_HOST_RE
 MASK_HOST_RE=""
 if [ "$MASK_HOST" = 1 ]; then
-  [ -n "$RUN_ONE" ] || [ -n "$ASSET_ID" ] || die "--mask-hostname needs --asset-id (without it the result is keyed by the hostname)"
+  [ -n "$RUN_ONE" ] || [ -n "$ASSET_ID" ] || die "--mask-hostname needs --asset-id; without it the result is keyed by the host name"
   if [ -n "$RUN_ONE" ]; then MASK_HOST_RE="${PC_MASK_HOST_RE:-}"; else
   _hn="$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname 2>/dev/null || uname -n)"
   # fully qualified names from local files only (no name lookup): /etc/hostname and /etc/hosts entries of this host
@@ -637,7 +637,7 @@ svc_on() {
 # svc_unsure - MANUAL when a checked port was open but its service could not be decided; false when decided
 svc_unsure() {
   if [ "$SVC_OTHER" = 1 ]; then res MANUAL "A port of this service is open by another process; confirm which service listens on it"
-  elif [ "$SVC_UNCERTAIN" = 1 ]; then res MANUAL "A matching port is open but its process could not be identified (run as root)"
+  elif [ "$SVC_UNCERTAIN" = 1 ]; then res MANUAL "A matching port is open but its process is not identified; run as root"
   else return 1; fi
 }
 # none_found SUMMARY - PASS, or MANUAL when a matching port was open but its service was not decided
@@ -1781,7 +1781,7 @@ c_U-13() {
     ev "stored hashes not checked (needs root)"
   fi
   if [ -n "$weak" ]; then res FAIL "Weak password hashing: ${weak#; }"; return; fi
-  [ "$IS_ROOT" = 1 ] || { res MANUAL "Configuration uses SHA-2 or better; stored hashes need root to verify"; return; }
+  [ "$IS_ROOT" = 1 ] || { res MANUAL "SHA-2 or stronger hashing is configured; stored hashes need root to check"; return; }
   res PASS "SHA-2 or stronger hashing is configured and used"
 }
 
@@ -1827,7 +1827,7 @@ c_U-14() {
   if [ -s "$WORK_DIR/u14.tmp" ]; then ev_lines < "$WORK_DIR/u14.tmp"; rm -f "$WORK_DIR/u14.tmp" "$WORK_DIR/u14.unread"; res FAIL "PATH puts the current directory before the end"; return; fi
   rm -f "$WORK_DIR/u14.tmp" "$WORK_DIR/u14r.tmp"
   case ":$PATH:" in *:.:*|*::*) ev "current PATH=$PATH" ;; esac
-  [ -s "$WORK_DIR/u14.unread" ] && { rm -f "$WORK_DIR/u14.unread"; res MANUAL "No PATH problem in the files read; some environment files could not be read"; return; }
+  [ -s "$WORK_DIR/u14.unread" ] && { rm -f "$WORK_DIR/u14.unread"; res MANUAL "No PATH problem in the files read; some environment files are not readable"; return; }
   rm -f "$WORK_DIR/u14.unread"
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No PATH problem in the files read; other accounts' files need root to read"; return; }
   res PASS "No PATH setting has '.' or an empty entry before the end"
@@ -1881,7 +1881,7 @@ c_U-20() {
     check_file "$f" 600 root || bad=1
   done
   [ "$seen" = 0 ] && { res NA "No inetd, xinetd or systemd configuration file"; return; }
-  [ "$bad" = 1 ] && { res FAIL "Service manager configuration exceeds root/600 (change files only, not directories)"; return; }
+  [ "$bad" = 1 ] && { res FAIL "Service manager configuration exceeds root/600; change the files, not their directories"; return; }
   res PASS "Service manager configuration is root-owned, 600 or less"
 }
 
@@ -1922,7 +1922,7 @@ c_U-23() {
   [ "$n" -gt 150 ] && { res MANUAL "More than 150 SUID/SGID files; review the list"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "Files found in the directories readable without root belong to packages; run as root to walk every directory"; return; }
   [ "$n" = 0 ] && scan_failed_empty "" && return
-  res PASS "All $n SUID/SGID files belong to installed packages (review the list for ones not needed)"
+  res PASS "All $n SUID/SGID files belong to installed packages; review the list for files not needed"
 }
 
 # U-24: owner and mode of environment files (.profile, .bashrc, .netrc and others) in each home directory of
@@ -1999,7 +1999,7 @@ c_U-27() {
   rm -f "$WORK_DIR/u27.tmp"
   if ! rservices_on; then svc_unsure || res PASS "r-services are not enabled"; [ -n "$bad" ] && ev "unsafe trust files remain:$bad"; return; fi
   if [ -n "$bad" ]; then res FAIL "r-services enabled with unsafe trust files:$bad"; return; fi
-  [ -n "$unread" ] && { res MANUAL "r-services enabled; trust files could not be read:$unread"; return; }
+  [ -n "$unread" ] && { res MANUAL "r-services enabled; trust files not readable:$unread"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "r-services enabled; .rhosts files of other accounts need root to check"; return; }
   res PASS "Trust files are restricted"
 }
@@ -2497,7 +2497,7 @@ c_U-45() {
   if [ "$OS_FAMILY" = debian ] && [ -n "$(apt_sim)" ]; then
     local p; p="$(security_pending "^($m|$pkg)([:=]|$)")"
     [ -n "$p" ] && { ev "$p"; res FAIL "Security update pending for the mail service"; return; }
-    apt_lists_current || { res MANUAL "No pending mail service update in the package lists, but they are missing or older than 30 days; check with the package manager"; return; }
+    apt_lists_current || { res MANUAL "No mail service update pending, but the package lists are missing or older than 30 days; check with the package manager"; return; }
     res PASS "No security update pending for the mail service"; return
   fi
   res MANUAL "Compare the mail service version with the vendor's current release"
@@ -2572,7 +2572,7 @@ c_U-49() {
   if [ "$OS_FAMILY" = debian ] && [ -n "$(apt_sim)" ]; then
     local p; p="$(security_pending '^bind9')"
     [ -n "$p" ] && { ev "$p"; res FAIL "Security update pending for BIND"; return; }
-    apt_lists_current || { res MANUAL "No pending BIND update in the package lists, but they are missing or older than 30 days; check with the package manager"; return; }
+    apt_lists_current || { res MANUAL "No BIND update pending, but the package lists are missing or older than 30 days; check with the package manager"; return; }
     res PASS "No security update pending for BIND"; return
   fi
   res MANUAL "Compare the BIND version with the ISC security matrix"
@@ -2593,7 +2593,7 @@ c_U-51() {
   ev "${u:-allow-update not set (default none)}"
   printf '%s' "$u" | grep -Eq '(^|[^A-Za-z0-9_-])any([^A-Za-z0-9_-]|$)' && { res FAIL "Dynamic update allowed from any host"; return; }
   for f in /etc/named.conf /etc/bind/named.conf; do [ -e "$f" ] && [ ! -r "$f" ] && { ev "$f: not readable"; nc=""; }; done
-  [ -n "$nc" ] || { res MANUAL "DNS service runs but its configuration could not be read"; return; }
+  [ -n "$nc" ] || { res MANUAL "DNS service runs but its configuration is not readable"; return; }
   res PASS "Dynamic update disabled or restricted"
 }
 
@@ -2610,7 +2610,7 @@ c_U-53() {
       [ -n "$b" ] && ev "banner_file is set: vsftpd shows that file, not ftpd_banner"
       # vsftpd refuses every connection (500 OOPS) when it cannot read banner_file: the same MANUAL as U-62
       if [ -f "$bf" ] && [ -r "$bf" ] && ! sys_path "$bf"; then txt="$(head -c 2000 "$bf")"
-      else res MANUAL "vsftpd banner_file $bf cannot be read: vsftpd refuses each connection while it cannot read that file; review the configuration"; return; fi
+      else res MANUAL "vsftpd banner_file $bf is not readable, and vsftpd refuses every connection until it can read the file; review the configuration"; return; fi
     elif [ -n "$b" ]; then txt="$b"
     else res FAIL "vsftpd shows its default banner"; return; fi
     if printf '%s' "$txt" | grep -Eiq 'vsftpd|ftpd|version|[0-9]+\.[0-9]+'; then res FAIL "vsftpd banner shows a service name or version${bf:+ (banner_file $bf)}"
@@ -2682,7 +2682,7 @@ c_U-57() {
 snmp_on() { svc_on "snmpd.service" "snmpd" "udp/161"; }
 snmp_lines() { local f; for f in /etc/snmp/snmpd.conf /etc/snmp/snmpd.conf.d/*.conf; do [ -r "$f" ] && conf "$f"; done; }
 # U-58: snmpd unit, process and udp/161
-c_U-58() { if snmp_on; then res FAIL "SNMP service is running (if it is required, see U-59 to U-61)"; else none_found "SNMP service is not running"; fi; }
+c_U-58() { if snmp_on; then res FAIL "SNMP service is running; if it is needed, see U-59 to U-61"; else none_found "SNMP service is not running"; fi; }
 # U-59: community and v3 user lines of the snmpd configuration
 c_U-59() {
   snmp_on || { none_na "No SNMP service"; return; }
@@ -2690,7 +2690,7 @@ c_U-59() {
   ev "v1/v2c community lines: $v12"; ev "v3 user lines: $(snmp_lines | grep -Eic '^[[:space:]]*(rouser|rwuser|createUser)')"
   [ "$v12" -gt 0 ] && { res FAIL "SNMP v1/v2c communities are configured"; return; }
   local f unread=""; for f in /etc/snmp/snmpd.conf /etc/snmp/snmpd.conf.d/*.conf; do [ -e "$f" ] && [ ! -r "$f" ] && unread="$unread $f"; done
-  [ -n "$unread" ] && { ev "not readable:$unread"; res MANUAL "SNMP service runs but its configuration could not be read"; return; }
+  [ -n "$unread" ] && { ev "not readable:$unread"; res MANUAL "SNMP service runs but its configuration is not readable"; return; }
   [ -n "$(snmp_lines)" ] || { res MANUAL "SNMP service runs but no configuration lines were read"; return; }
   res PASS "Only SNMP v3 users are configured"
 }
@@ -2759,7 +2759,7 @@ c_U-62() {
     # vsftpd refuses every connection (500 OOPS) when it cannot read banner_file: the same MANUAL as U-53
     if [ -n "$vf" ]; then ev "vsftpd banner_file=$vf (replaces ftpd_banner)"
       if [ -f "$vf" ] && [ -r "$vf" ] && ! sys_path "$vf"; then [ -s "$vf" ] || miss="$miss ftp(banner_file)"
-      else unsure="${unsure:-vsftpd banner_file $vf cannot be read: vsftpd refuses each connection while it cannot read that file}"; fi
+      else unsure="${unsure:-vsftpd banner_file $vf is not readable, and vsftpd refuses every connection until it can read the file}"; fi
     else [ -n "$vb" ] || miss="$miss ftp"; fi
   fi
   if proftpd_on; then pro_conf | grep -Eiq '^[[:space:]]*(DisplayLogin|DisplayConnect|ServerIdent[[:space:]]+on[[:space:]]+")' || miss="$miss ftp(proftpd)"; fi
@@ -2887,7 +2887,7 @@ c_U-65() {
   if [ -n "$running" ]; then
     [ "$sync" = yes ] && { res PASS "Clock synchronized ($running)"; return; }
     [ -n "$servers" ] && { res PASS "Time synchronization running ($running) with configured servers"; return; }
-    res MANUAL "Time synchronization runs ($running) but neither its sync state nor servers could be confirmed"; return
+    res MANUAL "Time synchronization runs ($running), but neither its sync state nor its servers are known"; return
   fi
   [ -n "$d" ] && { res MANUAL "Time synchronization is enabled ($d) but not running"; return; }
   [ "$(detect_platform)" = container ] && { res MANUAL "Container: the host clock applies"; return; }
@@ -3230,7 +3230,7 @@ c_U-67() {
   ev "log files checked: $total, not root-owned or above 644: $n (wtmp, btmp, their rotated copies and lastlog: 664 at most with group utmp)"
   printf '%s\n' "$bad" | sed '/^$/d' | head -n 80 | ev_lines
   if [ -n "$uw" ]; then ev "write by the group utmp not accepted for wtmp, btmp and lastlog: $uw"; else ev "group utmp: gid $ug, no members, no account's primary group"; fi
-  [ "$n" -gt 0 ] && { res FAIL "Log files not root-owned or above 644 (keep the logging daemon able to write)"; return; }
+  [ "$n" -gt 0 ] && { res FAIL "Log files are not root-owned or exceed 644; the logging daemon must keep write access"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the log files readable without root; run as root to check every log directory"; return; }
   { [ "$rc" = 0 ] || [ "$total" -gt 0 ]; } || { res MANUAL "The walk of /var/log ended with an error and found nothing; check manually"; return; }
   res PASS "Log files are root-owned, 644 or less (wtmp, btmp, their rotated copies and lastlog 664 or less with group utmp)"
@@ -3274,7 +3274,7 @@ c_X-02() {
   port_open tcp 2375 && { ev "listening tcp/2375 (plain Docker API port)"; exposed=1; }
   rm -f "$WORK_DIR/x02.tmp"
   [ -n "$exposed" ] && { res FAIL "Container API is reachable over TCP without TLS verification"; return; }
-  [ -n "$unread" ] && { ev "not readable:$unread"; res MANUAL "Container runtime options could not be read; confirm the API is not exposed over TCP"; return; }
+  [ -n "$unread" ] && { ev "not readable:$unread"; res MANUAL "Container runtime options are not readable; confirm the API is not exposed over TCP"; return; }
   res PASS "Container API is not exposed over plain TCP"
 }
 
@@ -3311,10 +3311,10 @@ c_X-03() {
   local kb up; kb="$(sshd_opt KbdInteractiveAuthentication)"; [ -n "$kb" ] || kb="$(sshd_opt ChallengeResponseAuthentication)"; up="$(sshd_opt UsePAM)"
   ev "KbdInteractiveAuthentication=${kb:-yes (default)} UsePAM=${up:-no (default)}"
   if [ "$(printf '%s' "${kb:-yes}" | tr A-Z a-z)" = yes ] && [ "$(printf '%s' "$up" | tr A-Z a-z)" = yes ]; then
-    res MANUAL "SSH keyboard-interactive login through PAM is enabled; it accepts passwords unless the PAM stack asks for something else"; return
+    res MANUAL "SSH keyboard-interactive login through PAM is enabled and accepts passwords unless the PAM stack asks for another method"; return
   fi
   if [ -n "$kbm" ] && [ "$(printf '%s' "$up" | tr A-Z a-z)" = yes ]; then
-    res MANUAL "SSH keyboard-interactive login through PAM is enabled in a Match block ($kbm); it accepts passwords unless the PAM stack asks for something else"; return
+    res MANUAL "SSH keyboard-interactive login through PAM is enabled in a Match block ($kbm) and accepts passwords unless the PAM stack asks for another method"; return
   fi
   [ -n "$unsure" ] && { res MANUAL "Password login may be enabled in a Match block that is not decided here: $unsure"; return; }
   res PASS "SSH requires key-based authentication"
@@ -3369,10 +3369,10 @@ $(lmeta "$f")"
   printf '%s\n' "$bad" | sed '/^$/d' | ev_lines
   printf '%s\n%s\n' "$unread" "$links" | sed '/^$/d' | head -n 20 | ev_lines
   [ "$nc" -gt 0 ] && ev "certificate-only .pem files readable by others, not counted: $nc (${certs#, }$([ "$nc" -gt 3 ] && echo ', ...'))"
-  [ "$IS_ROOT" = 1 ] || ev "only readable home directories were checked (run as root for all)"
+  [ "$IS_ROOT" = 1 ] || ev "only readable home directories were checked; run as root to check all"
   [ -n "$bad" ] && { res FAIL "Private keys or credential files are readable by group or others"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the readable home directories; other accounts' files need root to check"; return; }
-  [ -n "$unread" ] && { res MANUAL "The mode of some private key or credential files could not be read"; return; }
+  [ -n "$unread" ] && { res MANUAL "The mode of some private key or credential files is not readable"; return; }
   [ -n "$links" ] && { res MANUAL "Some private key or credential paths are symbolic links, which are not followed"; return; }
   res PASS "Private keys and credential files are private to their owner"
 }
@@ -3440,7 +3440,7 @@ cd -P -- "$OUT_DIR" 2>/dev/null || die "cannot enter $OUT_DIR" 3
 # the directory entered is the one created above: owned by this user and empty
 { [ -O . ] && [ -z "$(ls -A . 2>/dev/null)" ]; } || die "the output directory $OUT_DIR was replaced while it was created" 3
 OUT_DIR="$(pwd)"
-WORK_DIR=.work; mkdir -m 700 "$WORK_DIR" || die "cannot create work directory" 3
+WORK_DIR=.work; mkdir -m 700 "$WORK_DIR" || die "cannot create the work directory" 3
 # the work directory (process and port snapshots) is removed on exit and on INT, TERM and HUP; only SIGKILL leaves it
 trap 'rm -rf "$WORK_DIR"' EXIT
 trap 'exit 130' INT TERM HUP

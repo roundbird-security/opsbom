@@ -7,7 +7,7 @@ c_U-49() {
   if [ "$OS_FAMILY" = debian ] && [ -n "$(apt_sim)" ]; then
     local p; p="$(security_pending '^bind9')"
     [ -n "$p" ] && { ev "$p"; res FAIL "Security update pending for BIND"; return; }
-    apt_lists_current || { res MANUAL "No pending BIND update in the package lists, but they are missing or older than 30 days; check with the package manager"; return; }
+    apt_lists_current || { res MANUAL "No BIND update pending, but the package lists are missing or older than 30 days; check with the package manager"; return; }
     res PASS "No security update pending for BIND"; return
   fi
   res MANUAL "Compare the BIND version with the ISC security matrix"

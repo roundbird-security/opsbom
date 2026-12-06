@@ -30,10 +30,10 @@ $(lmeta "$f")"
   printf '%s\n' "$bad" | sed '/^$/d' | ev_lines
   printf '%s\n%s\n' "$unread" "$links" | sed '/^$/d' | head -n 20 | ev_lines
   [ "$nc" -gt 0 ] && ev "certificate-only .pem files readable by others, not counted: $nc (${certs#, }$([ "$nc" -gt 3 ] && echo ', ...'))"
-  [ "$IS_ROOT" = 1 ] || ev "only readable home directories were checked (run as root for all)"
+  [ "$IS_ROOT" = 1 ] || ev "only readable home directories were checked; run as root to check all"
   [ -n "$bad" ] && { res FAIL "Private keys or credential files are readable by group or others"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the readable home directories; other accounts' files need root to check"; return; }
-  [ -n "$unread" ] && { res MANUAL "The mode of some private key or credential files could not be read"; return; }
+  [ -n "$unread" ] && { res MANUAL "The mode of some private key or credential files is not readable"; return; }
   [ -n "$links" ] && { res MANUAL "Some private key or credential paths are symbolic links, which are not followed"; return; }
   res PASS "Private keys and credential files are private to their owner"
 }

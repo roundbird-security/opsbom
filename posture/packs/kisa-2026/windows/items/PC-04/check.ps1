@@ -10,7 +10,7 @@ function c_PC_04 {
     elseif ($d.Shares -gt 0) { $f += 'default administrative shares are present' }
     elseif ($d.Shares -lt 0) { $s.Unknown++ }
     if ($f.Count -gt 0) { res 'FAIL' ($f -join '; '); return }
-    if ($s.Unknown -gt 0) { res 'MANUAL' 'Share permissions could not be read (run elevated)'; return }
+    if ($s.Unknown -gt 0) { res 'MANUAL' 'Share permissions are not readable; run as administrator'; return }
     if ($s.Count -gt 0) { res 'MANUAL' "$($s.Count) shared folder(s) with permissions; confirm each is needed"; return }
     res 'PASS' 'No shared folders and no default administrative shares'
 }

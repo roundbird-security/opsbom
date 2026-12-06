@@ -10,7 +10,7 @@ function RegGet([string]$Path, [string]$Name) {
         return $p.$Name
     } catch {
         $denied = $_.CategoryInfo.Category -eq 'PermissionDenied' -or $_.Exception -is [System.Security.SecurityException] -or $_.Exception -is [System.UnauthorizedAccessException]
-        if ($denied -and $null -ne $global:R) { Unreadable "access to the registry value $Name under $Path was denied (run elevated)" }
+        if ($denied -and $null -ne $global:R) { Unreadable "access to the registry value $Name under $Path was denied; run as administrator" }
         return $null
     }
 }
@@ -90,13 +90,13 @@ function RightSids([string]$Priv) {
 # the security policy export; usage: if (NeedSecPol) { return }
 function NeedElevated {
     if ($FACTS.Elevated) { return $false }
-    res 'MANUAL' 'Needs an elevated administrator (run from an elevated prompt)'
+    res 'MANUAL' 'Needs administrator rights; run from an elevated prompt'
     return $true
 }
 function NeedSecPol {
     if ($FACTS.SecPolOk) { return $false }
-    if (-not $FACTS.Elevated) { res 'MANUAL' 'Needs an elevated administrator to read the security policy' }
-    else { res 'MANUAL' ('The security policy could not be exported: ' + $FACTS.SecPolError) }
+    if (-not $FACTS.Elevated) { res 'MANUAL' 'Needs administrator rights to read the security policy' }
+    else { res 'MANUAL' ('The security policy export failed: ' + $FACTS.SecPolError) }
     return $true
 }
 
@@ -106,7 +106,7 @@ function Unreadable([string]$What) { throw "posture-manual: $What" }
 # Svc NAME - the service record (Name, State, StartMode, DisplayName) from the list read once in Get-Facts,
 # $null when not installed; stops the item as MANUAL when the list could not be read
 function Svc([string]$Name) {
-    if (-not $FACTS.ServicesOk) { Unreadable 'the service list could not be read (standard users signed in over the network cannot open the service manager; run elevated)' }
+    if (-not $FACTS.ServicesOk) { Unreadable 'the service list is not readable (standard users signed in over the network cannot open the service manager); run as administrator' }
     $k = $Name.ToLowerInvariant()
     if ($FACTS.Services.ContainsKey($k)) { return $FACTS.Services[$k] }
     return $null
@@ -382,12 +382,12 @@ function ShareEveryone([string]$Name) {
 # shares whose permissions cannot be read, shares in all (share list unreadable: Unknown 1, Count 1)
 function SharesCheck([string]$Kind) {
     $shares = OrdinaryShares
-    if ($null -eq $shares) { ev 'shares could not be read (needs WMI access)'; return @{ Bad = 0; Unknown = 1; Count = 1 } }
+    if ($null -eq $shares) { ev 'shares not readable (needs WMI access)'; return @{ Bad = 0; Unknown = 1; Count = 1 } }
     if ($shares.Count -eq 0) { ev 'no shares other than the administrative ones'; return @{ Bad = 0; Unknown = 0; Count = 0 } }
     $bad = 0; $unknown = 0
     foreach ($s in $shares) {
         $e = ShareEveryone $s.Name
-        if ($null -eq $e) { $unknown++; ev "share $($s.Name) ($($s.Path)): permissions unreadable" }
+        if ($null -eq $e) { $unknown++; ev "share $($s.Name) ($($s.Path)): permissions not readable" }
         elseif ($e) { $bad++; ev "share $($s.Name) ($($s.Path)): Everyone has access" }
         else { ev "share $($s.Name) ($($s.Path)): no Everyone permission" }
     }

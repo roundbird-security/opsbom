@@ -6,5 +6,5 @@ function c_PC_10 {
     $au = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
     if ((AsInt (RegGet $au 'NoAutoUpdate') 0) -eq 1) { res 'FAIL' 'Automatic updates are disabled by policy'; return }
     if ((AsInt (RegGet $au 'AUOptions') 0) -eq 1) { res 'FAIL' 'Automatic updates are set to never check'; return }
-    res 'MANUAL' 'Automatic updates are not disabled; confirm hot fixes are installed and the update procedure'
+    res 'MANUAL' 'Automatic updates are not disabled; confirm that hotfixes are installed and the update procedure is followed'
 }

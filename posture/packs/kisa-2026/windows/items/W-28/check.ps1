@@ -9,5 +9,5 @@ function c_W_28 {
     $n = AsInt $v.Value -1
     if ($n -ge 2) { res 'PASS' 'Remote Desktop encryption level is client compatible or higher'; return }
     if ($n -eq 1) { res 'FAIL' 'Remote Desktop encryption level is low'; return }
-    res 'MANUAL' 'The Remote Desktop encryption level could not be read'
+    res 'MANUAL' 'The Remote Desktop encryption level is not readable'
 }

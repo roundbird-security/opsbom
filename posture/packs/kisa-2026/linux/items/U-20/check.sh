@@ -9,7 +9,7 @@ c_U-20() {
     check_file "$f" 600 root || bad=1
   done
   [ "$seen" = 0 ] && { res NA "No inetd, xinetd or systemd configuration file"; return; }
-  [ "$bad" = 1 ] && { res FAIL "Service manager configuration exceeds root/600 (change files only, not directories)"; return; }
+  [ "$bad" = 1 ] && { res FAIL "Service manager configuration exceeds root/600; change the files, not their directories"; return; }
   res PASS "Service manager configuration is root-owned, 600 or less"
 }
 

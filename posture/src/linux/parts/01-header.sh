@@ -6,7 +6,7 @@
 #
 # Usage: sudo bash posture_check.sh [options]
 #   -o, --out DIR      output directory, must not exist (default ./posture-<host>-<UTC time>)
-#   --asset-id ID      record this key instead of the hostname ([A-Za-z0-9._-], up to 64)
+#   --asset-id ID      record this key instead of the host name ([A-Za-z0-9._-], up to 64)
 #   --only IDS         run only these items, comma separated {{help-only}}
 #   --skip IDS         skip these items
 #   --severity LIST    run only items of these severities: H,M,L

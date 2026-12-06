@@ -23,7 +23,7 @@ c_U-65() {
   if [ -n "$running" ]; then
     [ "$sync" = yes ] && { res PASS "Clock synchronized ($running)"; return; }
     [ -n "$servers" ] && { res PASS "Time synchronization running ($running) with configured servers"; return; }
-    res MANUAL "Time synchronization runs ($running) but neither its sync state nor servers could be confirmed"; return
+    res MANUAL "Time synchronization runs ($running), but neither its sync state nor its servers are known"; return
   fi
   [ -n "$d" ] && { res MANUAL "Time synchronization is enabled ($d) but not running"; return; }
   [ "$(detect_platform)" = container ] && { res MANUAL "Container: the host clock applies"; return; }
