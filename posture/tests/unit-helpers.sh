@@ -359,7 +359,7 @@ if have read_own; then
   ok "read_own one of several owners" "$(ro "$T/ro/f" 100 "0 $me")" 0
   ok "read_own directory" "$(ro "$T/ro" 100 "$me")" 2
   ok "read_own missing file" "$(ro "$T/ro/none" 100 "$me")" 2
-  ok "read_own leaves no FIFO in the work directory" "$(ls "$T" | grep -c '^rd\.')" 0
+  ok "read_own leaves no FIFO in the work directory" "$(find "$T" -maxdepth 1 -name 'rd.*' | wc -l)" 0
 fi
 
 # X-04: pem_certs_only - a .pem that holds certificate blocks only (0); a private key or another block, no block, a NUL
