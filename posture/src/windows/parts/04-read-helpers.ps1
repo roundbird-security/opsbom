@@ -90,12 +90,12 @@ function RightSids([string]$Priv) {
 # the security policy export; usage: if (NeedSecPol) { return }
 function NeedElevated {
     if ($FACTS.Elevated) { return $false }
-    res 'MANUAL' 'Needs administrator rights; run from an elevated prompt'
+    res 'MANUAL' 'Needs an elevated run; run from an elevated prompt'
     return $true
 }
 function NeedSecPol {
     if ($FACTS.SecPolOk) { return $false }
-    if (-not $FACTS.Elevated) { res 'MANUAL' 'Needs administrator rights to read the security policy' }
+    if (-not $FACTS.Elevated) { res 'MANUAL' 'Reading the security policy needs an elevated run' }
     else { res 'MANUAL' ('The security policy export failed: ' + $FACTS.SecPolError) }
     return $true
 }

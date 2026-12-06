@@ -9,8 +9,8 @@ function c_W_37 {
         $stt = switch ([int]$x.State) { 1 { 'disabled' } 2 { 'queued' } 3 { 'ready' } 4 { 'running' } default { 'unknown' } }
         ev "task $($x.TaskPath)$($x.TaskName) state=$stt runs: $exe (arguments not recorded)"
     }
-    if (-not $FACTS.Elevated) { ev 'tasks of other users are visible only with administrator rights' }
-    if ($own.Count -eq 0 -and -not $FACTS.Elevated) { res 'MANUAL' 'No other scheduled task is visible to this user; run as administrator to see every task'; return }
+    if (-not $FACTS.Elevated) { ev 'tasks of other users are visible only to an elevated run' }
+    if ($own.Count -eq 0 -and -not $FACTS.Elevated) { res 'MANUAL' 'No other scheduled task is visible to this user; run from an elevated prompt to see every task'; return }
     if ($own.Count -eq 0) { res 'PASS' 'No scheduled tasks besides the Microsoft ones'; return }
     res 'MANUAL' "$($own.Count) scheduled task(s) besides the Microsoft ones; confirm each is needed"
 }

@@ -47,6 +47,9 @@
 #             timeout with 5x the time limit, another item with the limit (read from /proc/$PPID/cmdline)
 #   packs     (also) an --out-dir that is a regular file or cannot be created is one line with exit 2, and a run
 #             that cannot write one checker writes none
+#   texts     facts that a wording change must keep: the U-40 risk reason (clients already mounted), the W-37 and
+#             PC-08 notes (not visible is not none), the report basis (items divided by impact), U-62 on an unreadable
+#             banner_file (not readable here)
 #   v1.0.0    tests/data/results-1.0.0.json, written by the released 1.0.0 checker (default run as root in the
 #             ubuntu:22.04 test image, --asset-id v100-fixture --mask-hostname), still passes validate_results.py,
 #             and the report over it has none of the added columns or properties (fails when a field that 1.0.0
@@ -378,6 +381,14 @@ if build tp --packs tst-example --platform linux --out-dir "$WORK/tp-out" >/dev/
 else
   bad "testpack: build of tests/packs/tst-example failed: $(build tp --packs tst-example --platform linux --out-dir "$WORK/tp-out" 2>&1)"
 fi
+
+# texts: facts of the catalog and the report that a wording change must keep (U-40: clients that already mounted lose
+# access too; W-37 and PC-08: what is not visible, which is not "none"; the report basis: items divided by impact)
+grep -q $'^U-40\t.*이미 마운트한 클라이언트도 접근이 거부됨' "$ROOT/catalog/kisa-unix-2026.tsv" || bad "texts: U-40 risk reason lacks the clients already mounted"
+grep -q $'^W-37\t.*다른 사용자의 작업이 보이지 않으므로, 보이는 작업이 하나도 없어도 수동 확인' "$ROOT/catalog/kisa-windows-2026.tsv" || bad "texts: W-37 note lacks \"not visible\""
+grep -q $'^PC-08\t.*다른 디스크의 펌웨어 부팅 항목은 이 메뉴에 보이지 않음' "$ROOT/catalog/kisa-pc-2026.tsv" || bad "texts: PC-08 note lacks \"not visible\""
+grep -q '설정 강화 항목을 운영 영향에 따라 단계로 나누는 일반적인 관행' "$ROOT/posture_report.py" || bad "texts: the report basis does not divide items by impact"
+grep -qF 'vsftpd banner_file $vf is not readable here; vsftpd refuses every connection while it cannot read that file' "$ROOT/posture_check.sh" || bad "texts: U-62 states the unreadable banner_file as a fact"
 
 # v1.0.0: the released checker's result still passes the validator, and the report over it has none of the additions
 F="$HERE/data/results-1.0.0.json"

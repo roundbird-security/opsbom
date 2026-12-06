@@ -247,6 +247,19 @@ foreach ($fn in @('c_W_11', 'c_W_49')) {
     $held = ($global:R.Status -eq 'FAIL')
     if ($noSection -and $empty -and $held) { Ok "$fn`: section missing is MANUAL, right absent is PASS, extra holder is FAIL" } else { Bad $fn "noSection=$noSection ($msg) empty=$empty ($msg2 $($global:R.Status)) held=$held" }
 }
+# without an elevated token ($FACTS.Elevated is the Administrator role of the current token): the summaries and the
+# evidence name an elevated run, not membership of Administrators (an administrator without elevation is not enough)
+$elev = & {
+    $FACTS = @{ Elevated = $false; SecPolOk = $false; SecPolError = '' }
+    function Get-CimInstance { @() }
+    Reset-Result; $null = NeedElevated; $a = $global:R.Summary
+    Reset-Result; $null = NeedSecPol; $b = $global:R.Summary
+    Reset-Result; c_W_37; @{ A = $a; B = $b; W = $global:R }
+}
+if ($elev.A -eq 'Needs an elevated run; run from an elevated prompt' -and $elev.B -eq 'Reading the security policy needs an elevated run' -and
+    $elev.W.Status -eq 'MANUAL' -and $elev.W.Summary -like '*from an elevated prompt*' -and (@($elev.W.Evidence) -join ' ') -like '*visible only to an elevated run*') {
+    Ok 'not elevated: NeedElevated, NeedSecPol and W-37 name an elevated run'
+} else { Bad 'not elevated wording' "[$($elev.A)] [$($elev.B)] [$($elev.W.Status) $($elev.W.Summary) | $(@($elev.W.Evidence) -join ' | ')]" }
 # W-42: a registry MaxSize of 2 GB or more reads back as a negative DWORD
 # (here and below, functions defined inside & { } replace the checker's readers for that block only)
 $w42 = & {

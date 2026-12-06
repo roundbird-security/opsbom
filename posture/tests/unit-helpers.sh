@@ -606,6 +606,18 @@ if have sshd_lports; then
   rm -f "$T/ports.txt" "$T/sockowners.txt" "$T/procs.tsv"
 fi
 
+# summaries that state a condition, not a fact: U-53 when banner_file is not readable here (vsftpd may run with other
+# rights), U-45 and U-49 when no update is pending in package lists that are missing or old
+if have c_U-53 c_U-45 c_U-49 sys_path; then
+  sm() ( : > "$EV_FILE"; R_STATUS=""; R_SUMMARY=""; OS_FAMILY=debian
+         vsftpd_on() { return 0; }; vs_conf_raw() { [ "$1" = banner_file ] && echo "$T/no-banner"; return 0; }
+         mta() { echo postfix; }; dns_on() { return 0; }; pkg_version() { echo 1; }; apt_sim() { echo sim; }; security_pending() { :; }; apt_lists_current() { return 1; }
+         "$1"; echo "$R_STATUS $R_SUMMARY" )
+  ok "U-53 banner_file not readable here" "$(sm c_U-53)" "MANUAL vsftpd banner_file $T/no-banner is not readable here; vsftpd refuses every connection while it cannot read that file; review the configuration"
+  ok "U-45 package lists missing or old" "$(sm c_U-45)" "MANUAL No mail service update pending in the package lists, but the lists are missing or older than 30 days; check with the package manager"
+  ok "U-49 package lists missing or old" "$(sm c_U-49)" "MANUAL No BIND update pending in the package lists, but the lists are missing or older than 30 days; check with the package manager"
+fi
+
 # pin_dir: a directory is entered (0); a link (3), a file or a missing path (1) are not; a working directory that is
 # not the directory of the lstat (here cd lands elsewhere) is 2
 if have pin_dir; then

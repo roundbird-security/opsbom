@@ -27,7 +27,7 @@ try {
     $FACTS.Baseline = $BASELINE
     $MODE = if ($FULL) { 'full' } else { 'quick' }
     Write-PostureLog "opsbom-posture $POSTURE_CHECK_VERSION on $($FACTS.OsName) (baseline $BASELINE, platform $($FACTS.Platform), elevated=$($FACTS.Elevated), mode $MODE)"
-    if (-not $FACTS.Elevated) { Write-PostureLog 'not elevated: items that need administrator rights are reported as MANUAL' }
+    if (-not $FACTS.Elevated) { Write-PostureLog 'not elevated: items that need an elevated run are reported as MANUAL' }
 
     $RESULTS = @{}
     $ERRLOG = New-Object System.Collections.Generic.List[string]

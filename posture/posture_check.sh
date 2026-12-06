@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|2552449f8b8ee1fc0e0ca465211be735a3f394075be5d22a500907e656422d11
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|95acff6267657bf17735b4b72ee08a85aa3e7fc6c5275e1ea34050aca856365a
 opsbom-x|1.0.0|baseline|Apache-2.0|5|d9e47fd52588ba50290507f84464f0ff68e88063ecff0acae19dd5b4c8fd9f22'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -2655,7 +2655,7 @@ c_U-45() {
   if [ "$OS_FAMILY" = debian ] && [ -n "$(apt_sim)" ]; then
     local p; p="$(security_pending "^($m|$pkg)([:=]|$)")"
     [ -n "$p" ] && { ev "$p"; res FAIL "Security update pending for the mail service"; return; }
-    apt_lists_current || { res MANUAL "No mail service update pending, but the package lists are missing or older than 30 days; check with the package manager"; return; }
+    apt_lists_current || { res MANUAL "No mail service update pending in the package lists, but the lists are missing or older than 30 days; check with the package manager"; return; }
     res PASS "No security update pending for the mail service"; return
   fi
   res MANUAL "Compare the mail service version with the vendor's current release"
@@ -2730,7 +2730,7 @@ c_U-49() {
   if [ "$OS_FAMILY" = debian ] && [ -n "$(apt_sim)" ]; then
     local p; p="$(security_pending '^bind9')"
     [ -n "$p" ] && { ev "$p"; res FAIL "Security update pending for BIND"; return; }
-    apt_lists_current || { res MANUAL "No BIND update pending, but the package lists are missing or older than 30 days; check with the package manager"; return; }
+    apt_lists_current || { res MANUAL "No BIND update pending in the package lists, but the lists are missing or older than 30 days; check with the package manager"; return; }
     res PASS "No security update pending for BIND"; return
   fi
   res MANUAL "Compare the BIND version with the ISC security matrix"
@@ -2768,7 +2768,7 @@ c_U-53() {
       [ -n "$b" ] && ev "banner_file is set: vsftpd shows that file, not ftpd_banner"
       # vsftpd refuses every connection (500 OOPS) when it cannot read banner_file: the same MANUAL as U-62
       if [ -f "$bf" ] && [ -r "$bf" ] && ! sys_path "$bf"; then txt="$(head -c 2000 "$bf")"
-      else res MANUAL "vsftpd banner_file $bf is not readable, and vsftpd refuses every connection until it can read the file; review the configuration"; return; fi
+      else res MANUAL "vsftpd banner_file $bf is not readable here; vsftpd refuses every connection while it cannot read that file; review the configuration"; return; fi
     elif [ -n "$b" ]; then txt="$b"
     else res FAIL "vsftpd shows its default banner"; return; fi
     if printf '%s' "$txt" | grep -Eiq 'vsftpd|ftpd|version|[0-9]+\.[0-9]+'; then res FAIL "vsftpd banner shows a service name or version${bf:+ (banner_file $bf)}"
@@ -2917,7 +2917,7 @@ c_U-62() {
     # vsftpd refuses every connection (500 OOPS) when it cannot read banner_file: the same MANUAL as U-53
     if [ -n "$vf" ]; then ev "vsftpd banner_file=$vf (replaces ftpd_banner)"
       if [ -f "$vf" ] && [ -r "$vf" ] && ! sys_path "$vf"; then [ -s "$vf" ] || miss="$miss ftp(banner_file)"
-      else unsure="${unsure:-vsftpd banner_file $vf is not readable, and vsftpd refuses every connection until it can read the file}"; fi
+      else unsure="${unsure:-vsftpd banner_file $vf is not readable here; vsftpd refuses every connection while it cannot read that file}"; fi
     else [ -n "$vb" ] || miss="$miss ftp"; fi
   fi
   if proftpd_on; then pro_conf | grep -Eiq '^[[:space:]]*(DisplayLogin|DisplayConnect|ServerIdent[[:space:]]+on[[:space:]]+")' || miss="$miss ftp(proftpd)"; fi

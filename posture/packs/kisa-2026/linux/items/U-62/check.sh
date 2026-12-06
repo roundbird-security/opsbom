@@ -33,7 +33,7 @@ c_U-62() {
     # vsftpd refuses every connection (500 OOPS) when it cannot read banner_file: the same MANUAL as U-53
     if [ -n "$vf" ]; then ev "vsftpd banner_file=$vf (replaces ftpd_banner)"
       if [ -f "$vf" ] && [ -r "$vf" ] && ! sys_path "$vf"; then [ -s "$vf" ] || miss="$miss ftp(banner_file)"
-      else unsure="${unsure:-vsftpd banner_file $vf is not readable, and vsftpd refuses every connection until it can read the file}"; fi
+      else unsure="${unsure:-vsftpd banner_file $vf is not readable here; vsftpd refuses every connection while it cannot read that file}"; fi
     else [ -n "$vb" ] || miss="$miss ftp"; fi
   fi
   if proftpd_on; then pro_conf | grep -Eiq '^[[:space:]]*(DisplayLogin|DisplayConnect|ServerIdent[[:space:]]+on[[:space:]]+")' || miss="$miss ftp(proftpd)"; fi

@@ -40,7 +40,7 @@ W-33	L	service	0	SVC-CONFIG	L	Hide HTTP/FTP/SMTP banners	HTTP/FTP/SMTP 배너 �
 W-34	M	service	0	SVC-LEGACY	M	Disable Telnet service	Telnet 서비스 비활성화	Telnet 서버를 사용하지 않음. 사용하는 경우 NTLM 방식만 허용	가이드 대상은 Windows 2012 이하이며 이후 OS에는 Telnet 서버가 없음	Telnet으로 접속하던 사용자가 다른 방식으로 전환해야 함	win-server
 W-35	M	service	1	SVC-CONFIG	M	Remove unneeded ODBC/OLE-DB data sources	불필요한 ODBC/OLE-DB 데이터 소스와 드라이브 제거	시스템 DSN에 사용하지 않는 데이터 원본이 남아 있지 않음	DSN 목록으로 담당자 확인	삭제한 데이터 원본을 사용하던 응용프로그램의 DB 연결이 실패	win-server
 W-36	M	service	0	AUTH-SESSION	L	Remote terminal session timeout	원격터미널 접속 타임아웃 설정	원격 데스크톱 유휴 세션을 30분 이내에 끊도록 제한		입력 대기 중인 유휴 세션에만 적용	win-server
-W-37	M	service	1	FILE-HYGIENE	M	Suspicious scheduled tasks	예약된 작업에 의심스러운 명령이 등록되어 있는지 점검	예약 작업에 필요 없거나 수상한 명령이 없으며 정기적으로 점검	Microsoft 기본 작업 외 목록을 근거로 담당자 확인. 관리자 권한이 아니면 다른 사용자의 작업을 읽을 수 없어, 작업이 하나도 없어도 수동 확인	삭제한 작업이 수행하던 정기 처리가 중단될 수 있음	win-server
+W-37	M	service	1	FILE-HYGIENE	M	Suspicious scheduled tasks	예약된 작업에 의심스러운 명령이 등록되어 있는지 점검	예약 작업에 필요 없거나 수상한 명령이 없으며 정기적으로 점검	Microsoft 기본 작업 외 목록을 근거로 담당자 확인. 관리자 권한으로 실행하지 않으면 다른 사용자의 작업이 보이지 않으므로, 보이는 작업이 하나도 없어도 수동 확인	삭제한 작업이 수행하던 정기 처리가 중단될 수 있음	win-server
 W-38	H	patch	1	PATCH	H	Apply security patches and vendor advisories	주기적 보안 패치 및 벤더 권고사항 적용	패치 절차를 정해 두고 보안 업데이트를 정기적으로 확인·설치	최근 업데이트 설치일을 증적으로 기록하고 절차는 면담으로 확인	Windows 누적 업데이트는 대부분 재부팅이 필요	win-server
 W-39	H	patch	1	MALWARE	L	Antivirus updates	백신 프로그램 업데이트	백신 엔진과 정의 파일이 최신. 폐쇄망이면 갱신 절차가 있음	Microsoft Defender 정의가 7일 이내면 양호, 그보다 오래되면 망 분리 환경의 업데이트 절차 확인(수동 확인)	정의 파일 갱신만 하며 서비스 재시작이 없음	win-server
 W-40	M	log	0	LOG-POLICY	L	Audit policy	정책에 따른 시스템 로깅 설정	감사 정책이 가이드 권고 항목(계정 관리, 로그온, 권한 사용, 정책 변경 등)의 성공·실패를 기록	고급 감사 정책(하위 범주)이 설정되어 있으면 그 값으로 판정	기록 항목 추가(저장 용량 확인)	win-server

@@ -169,7 +169,7 @@ PC-17|H|security|1|MEDIA|L|kisa-2026|win-pc|Removable media autorun protection
 PC-18|M|security|0|AUTH-REMOTE-ADMIN|M|kisa-2026|win-pc|Disallow Remote Assistance
 '@
 $PACKS = @'
-kisa-2026|1.0.0|baseline|Apache-2.0|82|2552449f8b8ee1fc0e0ca465211be735a3f394075be5d22a500907e656422d11
+kisa-2026|1.0.0|baseline|Apache-2.0|82|95acff6267657bf17735b4b72ee08a85aa3e7fc6c5275e1ea34050aca856365a
 '@
 $PROFILES = @'
 kisa-2026-pc|kisa-2026|PC-01,PC-02,PC-03,PC-04,PC-05,PC-06,PC-07,PC-08,PC-09,PC-10,PC-11,PC-12,PC-13,PC-14,PC-15,PC-16,PC-17,PC-18
@@ -403,12 +403,12 @@ function RightSids([string]$Priv) {
 # the security policy export; usage: if (NeedSecPol) { return }
 function NeedElevated {
     if ($FACTS.Elevated) { return $false }
-    res 'MANUAL' 'Needs administrator rights; run from an elevated prompt'
+    res 'MANUAL' 'Needs an elevated run; run from an elevated prompt'
     return $true
 }
 function NeedSecPol {
     if ($FACTS.SecPolOk) { return $false }
-    if (-not $FACTS.Elevated) { res 'MANUAL' 'Needs administrator rights to read the security policy' }
+    if (-not $FACTS.Elevated) { res 'MANUAL' 'Reading the security policy needs an elevated run' }
     else { res 'MANUAL' ('The security policy export failed: ' + $FACTS.SecPolError) }
     return $true
 }
@@ -891,7 +891,7 @@ function c_W_09 {
     if ($null -ne $p.MinAge -and $p.MinAge -lt 1) { $f += 'minimum age below 1 day' }
     if ($null -ne $p.History -and $p.History -lt 4) { $f += "history $($p.History)" }
     if ($f.Count -gt 0) { res 'FAIL' ('Password policy: ' + ($f -join ', ')); return }
-    if ($null -eq $p.Complexity) { res 'MANUAL' 'Length, age and history match the check criterion; complexity needs administrator rights to read'; return }
+    if ($null -eq $p.Complexity) { res 'MANUAL' 'Length, age and history match the check criterion; reading complexity needs an elevated run'; return }
     res 'PASS' 'Password policy matches the check criterion (complexity, length 8, age 1-90 days, history 4)'
 }
 # W-10: DontDisplayLastUserName under Policies\System
@@ -1232,8 +1232,8 @@ function c_W_37 {
         $stt = switch ([int]$x.State) { 1 { 'disabled' } 2 { 'queued' } 3 { 'ready' } 4 { 'running' } default { 'unknown' } }
         ev "task $($x.TaskPath)$($x.TaskName) state=$stt runs: $exe (arguments not recorded)"
     }
-    if (-not $FACTS.Elevated) { ev 'tasks of other users are visible only with administrator rights' }
-    if ($own.Count -eq 0 -and -not $FACTS.Elevated) { res 'MANUAL' 'No other scheduled task is visible to this user; run as administrator to see every task'; return }
+    if (-not $FACTS.Elevated) { ev 'tasks of other users are visible only to an elevated run' }
+    if ($own.Count -eq 0 -and -not $FACTS.Elevated) { res 'MANUAL' 'No other scheduled task is visible to this user; run from an elevated prompt to see every task'; return }
     if ($own.Count -eq 0) { res 'PASS' 'No scheduled tasks besides the Microsoft ones'; return }
     res 'MANUAL' "$($own.Count) scheduled task(s) besides the Microsoft ones; confirm each is needed"
 }
@@ -1543,7 +1543,7 @@ function c_PC_02 {
     if (-not $p.Source) { res 'MANUAL' 'The password policy is not readable'; return }
     ev "from $($p.Source): complexity=$($p.Complexity) minLength=$($p.MinLen)"
     if ($null -ne $p.MinLen -and $p.MinLen -lt 8) { res 'FAIL' "Minimum password length is $($p.MinLen)"; return }
-    if ($null -eq $p.Complexity) { res 'MANUAL' 'Length matches the check criterion; complexity needs administrator rights to read'; return }
+    if ($null -eq $p.Complexity) { res 'MANUAL' 'Length matches the check criterion; reading complexity needs an elevated run'; return }
     if ($p.Complexity -ne 1) { res 'FAIL' 'Password complexity is not required'; return }
     res 'PASS' 'Password complexity is required with a minimum length of 8 or more'
 }
@@ -2121,7 +2121,7 @@ try {
     $FACTS.Baseline = $BASELINE
     $MODE = if ($FULL) { 'full' } else { 'quick' }
     Write-PostureLog "opsbom-posture $POSTURE_CHECK_VERSION on $($FACTS.OsName) (baseline $BASELINE, platform $($FACTS.Platform), elevated=$($FACTS.Elevated), mode $MODE)"
-    if (-not $FACTS.Elevated) { Write-PostureLog 'not elevated: items that need administrator rights are reported as MANUAL' }
+    if (-not $FACTS.Elevated) { Write-PostureLog 'not elevated: items that need an elevated run are reported as MANUAL' }
 
     $RESULTS = @{}
     $ERRLOG = New-Object System.Collections.Generic.List[string]

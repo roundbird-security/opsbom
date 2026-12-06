@@ -450,7 +450,7 @@ def write_html(out, runs, rows, items, cats, title):
 
     # apply bundles: failing items grouped by the operational risk of their fix
     p.append('<h2>적용 묶음</h2><p class="muted">취약 항목을 조치할 때 기존 응용프로그램과 서비스에 미치는 영향(적용 위험)에 따라 나눈 묶음입니다. '
-             '적용 위험은 가이드의 중요도와 별개인 자체 분류입니다. 설정 강화 항목을 운영 영향에 따라 단계별로 적용하는 일반적인 관행과 '
+             '적용 위험은 가이드의 중요도와 별개인 자체 분류입니다. 설정 강화 항목을 운영 영향에 따라 단계로 나누는 일반적인 관행과 '
              'NIST SP 800-128 §3.2.2, NIST SP 800-53 Rev.5의 CM-3(2), CM-4, SI-2를 참고해 정의했습니다.</p>')
     for rk in ("L", "M", "H"):
         tier = [(-{"H": 3, "M": 2, "L": 1}.get(m["severity"], 0), m["_anchor"], m, n) for (_, _, _, m, n) in worst if m["risk"] == rk]
