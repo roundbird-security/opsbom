@@ -18,7 +18,7 @@ fn() { awk -v n="$1() {" 'index($0, n) == 1 { print; if ($0 ~ /}[[:space:]]*$/) 
 for f in container_cgroup port_owner listen_ports port_open procs proc_running unit_state benign_owner svc_on svc_unsure \
          none_found none_na res redact join_stmts conf sshd_conf_lines sshd_conf_value ipt_input_eval nft_input_eval \
          fw_zone_accept_src jstr ev_json sshd_match_lines sshd_plist sshd_match_root sh_stmts rs_auth ng_auth \
-         sys_path glob_list sshd_lines sshd_walk; do
+         sys_path glob_list sshd_lines sshd_walk rs_stream rs_walk; do
   d="$(fn "$f")"; [ -n "$d" ] || { echo "FAIL function $f not found in the checker"; exit 1; }
   eval "$d"
 done
@@ -142,10 +142,25 @@ ln -s /proc/self/environ "$T/gl/env"; glob_list "$T/gl/env" 64 >/dev/null; ok "g
 glob_list "gl/*" 64 >/dev/null; ok "glob_list relative" "$?" 1
 ok "glob_list no match" "$(glob_list "$T/gl/none*" 64; echo "rc=$?")" "rc=0"
 
+# rs_stream: included files where the include stands, each once; an include over 64 files is a record
+mkdir -p "$T/rs/d"; R="$T/rs"
+printf '$IncludeConfig %s/d/*.conf\nauthpriv.* /var/log/secure\n' "$R" > "$R/main.conf"
+printf '$IncludeConfig %s/d/*.conf\nauthpriv.* stop\n' "$R" > "$R/d/1.conf"; cp "$R/d/1.conf" "$R/d/2.conf"
+ok "rsyslog include order" "$(rs_stream "$R/main.conf" | awk -F'\t' '$1 == "L" { sub(/^.*\//, "", $2); printf "%s:%s ", $2, $3 }')" "main.conf:1 1.conf:1 2.conf:1 2.conf:2 1.conf:2 main.conf:2 "
+ok "rsyslog stop before the rule" "$(rs_stream "$R/main.conf" | sed -n 's/^L\t//p' | rs_auth | cut -f1)" ""
+mkdir -p "$R/many"; for i in $(seq 1 70); do : > "$R/many/$i.conf"; done
+printf 'include(file="%s/many/*.conf" mode="optional")\n' "$R" > "$R/m.conf"
+ok "rsyslog include over 64 files" "$(rs_stream "$R/m.conf" | awk -F'\t' '$1 == "M" { print $3 }')" "$R/many/*.conf names more than 64 files"
+
 # rs_auth: a rule logs authentication messages only with authpriv (or *) or auth by name at info, not when excluded
 while IFS='|' read -r rule want; do
   ok "rsyslog rule: $rule" "$(printf 'f\t1\t%s\n' "$rule" | rs_auth | cut -f1)" "$want"
 done <<'CASES'
+authpriv.*;authpriv.notice /var/log/secure|log
+authpriv.debug;authpriv.!notice /var/log/secure|log
+*.*;authpriv.none;authpriv.info /var/log/secure|log
+authpriv.=notice;authpriv.!=info /var/log/secure|
+authpriv.!info /var/log/secure|
 auth,authpriv.* /var/log/auth.log|log
 *.*;auth,authpriv.none -/var/log/syslog|
 *.info;mail.none;authpriv.none;cron.none /var/log/messages|
@@ -159,12 +174,29 @@ authpriv.* stop|
 if $syslogfacility-text == 'authpriv' then /var/log/secure|filter
 :programname, isequal, "sshd" /var/log/sshd.log|filter
 CASES
+# rs_auth in reading order: a stop before the rule, rule sets that nothing or an input names, an if block
+rsa() { printf '%b' "$1" | awk '{ print "f\t" NR "\t" $0 }' | rs_auth | tr '\t\n' ':;'; }
+ok "rsyslog stop, then the rule" "$(rsa 'authpriv.* stop\nauthpriv.* /var/log/secure\n')" ""
+ok "rsyslog the rule, then & stop" "$(rsa 'authpriv.* /var/log/secure\n& stop\n')" "log:f:1;"
+ok "rsyslog rule set without an input" "$(rsa 'ruleset(name="x") {\nauthpriv.* /var/log/secure\n}\n')" ""
+ok "rsyslog rule set of an input" "$(rsa 'input(type="imuxsock" ruleset="x")\nruleset(name="x")\n{\nauthpriv.* /var/log/secure\n}\n')" "filter:f:4;"
+ok "rsyslog rule in an if block" "$(rsa 'if $programname == "x" then {\nauthpriv.* /var/log/secure\n}\n')" "filter:f:2;"
+ok "rsyslog legacy rule set" "$(rsa '$RuleSet remote\nauthpriv.* /var/log/secure\n$RuleSet RSYSLOG_DefaultRuleset\n')" ""
+
+# ng_auth: FILE:LINE<TAB>TEXT input; local sources, facility filters, level filters
+ng() { printf '%s\n' "$@" | awk '{ print "c:" NR "\t" $0 }' | ng_auth | tr '\t' ' '; }
+ng_s='source s_src { system(); internal(); };'
 ng_d='filter f_auth { facility(auth, authpriv); };
 filter f_syslog3 { not facility(auth, authpriv, mail) and not filter(f_debug); };
 log { source(s_src); filter(f_syslog3); destination(d_syslog); };'
-ok "syslog-ng log path with an authpriv filter" "$(printf '%s\nlog { source(s_src); filter(f_auth); destination(d_auth); };\n' "$ng_d" | ng_auth)" log
-ok "syslog-ng only a negated facility filter in use" "$(printf '%s\n' "$ng_d" | ng_auth)" ""
-ok "syslog-ng inline filter" "$(printf 'log { source(s); filter { facility(authpriv); }; destination(d); };\n' | ng_auth)" log
+ok "syslog-ng log path with an authpriv filter" "$(ng "$ng_s" "$ng_d" 'log { source(s_src); filter(f_auth); destination(d_auth); };')" log
+ok "syslog-ng only a negated facility filter in use" "$(ng "$ng_s" "$ng_d")" ""
+ok "syslog-ng inline filter" "$(ng "$ng_s" 'log { source(s_src); filter { facility(authpriv); }; destination(d); };')" log
+ok "syslog-ng network source only" "$(ng 'source s_net { network(port(514)); };' 'log { source(s_net); destination(d); };')" ""
+ok "syslog-ng source not defined" "$(ng 'log { source(s_x); destination(d); };')" "manual c:1"
+ok "syslog-ng level without info" "$(ng "$ng_s" 'filter f_a { facility(authpriv) and level(warn..emerg); };' 'log { source(s_src); filter(f_a); destination(d); };')" ""
+ok "syslog-ng level with info" "$(ng "$ng_s" 'filter f_a { facility(authpriv) and level(info..emerg); };' 'log { source(s_src); filter(f_a); destination(d); };')" log
+ok "syslog-ng negated level" "$(ng "$ng_s" 'filter f_a { facility(authpriv) and not level(debug); };' 'log { source(s_src); filter(f_a); destination(d); };')" "manual c:3"
 
 # conf: a FIFO is not opened, a large file is cut at 1 MiB
 mkfifo "$T/fifo"

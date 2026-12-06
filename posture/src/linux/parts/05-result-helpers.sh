@@ -39,14 +39,19 @@ redact() {
          -e 's/(bearer|basic)[[:space:]]+[^[:space:]"]+/\1 <not recorded>/Ig' \
          -e 's/(password|passwd|pwd|secret|token|apikey|api_key|uid|user(name)?|httpheadervalue|authorization)[[:space:]]*[=(:][[:space:]]*("[^"]*"?|[^[:space:]);]*)/\1=<not recorded>/Ig'
 }
-# join_stmts - stdin: lines of one statement joined until its parentheses balance (quoted text ignored)
+# join_stmts [-n] - stdin: lines of one statement joined until its parentheses balance (quoted text ignored), 100 lines
+# at most; with -n each statement is printed as LINE<TAB>STATEMENT (LINE its first line) and blank lines between
+# statements are left out
 join_stmts() {
-  awk '{ buf = (buf == "") ? $0 : buf " " $0; n++
-         for (i = 1; i <= length($0); i++) { c = substr($0, i, 1)
+  awk -v nr="${1:-}" '
+       nr != "" && buf == "" && $0 ~ /^[ \t]*$/ { next }
+       { if (buf == "") start = NR
+         buf = (buf == "") ? $0 : buf " " $0; n++
+         if (q || $0 ~ /[()"]/) for (i = 1; i <= length($0); i++) { c = substr($0, i, 1)
            if (c == "\\" && q) { i++; continue }
            if (c == "\"") q = !q; else if (!q && c == "(") d++; else if (!q && c == ")") d-- }
-         if (d <= 0 || n >= 100) { print buf; buf = ""; d = 0; q = 0; n = 0 } }
-       END { if (buf != "") print buf }'
+         if (d <= 0 || n >= 100) { print (nr != "" ? start "\t" : "") buf; buf = ""; d = 0; q = 0; n = 0 } }
+       END { if (buf != "") print (nr != "" ? start "\t" : "") buf }'
 }
 
 # ev LINE... - add evidence lines (addresses masked, control characters removed, 300 bytes max, valid UTF-8);
