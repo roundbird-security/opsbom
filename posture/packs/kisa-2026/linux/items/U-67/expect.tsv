@@ -4,3 +4,5 @@ harden-user	MANUAL	-	-
 harden	PASS	-	-
 effective/utmp-member	FAIL	utmp-member	a member of the group utmp can write wtmp, btmp and lastlog
 effective/utmp-dup	FAIL	utmp-dup	wtmp belongs to a second group named utmp that has a member
+effective/utmp-acl	FAIL	utmp-acl	an access ACL entry lets tester write wtmp
+effective/utmp-nss	MANUAL	utmp-nss	a source that getent may not list decides whether only login programs write through the group utmp

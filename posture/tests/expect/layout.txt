@@ -47,6 +47,10 @@
 # utmp-member: the account tester is a member of the group utmp
 -- utmp-dup
 # utmp-dup: a second group named utmp with a member, and wtmp given its gid
+-- utmp-acl
+# utmp-acl: an access ACL entry lets the account tester write wtmp (mode 664)
+-- utmp-nss
+# utmp-nss: nsswitch.conf names, for group, a source whose groups getent may not list
 -- home-links
 # home-links: links in a home directory to files that only root can reach
 -- home-dir-link

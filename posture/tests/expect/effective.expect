@@ -60,6 +60,10 @@ U-02 FAIL crack-mixed   # the pam_cracklib stack of password-auth has no values 
 U-67 FAIL utmp-member   # a member of the group utmp can write wtmp, btmp and lastlog
 # utmp-dup: a second group named utmp with a member, and wtmp given its gid
 U-67 FAIL utmp-dup   # wtmp belongs to a second group named utmp that has a member
+# utmp-acl: an access ACL entry lets the account tester write wtmp (mode 664)
+U-67 FAIL utmp-acl   # an access ACL entry lets tester write wtmp
+# utmp-nss: nsswitch.conf names, for group, a source whose groups getent may not list
+U-67 MANUAL utmp-nss   # a source that getent may not list decides whether only login programs write through the group utmp
 # home-links: links in a home directory to files that only root can reach
 U-24 MANUAL home-links   # a link in a home directory is not followed and not judged
 X-04 MANUAL home-links   # a link in a home directory is not followed and not judged

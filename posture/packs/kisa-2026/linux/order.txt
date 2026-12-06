@@ -79,4 +79,5 @@ items/U-64
 items/U-65
 lib/11-syslog-conf.sh
 items/U-66
+lib/12-utmp-group.sh
 items/U-67

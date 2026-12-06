@@ -43,6 +43,9 @@
 #                FAIL, rhel: each stack is judged, and the pam_cracklib stack has no values)
 #   utmp-member  the account tester becomes a member of the group utmp (U-67: FAIL, wtmp and btmp stay 664 and 660)
 #   utmp-dup     a second group named utmp with the member tester, and wtmp given its gid (U-67: FAIL)
+#   utmp-acl     an access ACL entry lets tester write wtmp, whose mode stays 664 (U-67: FAIL)
+#   utmp-nss     nsswitch.conf names, for group, a source with an installed module whose groups getent may not list
+#                (hesiod on debian, myhostname on rhel; U-67: MANUAL, the exemption of the group utmp is not decided)
 #   home-links   links in tester's home to files that only root can reach (a directory of mode 700): ~/.ssh/probe.pem
 #                to a certificate file of mode 644, ~/.bashrc to a file of mode 644 owned by root; the checker does
 #                not follow them (X-04 and U-24: MANUAL, and no owner or mode of a target in the output)
@@ -124,6 +127,17 @@ case "${1:-}" in
   crack-mixed) [ "$FAM" = rhel ] || exit 2; sed -i 's/pam_pwquality\.so/pam_cracklib.so/' "$(readlink -f /etc/pam.d/password-auth)" ;;
   utmp-member) sed -i -E 's/^(utmp:[^:]*:[0-9]+:)$/\1tester/' /etc/group; grep -q '^utmp:.*:tester$' /etc/group || exit 1 ;;
   utmp-dup) echo 'utmp:x:4243:tester' >> /etc/group; chgrp 4243 /var/log/wtmp ;;
+  utmp-acl)
+    if command -v setfacl >/dev/null 2>&1; then setfacl -m u:tester:rw /var/log/wtmp || exit 1
+    else
+      # setxattr(2) (188 on x86_64) of system.posix_acl_access: version 2, then user::rw-, user:tester:rw-,
+      # group::rw-, mask::rw-, other::r-- (tag, permissions, id; -1 for the entries without an id)
+      [ "$(uname -m)" = x86_64 ] || exit 1
+      perl -e 'my $u = getpwnam("tester"); defined $u or exit 1; my $n = 0xffffffff;
+        my $v = pack("V", 2) . pack("vvV", 1, 6, $n) . pack("vvV", 2, 6, $u) . pack("vvV", 4, 6, $n) . pack("vvV", 16, 6, $n) . pack("vvV", 32, 4, $n);
+        my ($p, $x) = ("/var/log/wtmp", "system.posix_acl_access"); syscall(188, $p, $x, $v, length($v), 0) == 0 or exit 1' || exit 1
+    fi ;;
+  utmp-nss) s=hesiod; [ "$FAM" = rhel ] && s=myhostname; sed -i -E "s/^(group:.*)\$/\\1 $s/" /etc/nsswitch.conf; grep -q "^group:.* $s\$" /etc/nsswitch.conf || exit 1 ;;
   ssh-lport|ssh-idle)
     p=2222; [ "$1" = ssh-idle ] && p=2223
     sed -i '1i Port 22\nPort 2222' /etc/ssh/sshd_config
@@ -140,6 +154,6 @@ case "${1:-}" in
     mkdir -p /root/posture-private/kube && chmod 700 /root/posture-private /root/posture-private/kube
     echo 'apiVersion: v1' > /root/posture-private/kube/config && chmod 600 /root/posture-private/kube/config
     rm -rf /home/tester/.kube && ln -s /root/posture-private/kube /home/tester/.kube && chown -h tester:tester /home/tester/.kube ;;
-  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|utmp-member|utmp-dup|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|home-links|home-dir-link|ssh-lport|ssh-idle" >&2; exit 2 ;;
+  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|utmp-member|utmp-dup|utmp-acl|utmp-nss|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|home-links|home-dir-link|ssh-lport|ssh-idle" >&2; exit 2 ;;
 esac
 exit 0

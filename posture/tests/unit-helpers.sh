@@ -7,7 +7,7 @@
 # files, firewall rule parsing (U-28), the reading of bash start-up statements and files (U-12, U-30: conditions,
 # negation, repeated sourcing, bounds on hostile input), rsyslog includes and selector lists and syslog-ng log paths
 # (U-66), the evidence limit of results.json, the reading of pwquality files and the libpwquality versions that apply
-# them (U-02), the modes of /var/log files with the group utmp (U-67), PEM files with certificates only (X-04), the
+# them (U-02), the modes of /var/log files with the group utmp, their ACLs and the NSS sources (U-67), PEM files with certificates only (X-04), the
 # single checked open of files in home directories (read_own), a .rhosts replaced by a link after its check (U-27).
 # Usage: bash tests/unit-helpers.sh   (POSTURE_CHECK_SH=FILE tests another copy of the checker; needs bash, awk,
 # mkfifo and timeout, no docker). Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
@@ -290,7 +290,9 @@ u67() {
              read -r p m o g i <<< "$r"; [ -n "$i" ] || { i=4; [ "$g" = utmp ] && i=43; }
              fmt="${fmt//%a/$m}"; fmt="${fmt//%U/$o}"; fmt="${fmt//%g/$i}"; printf '%s\n' "${fmt//%G/$g}"; }
     getent() { case "$1:${2-}" in group:) printf '%s\n' "${GRP-$GRP_STD}" ;; passwd:) printf '%s\n' "${PWDS-$PWDS_STD}" ;;
-               group:*) printf '%s\n' "${GRP-$GRP_STD}" | awk -F: -v n="$2" '$1 == n' | head -n1 ;; esac; }
+               group:*) printf '%s\n' "${GRPN-${GRP-$GRP_STD}}" | awk -F: -v n="$2" '$1 == n' | head -n1 ;; esac; }
+    acl_state() { case " ${ACLS-} " in *" $1 "*) echo acl ;; *) echo "${ACLDEF-none}" ;; esac; }
+    nss_unlisted() { printf '%s' "${NSSU-}"; }
     scan_unusable() { return 1; }
     R_STATUS=""; IS_ROOT=1; WORK_DIR="$T"; c_U-67; echo "$R_STATUS" )
 }
@@ -343,6 +345,43 @@ utmp:x:4243:tester" u67)" FAIL
   ok "U-67 no group utmp" "$(printf '%s\n%s\n' "$LOGS" "$W" | GRP='root:x:0:' u67)" FAIL
   ok "U-67 another group utmp entry later, file of the first" "$(printf '%s\n%s\n' "$LOGS" "$W" | GRP="$GRP_STD
 utmp:x:4243:tester" u67)" PASS
+  # an access ACL on an exempted file (any named entry can write while the mask has w), or an ACL not read
+  ok "U-67 wtmp 664 group utmp with an access ACL" "$(printf '%s\n%s\n' "$LOGS" "$W" | ACLS=/var/log/wtmp u67)" FAIL
+  ok "U-67 wtmp 664 group utmp, ACL not read" "$(printf '%s\n%s\n' "$LOGS" "$W" | ACLDEF=unknown u67)" FAIL
+  ok "U-67 ACL on a 644 file is not read" "$(printf '%s\n%s\n' "$LOGS" "$W" | ACLS=/var/log/dpkg.log u67)" PASS
+  # a member that only the lookup by name shows (a merged source), and a source that getent may not list
+  ok "U-67 member of utmp in the lookup by name only" "$(printf '%s\n%s\n' "$LOGS" "$W" | GRPN="${GRP_STD/utmp:x:43:/utmp:x:43:tester}" u67)" FAIL
+  ok "U-67 exemption with an unlisted source" "$(printf '%s\n%s\n' "$LOGS" "$W" | NSSU='group: sss' u67)" MANUAL
+  ok "U-67 unlisted source, no exempted file" "$(printf '%s\n' "$LOGS" | NSSU='group: sss' u67)" PASS
+  ok "U-67 unlisted source, another file counted" "$(printf '%s\n%s\n%s\n' "$LOGS" "$W" '/var/log/x.log 666 root root' | NSSU='group: sss' u67)" FAIL
+fi
+
+# U-67: acl_state - getfacl (named entry or mask: acl), else the character after the mode in ls -lLd; an ls message
+# on stderr or a failed getfacl is unknown. nss_unlisted - sources other than files and systemd whose module is installed
+if have acl_state nss_module nss_unlisted; then
+  as() ( command() { [ "$1 $2" = "-v getfacl" ] && [ -n "${GF-}" ]; }
+         getfacl() { [ "$GF" = fail ] && return 1; printf '%s\n' "$GF"; }
+         ls() { printf '%s\n' "$LSOUT"; [ -z "${LSERR-}" ] || printf '%s\n' "$LSERR" >&2; }
+         acl_state /var/log/wtmp )
+  ok "acl_state getfacl named user" "$(GF=$'user::rw-\nuser:tester:rw-\ngroup::rw-\nmask::rw-\nother::r--' as)" acl
+  ok "acl_state getfacl base entries only" "$(GF=$'user::rw-\ngroup::rw-\nother::r--' as)" none
+  ok "acl_state getfacl named group" "$(GF=$'user::rw-\ngroup::rw-\ngroup:adm:rw-\nmask::rw-\nother::r--' as)" acl
+  ok "acl_state getfacl fails" "$(GF=fail as)" unknown
+  ok "acl_state ls plus" "$(LSOUT='-rw-rw-r--+ 1 root utmp 0 Jan  1 00:00 /var/log/wtmp' as)" acl
+  ok "acl_state ls dot (SELinux context only)" "$(LSOUT='-rw-rw-r--. 1 root utmp 0 Jan  1 00:00 /var/log/wtmp' as)" none
+  ok "acl_state ls plain" "$(LSOUT='-rw-rw-r-- 1 root utmp 0 Jan  1 00:00 /var/log/wtmp' as)" none
+  ok "acl_state ls ACL read error on stderr" "$(LSOUT='-rw-rw-r-- 1 root utmp 0 Jan  1 00:00 /var/log/wtmp' LSERR='ls: /var/log/wtmp: Permission denied' as)" unknown
+  ns() { printf "$1" > "$T/nsswitch"; ( nss_module() { case " $NSMOD " in *" $1 "*) return 0 ;; esac; return 1; }; nss_unlisted "$T/nsswitch" ); }
+  NSMOD="sss ldap compat systemd"
+  ok "nss_unlisted files only" "$(ns 'passwd: files\ngroup: files\n')" ""
+  ok "nss_unlisted systemd and merge" "$(ns 'passwd:     files systemd\ngroup:      files [SUCCESS=merge] systemd\ninitgroups: files\n')" ""
+  ok "nss_unlisted sss installed" "$(ns 'passwd: sss files\ngroup: sss files\n')" "passwd: sss"
+  ok "nss_unlisted sss not installed" "$(NSMOD=ldap ns 'passwd: sss files\ngroup: sss files\n')" ""
+  ok "nss_unlisted ldap in group" "$(ns 'passwd: files\ngroup: files ldap # comment\n')" "group: ldap"
+  ok "nss_unlisted ldap in a comment" "$(ns 'passwd: files\ngroup: files # ldap\n')" ""
+  ok "nss_unlisted initgroups" "$(ns 'passwd: files\ngroup: files\ninitgroups: files compat\n')" "initgroups: compat"
+  ok "nss_unlisted no group line" "$(ns 'passwd: files\n')" "group: no line in $T/nsswitch"
+  ok "nss_unlisted missing file" "$(nss_unlisted "$T/none")" "$T/none is not readable"
 fi
 
 # read_own: a regular file of one of the given owners, opened once without following a link and without blocking (0),

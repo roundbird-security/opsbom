@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|94c076a978683c56416d9bda34a546836b9e5ec2138093f3fef0620741994480
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|6590e5a76786e4a3d2221948c9b1dddaa27deecd58123990048ff1c90b2a2403
 opsbom-x|1.0.0|baseline|Apache-2.0|5|6dafdd731e969478bbb472cb2be7654b46fd14e0d52e7f0abb2415ab37e698f4'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -3200,39 +3200,102 @@ c_U-66() {
   res FAIL "No active system logging"
 }
 
+# acl_state PATH - "acl" when PATH (a symbolic link is followed) has access ACL entries beyond the owner, group and
+# other entries of its mode, "none" when it has none, "unknown" when this is not read. getfacl when installed (a named
+# user or group entry, or a mask), else the character that ls -lLd prints after the mode ("+" for an ACL or another
+# alternate access method); GNU ls reports an ACL read error only on stderr, so any stderr output is "unknown"
+acl_state() {
+  local o
+  if command -v getfacl >/dev/null 2>&1; then
+    o="$(getfacl -c -a -- "$1" 2>/dev/null)" && [ -n "$o" ] || { echo unknown; return; }
+    if printf '%s\n' "$o" | grep -Eq '^(user|group):[^:]+:|^mask:'; then echo acl; else echo none; fi
+    return
+  fi
+  o="$(LC_ALL=C ls -lLd -- "$1" 2>&1)" || { echo unknown; return; }
+  case "$o" in *$'\n'*) echo unknown; return ;; esac
+  case "${o:10:1}" in +) echo acl ;; ' '|.) echo none ;; *) echo unknown ;; esac
+}
+# nss_module NAME - the glibc NSS module of source NAME (libnss_NAME.so.2) is in a library directory or in the ld.so
+# cache; also true when the cache is not read (ldconfig missing), so that a module is never taken as absent unread
+nss_module() {
+  local f
+  for f in /lib/libnss_"$1".so.2 /lib64/libnss_"$1".so.2 /usr/lib/libnss_"$1".so.2 /usr/lib64/libnss_"$1".so.2 \
+           /lib/*/libnss_"$1".so.2 /usr/lib/*/libnss_"$1".so.2; do [ -e "$f" ] && return 0; done
+  command -v ldconfig >/dev/null 2>&1 || return 0
+  ldconfig -p 2>/dev/null | grep -q "libnss_$1\.so\.2 "
+}
+# nss_unlisted [FILE] - the first source of the passwd, group and initgroups lines of FILE (default /etc/nsswitch.conf)
+# whose accounts and groups getent may not list, as "DATABASE: SOURCE"; nothing when every source is files, systemd
+# (local records: getent lists its accounts and groups, and a group looked up by name carries the members it merges)
+# or a source whose module is not installed (nss_module; glibc skips such a source). Action items in brackets are not
+# sources. "FILE is not readable" or "DATABASE: no line in FILE" when the file or its passwd or group line is missing
+nss_unlisted() {
+  local f="${1:-/etc/nsswitch.conf}" db s
+  local -a srcs
+  [ -f "$f" ] && [ -r "$f" ] || { echo "$f is not readable"; return; }
+  for db in passwd group initgroups; do
+    s="$(head -c 1048576 "$f" 2>/dev/null | awk -v d="$db" '{ sub(/#.*/, ""); sub(/^[ \t]+/, "") }
+      match($0, "^" d "[ \t]*:") { l = substr($0, RLENGTH + 1); gsub(/\[[^]]*\]/, " ", l); printf "%s ", l; n++ }
+      END { if (!n) print "\001" }')"
+    if [ "$s" = $'\001' ]; then [ "$db" = initgroups ] || { echo "$db: no line in $f"; return; }; continue; fi
+    read -r -a srcs <<< "$s"
+    for s in ${srcs[@]+"${srcs[@]}"}; do
+      case "$s" in files|systemd) continue ;; *[!A-Za-z0-9_]*) echo "$db: $s"; return ;; esac
+      nss_module "$s" && { echo "$db: $s"; return; }
+    done
+  done
+}
 # U-67: owner and mode of the files in /var/log, two levels deep. /var/log/wtmp, btmp and lastlog, and the rotated
 # copies of wtmp and btmp there (.N or -YYYYMMDD, optionally .gz, .xz, .bz2 or .zst), may also be writable by the
-# group when that group is utmp (login programs write them through that group); 664 at most. The group counts only
-# when the gid of the file is the gid of the name utmp (getent), no other group entry has that gid, and the group has
-# no members and is no account's primary group: else nobody but those programs could write through it
+# group when that group is utmp (login programs write them through that group); 664 at most and without an access ACL
+# (acl_state: an ACL entry can give write access to anyone, and an ACL that is not read is not accepted). The group
+# counts only when the gid of the file is the gid of the name utmp (getent), no other group entry has that gid, and
+# the group has no members (listed, or carried by the lookup by name) and is no account's primary group: else nobody
+# but those programs could write through it. When nsswitch.conf names a source whose accounts and groups getent may
+# not list (nss_unlisted), the exemption is not decided: MANUAL when it is what keeps the result from FAIL
 c_U-67() {
-  local bad n=0 total rc u m ug="" uw="" gl gm pa rot='^/var/log/(wtmp|btmp)(\.[0-9]+|-[0-9]{8})(\.(gz|xz|bz2|zst))?$'
+  local bad n=0 nu total rc u m a ug="" uw="" un="" gl gm gb pa rot='^/var/log/(wtmp|btmp)(\.[0-9]+|-[0-9]{8})(\.(gz|xz|bz2|zst))?$'
   scan_unusable && return
   gl="$(getent group utmp 2>/dev/null | head -n1)"; ug="$(printf '%s' "$gl" | cut -d: -f3)"
   case "$ug" in
     ''|*[!0-9]*) ug=""; uw="the group utmp was not found" ;;
     *) gm="$(getent group 2>/dev/null | awk -F: -v g="$ug" '$3 == g { n++; if ($4 != "") m = m (m == "" ? "" : ",") $4 } END { print n + 0 ":" m }')"
+       # members of the lookup by name too: glibc merges the members of later sources there ([SUCCESS=merge]), and
+       # the enumeration of getent group does not
+       gb="$(printf '%s,%s' "${gm#*:}" "$(printf '%s' "$gl" | cut -d: -f4)" | tr ',' '\n' | sed '/^$/d' | sort -u | paste -sd, -)"
        pa="$(getent passwd 2>/dev/null | awk -F: -v g="$ug" '$4 == g { print $1 }' | head -n 5 | paste -sd, -)"
        if [ "${gm%%:*}" != 1 ]; then uw="gid $ug of utmp has ${gm%%:*} group entries"
-       elif [ -n "${gm#*:}" ]; then uw="the group utmp has members (${gm#*:})"
+       elif [ -n "$gb" ]; then uw="the group utmp has members ($gb)"
        elif [ -n "$pa" ]; then uw="the group utmp is the primary group of $pa"; fi
-       [ -z "$uw" ] || ug="" ;;
+       [ -z "$uw" ] || ug=""
+       [ -z "$ug" ] || un="$(nss_unlisted)" ;;
   esac
   find /var/log -maxdepth 2 -type f -print0 2>/dev/null | nl_safe > "$WORK_DIR/u67.list"; rc="${PIPESTATUS[0]}"
   total="$(wc -l < "$WORK_DIR/u67.list")"
+  # B<TAB>EVIDENCE: counted; U<TAB>EVIDENCE: accepted only if the group utmp is as listed (un)
   bad="$(while IFS= read -r f; do f="${f//$'\037'/$'\n'}"
       o="$(owner_of "$f")"; [ "$o" = root ] && mode_within "$f" 644 && continue
       case "$f" in /var/log/wtmp|/var/log/btmp|/var/log/lastlog) u=1 ;; *) u=""; [[ "$f" =~ $rot ]] && u=1 ;; esac
-      [ -n "$u" ] && [ -n "$ug" ] && [ "$o" = root ] && [ "$(stat -Lc %g "$f" 2>/dev/null)" = "$ug" ] && [ "$(group_of "$f")" = utmp ] && mode_within "$f" 664 && continue
-      if [ -n "$u" ]; then m="$(meta "$f")" && printf '%s gid=%s\n' "$m" "$(stat -Lc %g "$f" 2>/dev/null)"; else meta "$f"; fi; done < "$WORK_DIR/u67.list")"
+      a=""; [ -n "$u" ] && a="$(acl_state "$f")"
+      if [ -n "$u" ] && [ -n "$ug" ] && [ "$o" = root ] && [ "$(stat -Lc %g "$f" 2>/dev/null)" = "$ug" ] && [ "$(group_of "$f")" = utmp ] && mode_within "$f" 664 && [ "$a" = none ]; then
+        [ -n "$un" ] || continue
+        m="$(meta "$f")" && printf 'U\t%s gid=%s acl=%s\n' "$m" "$ug" "$a"; continue
+      fi
+      if [ -n "$u" ]; then m="$(meta "$f")" && printf 'B\t%s gid=%s acl=%s\n' "$m" "$(stat -Lc %g "$f" 2>/dev/null)" "$a"; else m="$(meta "$f")" && printf 'B\t%s\n' "$m"; fi; done < "$WORK_DIR/u67.list")"
   rm -f "$WORK_DIR/u67.list"
-  n="$(printf '%s\n' "$bad" | sed '/^$/d' | wc -l)"
-  ev "log files checked: $total, not root-owned or above 644: $n (wtmp, btmp, their rotated copies and lastlog: 664 at most with group utmp)"
-  printf '%s\n' "$bad" | sed '/^$/d' | head -n 80 | ev_lines
-  if [ -n "$uw" ]; then ev "write by the group utmp not accepted for wtmp, btmp and lastlog: $uw"; else ev "group utmp: gid $ug, no members, no account's primary group"; fi
+  n="$(printf '%s\n' "$bad" | grep -c '^B')"; nu="$(printf '%s\n' "$bad" | grep -c '^U')"
+  ev "log files checked: $total, not root-owned or above 644: $n (wtmp, btmp, their rotated copies and lastlog: 664 at most with group utmp and no ACL)"
+  printf '%s\n' "$bad" | sed -n 's/^B\t//p' | head -n 80 | ev_lines
+  if [ -n "$uw" ]; then ev "write by the group utmp not accepted for wtmp, btmp and lastlog: $uw"
+  elif [ -n "$un" ]; then ev "group utmp: gid $ug, no members and no account's primary group as getent lists them; a source that getent may not list is in nsswitch.conf ($un)"
+  else ev "group utmp: gid $ug, no members, no account's primary group"; fi
   [ "$n" -gt 0 ] && { res FAIL "Log files are not root-owned or exceed 644; the logging daemon must keep write access"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the log files readable without root; run as root to check every log directory"; return; }
   { [ "$rc" = 0 ] || [ "$total" -gt 0 ]; } || { res MANUAL "The walk of /var/log ended with an error and found nothing; check manually"; return; }
+  if [ "$nu" -gt 0 ]; then
+    printf '%s\n' "$bad" | sed -n 's/^U\t//p' | head -n 20 | ev_lines
+    res MANUAL "$nu log files are writable by the group utmp; whether only login programs write through it is not decided (nsswitch.conf, $un)"; return
+  fi
   res PASS "Log files are root-owned, 644 or less (wtmp, btmp, their rotated copies and lastlog 664 or less with group utmp)"
 }
 
