@@ -5,3 +5,4 @@ effective/order	FAIL	order	TMOUT=0 in the file read after /etc/profile.d
 effective/forms	FAIL	forms	readonly TMOUT=3600 at the top of /etc/profile
 effective/cond	MANUAL	cond	TMOUT=0 under a condition that is not decided
 effective/upg	PASS	upg	/etc/bash.bashrc is read before the read-only TMOUT of /etc/profile.d
+guards/hostile	MANUAL	-	start-up files that are not read as text or nest without end

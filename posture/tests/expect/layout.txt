@@ -31,6 +31,9 @@
 # passwd-unreadable, non-root run: /etc/passwd and /etc/group not readable
 -- find
 # find-unsupported and find-missing: the filesystem scans cannot run
+-- hostile
+# hostile: start-up files that source each other, a FIFO, a binary, /proc, a 1 MiB line, an open quote; sshd and rsyslog
+# includes of 70 files (MANUAL within the time limit)
 == harden-user.expect
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0

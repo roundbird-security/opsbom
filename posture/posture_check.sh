@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|4a63c83b3cea354fc77ebf7c7c5b870a2050aa62aa3302db0cb33ec9a9b4c846
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|360a69d99ce17bc60460a073d7db0519afa8debe09a9675eaf6eac8f20245ae4
 opsbom-x|1.0.0|baseline|Apache-2.0|5|0eaa00113444d1c0bbf2c90254f54bc47e3d150e75efe59947a40901477ea1a8'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -1104,101 +1104,158 @@ c_U-11() {
   else res PASS "System accounts use a non-login shell"; fi
 }
 
-# Statements of the system-wide bash start-up files in the order an interactive login shell reads them
-# (U-12 TMOUT, U-30 umask). The files are read as text; nothing is sourced or run.
+# Statements of the system-wide bash start-up files in the order bash reads them (U-12 TMOUT, U-30 umask). The files
+# are read as text; nothing is sourced or run.
 #
-# sh_stmts BASE - reads standard input (one file) and prints the statements that U-12 and U-30 evaluate, one per
-# line: KIND<TAB>LINE<TAB>APPLY<TAB>TEXT. KIND is umask, tmout (a command that names TMOUT) or src (files that the
-# file sources: the argument of . or source, or the word list of a for loop over /etc/profile.d). APPLY says when the statement runs in an interactive bash login shell: all (always, also
-# under the usual start-up guards such as PS1, BASH, BASHRCSOURCED, login_shell or a test of a start-up file),
-# some (under a condition on the uid or on a user-private group, or in its else branch: it runs for some
-# accounts), maybe (under any other condition, in a loop, a case or a function body). A statement in a subshell or
-# a pipeline changes nothing and is not printed. BASE (the APPLY of the line that sources the file) is the least
-# APPLY of every statement. The reading is a simplified reading of bash: quotes, $( ), comments, here-documents,
-# line continuations, if/elif/else, loops, case, functions, braces, subshells and && || chains. An unconditional
-# return at the top level ends the file.
+# sh_stmts - reads standard input (one file) and prints the statements that U-12 and U-30 evaluate, one per line:
+# KIND<TAB>LINE<TAB>APPLY<TAB>TEXT.
+#   KIND  umask; tmout (a command that names TMOUT); src (the argument of . or source, or the word list of a for loop
+#         over /etc/profile.d); dyn (eval, an indirect command, a process substitution, read, let, mapfile, printf -v
+#         or (( )) in a statement that names umask or TMOUT: its effect is not read); cut (the rest of the file is not
+#         read, TEXT says why).
+#   APPLY when the statement runs in an interactive bash shell: all (always, also under the usual start-up guards
+#         such as PS1, BASH, BASHRCSOURCED or a test of a start-up file), some (under a condition on the uid or on a
+#         user-private group, or in its else branch: it runs for some accounts), maybe (under any other condition, in
+#         a loop, a case or a function body); followed by /L when it runs in login shells only and /N when it runs in
+#         non-login shells only (shopt -q login_shell, with or without !). A statement that runs in no interactive
+#         shell (under [ -z "$PS1" ], in the else branch of a PS1 test, in a subshell or a pipeline) is not printed.
+# The reading is a simplified reading of bash: quotes, $( ), comments, here-documents, line continuations, if/elif/
+# else, loops, case, functions, braces, subshells, && || chains and ! before a test. An unconditional return at the
+# top level ends the file. Bounds: a logical line (continued lines, open quotes and $( )) of 65536 bytes or 1000
+# lines and 4096 statements per file; past a bound it prints a cut record and stops, so that the work stays linear
+# in the size of the input.
 sh_stmts() {
-  awk -v base="$1" -v sq="'" '
+  awk -v sq="'" -v maxl=65536 -v maxn=1000 -v maxs=4096 '
   function rank(a) { return a == "all" ? 0 : (a == "some" ? 1 : (a == "maybe" ? 2 : 3)) }
   function worse(a, b) { return rank(a) >= rank(b) ? a : b }
   function trim(s) { sub(/^[ \t\n]+/, "", s); sub(/[ \t\n]+$/, "", s); return s }
-  # pcls - class of one test: k (depends on the account), g (true in an interactive bash login shell), u (other)
-  function pcls(p) {
-    p = trim(p); sub(/^!+[ \t]*/, "", p)
+  # shells in which a statement runs, as a string of L (login) and N (non-login): mand both, mnot the others
+  function mand(a, b,   r) { r = ""; if (index(a, "L") && index(b, "L")) r = "L"; if (index(a, "N") && index(b, "N")) r = r "N"; return r }
+  function mnot(a,   r) { r = ""; if (!index(a, "L")) r = "L"; if (!index(a, "N")) r = r "N"; return r }
+  function cm(c) { return substr(c, 1, index(c, ":") - 1) }
+  function ck(c) { return substr(c, index(c, ":") + 1) }
+  # a class is MODES:CERT: g a test that is certainly true in the shells MODES and false in the others, t a test that
+  # is taken as true (a start-up file exists, first reading) but not as false, k a test on the account, u another test
+  function pbase(p) {
+    if (p == "") return "LN:g"
+    if (p ~ /\$\{?E?UID([}" \t]|$)/ || p ~ /id[ \t]+-r?u([`)" \t]|$)/) return "LN:k"
+    if (index(p, "id -gn") && index(p, "id -un")) return "LN:k"
+    if (p ~ /^shopt[ \t]+-q[ \t]+login_shell$/) return "L:g"
+    if (p ~ /^-z[ \t]+"?\$\{?BASHRCSOURCED\}?"?$/) return "LN:t"
+    if (p ~ /^(-n[ \t]+)?"?\$\{?(PS1|BASH|BASH_VERSION)(-?\})?"?$/) return "LN:g"
+    if (p ~ /^-z[ \t]+"?\$\{?(PS1|BASH|BASH_VERSION)(-?\})?"?$/) return ":g"
+    if (p ~ /^"?\$\{?BASH\}?"?[ \t]*!=[ \t]*"?\/bin\/sh"?$/) return "LN:g"
+    if (p ~ /^-[defr][ \t]+"?(\/etc\/(profile|profile\.d|bashrc|bash\.bashrc)(\/[^ "]*)?|\$\{?[a-z]\}?)"?$/) return "LN:t"
+    return "LN:u"
+  }
+  # pcls - class of one test; ! before the test or inside [ ] negates it
+  function pcls(p,   ng, c) {
+    p = trim(p); ng = 0
+    while (substr(p, 1, 1) == "!") { ng = !ng; p = trim(substr(p, 2)) }
     sub(/^(\[\[|\[|test)[ \t]+/, "", p); sub(/[ \t]*(\]\]|\])$/, "", p); p = trim(p)
-    if (p == "") return "g"
-    if (p ~ /\$\{?E?UID([}" \t]|$)/ || p ~ /id[ \t]+-r?u([`)" \t]|$)/) return "k"
-    if (index(p, "id -gn") && index(p, "id -un")) return "k"
-    if (p ~ /^shopt[ \t]+-q[ \t]+login_shell$/ || p ~ /^-z[ \t]+"?\$\{?BASHRCSOURCED\}?"?$/) return "g"
-    if (p ~ /^(-n[ \t]+)?"?\$\{?(PS1|BASH|BASH_VERSION)(-?\})?"?$/) return "g"
-    if (p ~ /^"?\$\{?BASH\}?"?[ \t]*!=[ \t]*"?\/bin\/sh"?$/) return "g"
-    if (p ~ /^-[defr][ \t]+"?(\/etc\/(profile|profile\.d|bashrc|bash\.bashrc)(\/[^ "]*)?|\$\{?[a-z]\}?)"?$/) return "g"
-    return "u"
+    while (p ~ /^![ \t]/) { ng = !ng; p = trim(substr(p, 2)) }
+    c = pbase(p)
+    if (ng) c = (ck(c) == "g") ? mnot(cm(c)) ":g" : (ck(c) == "t" ? "LN:u" : c)
+    return c
   }
-  # cls - class of a condition list: u when a test is u, else k when a test is k, else g
-  function cls(t,   n, i, a, c, r) {
-    gsub(/&&|\|\||;/, "\001", t); n = split(t, a, "\001"); r = "g"
-    for (i = 1; i <= n; i++) { c = pcls(a[i]); if (c == "u") return "u"; if (c == "k") r = "k" }
-    return r
+  function cworst(a, b) { return (a == "u" || b == "u") ? "u" : ((a == "k" || b == "k") ? "k" : ((a == "t" || b == "t") ? "t" : "g")) }
+  # cand / cor - class of two tests joined with && / ||
+  function cand(a, b,   m) { m = mand(cm(a), cm(b)); return m == "" ? ":g" : m ":" cworst(ck(a), ck(b)) }
+  function cor(a, b) {
+    if (a == ":g") return b; if (b == ":g") return a
+    return (a == "LN:g" || b == "LN:g") ? "LN:g" : "LN:u"
   }
-  # capply - APPLY of a branch of a condition of class c (b: t then, e else)
-  function capply(c, b) { if (b == "e") c = (c == "k") ? "k" : "u"; return c == "g" ? "all" : (c == "k" ? "some" : "maybe") }
-  function applyof(extra,   i, a) {
-    a = base
+  # capply - APPLY:MODES of the branch b (t then, e else) of a test of class c
+  function capply(c, b,   m, k) {
+    m = cm(c); k = ck(c)
+    if (b == "e") { if (k == "g") m = mnot(m); else { m = "LN"; if (k == "t") k = "u" } }
+    return (k == "g" || k == "t" ? "all" : (k == "k" ? "some" : "maybe")) ":" m
+  }
+  # applyof - APPLY of a statement at the current nesting (with the class of its && || chain), "none" when no
+  # interactive shell runs it
+  function applyof(extra,   i, a, m) {
+    a = "all"; m = "LN"
     for (i = 1; i <= d; i++) {
       if (fk[i] == "s") return "none"
       if (fk[i] == "l" || fk[i] == "f" || fk[i] == "case") a = worse(a, "maybe")
-      else if (fk[i] == "c") a = worse(a, capply(fc[i], fb[i]))
+      else if (fk[i] == "c") { a = worse(a, cm(fa[i])); m = mand(m, ck(fa[i])) }
     }
-    return extra == "" ? a : worse(a, extra)
+    if (extra != "") { a = worse(a, cm(extra)); m = mand(m, ck(extra)) }
+    if (m == "") return "none"
+    return a (m == "LN" ? "" : "/" m)
   }
-  function push(k, c) { d++; fk[d] = k; fc[d] = c; fb[d] = "t" }
+  # an if frame keeps the class of its tests so far (fc, fr: the shells in which no branch ran yet) and the
+  # APPLY:MODES of the branch being read (fa)
+  function push(k, c) {
+    d++; fk[d] = k
+    if (k == "c") { fc[d] = ck(c); fr[d] = (ck(c) == "g") ? mnot(cm(c)) : "LN"; fa[d] = capply(c, "t") }
+  }
   function pop() { if (d > 0) d-- }
-  function emit(kind, text) { gsub(/[\t\n]/, " ", text); printf "%s\t%d\t%s\t%s\n", kind, start, ap, trim(text) }
-  function addseg(t) { if (trim(t) == "" && n > 0) return 0; n++; seg[n] = t; nxt[n] = ";"; return 1 }
-  # scan - split the logical line s into segments seg[1..n] with the separator after each in nxt[]; sets more when
-  # a quote or $( ) is still open, and phd/phdtab for a here-document that starts on the line
-  function scan(s,   i, c, c2, q, cur, ws, par, lit, t, L, w) {
-    n = 0; cur = ""; q = ""; par = 0; lit = 0; more = 0; ws = 1; L = length(s)
+  function elif(c,   k) {
+    if (d == 0 || fk[d] != "c") return
+    k = cworst(fc[d], ck(c)); if (k == "t") k = "u"
+    if (k == "g") { fa[d] = "all:" mand(fr[d], cm(c)); fr[d] = mand(fr[d], mnot(cm(c))) }
+    else fa[d] = (k == "k" ? "some" : "maybe") ":LN"
+    fc[d] = k
+  }
+  function els() {
+    if (d == 0 || fk[d] != "c") return
+    fa[d] = (fc[d] == "g") ? "all:" fr[d] : ((fc[d] == "k" ? "some" : "maybe") ":LN")
+  }
+  function emit(kind, text) {
+    if (++ns > maxs) { ap = "maybe"; cut("more than " maxs " statements") }
+    gsub(/[\t\n]/, " ", text); printf "%s\t%d\t%s\t%s\n", kind, start, ap, trim(text)
+  }
+  function cut(why) { printf "cut\t%d\tmaybe\t%s\n", start, why; exit }
+  function word(w) { gsub(/[\\"]/, "", w); gsub(sq, "", w); return w }
+  function flush(s, i) { if (i > ss) cur = cur substr(s, ss, i - ss); ss = i }
+  function addseg(t) { if (trim(t) == "" && n > 0) return; n++; seg[n] = t; nxt[n] = ";" }
+  # scan - one physical line s of a logical line: the segments between ; & && || | and ( ) go to seg[1..n] with the
+  # separator after each in nxt[]; the open quote (q), $( ) depth (par) and the text of the current segment (cur)
+  # carry over to the next physical line. Text is copied in runs (flush), never one character at a time.
+  function scan(s,   i, c, c2, t, k, L, w) {
+    L = length(s); ss = 1
+    if (q == "" && par == 0 && !index(s, sq) && s !~ /[\\"`$#;&|()<]/) { cur = cur s; if (L) ws = (substr(s, L, 1) ~ /[ \t]/); return }
     for (i = 1; i <= L; i++) {
       c = substr(s, i, 1)
       if (q != "") {
-        cur = cur c
-        if (c == "\\" && q != sq) { i++; cur = cur substr(s, i, 1); continue }
+        if (c == "\\" && q != sq) { i++; continue }
         if (c == q) q = ""
         continue
       }
-      if (c == "\\") { cur = cur c substr(s, i + 1, 1); i++; ws = 0; continue }
-      if (c == sq || c == "\"" || c == "`") { q = c; cur = cur c; ws = 0; continue }
-      if (c == "$" && substr(s, i + 1, 1) == "(") { par++; cur = cur "$("; i++; ws = 0; continue }
-      if (par > 0) { if (c == "(") par++; else if (c == ")") par--; cur = cur c; continue }
-      if (c == "#" && ws) { while (i <= L && substr(s, i, 1) != "\n") i++; cur = cur "\n"; continue }
-      if (c == " " || c == "\t" || c == "\n") { cur = cur c; ws = 1; continue }
+      if (c == "\\") { i++; ws = 0; continue }
+      if (c == sq || c == "\"" || c == "`") { q = c; ws = 0; continue }
+      if (c == "$" && substr(s, i + 1, 1) == "(") { par++; i++; ws = 0; continue }
+      if (par > 0) { if (c == "(") par++; else if (c == ")") par--; continue }
+      if (c == "#" && ws) { flush(s, i); ss = L + 1; break }
+      if (c == " " || c == "\t") { ws = 1; continue }
       if (c == "<" && substr(s, i + 1, 1) == "<" && substr(s, i + 2, 1) != "<") {
-        w = substr(s, i + 2); phdtab = (substr(w, 1, 1) == "-"); sub(/^-?[ \t]*/, "", w)
+        w = substr(s, i + 2, 80); phdtab = (substr(w, 1, 1) == "-"); sub(/^-?[ \t]*/, "", w)
         if (match(w, "^[\"" sq "]?[A-Za-z0-9_]+")) { phd = substr(w, 1, RLENGTH); gsub("[\"" sq "]", "", phd) }
-        cur = cur "<<"; i++; ws = 0; continue
+        i++; ws = 0; continue
       }
       if (c == ";" || c == "&" || c == "|") {
-        c2 = substr(s, i + 1, 1); t = c
-        if (c == "&" && (c2 == ">" || substr(s, i - 1, 1) == ">" || substr(s, i - 1, 1) == "<")) { cur = cur c; ws = 0; continue }
-        if (c == ";" && c2 == ";") { t = ";"; i++ }
-        else if (c == "&" && c2 == "&") { t = "&&"; i++ }
-        else if (c == "|" && c2 == "|") { t = "||"; i++ }
-        else if (c == "|" && c2 == "&") { t = "|"; i++ }
+        c2 = substr(s, i + 1, 1); t = c; k = 1
+        if (c == "&" && (c2 == ">" || substr(s, i - 1, 1) == ">" || substr(s, i - 1, 1) == "<")) { ws = 0; continue }
+        if (c == ";" && c2 == ";") { t = ";"; k = 2 }
+        else if (c == "&" && c2 == "&") { t = "&&"; k = 2 }
+        else if (c == "|" && c2 == "|") { t = "||"; k = 2 }
+        else if (c == "|" && c2 == "&") { t = "|"; k = 2 }
         else if (c == "&") t = ";"
-        if (addseg(cur)) nxt[n] = t; else nxt[n] = t
-        cur = ""; ws = 1; continue
+        flush(s, i); addseg(cur); nxt[n] = t; cur = ""; ss = i + k; i += k - 1; ws = 1; continue
       }
-      if (c == "(") { if (ws) { addseg(cur); addseg("("); cur = "" } else { lit++; cur = cur c } continue }
-      if (c == ")") { if (lit > 0) { lit--; cur = cur c; ws = 0; continue } addseg(cur); addseg(")"); cur = ""; ws = 1; continue }
-      cur = cur c; ws = 0
+      if (c == "(" && ws && substr(s, i + 1, 1) == "(") { lit += 2; i++; ws = 0; continue }
+      if (c == "(") { if (ws) { flush(s, i); addseg(cur); addseg("("); cur = ""; ss = i + 1 } else lit++; continue }
+      if (c == ")") {
+        if (lit > 0) { lit--; ws = 0; continue }
+        flush(s, i); addseg(cur); addseg(")"); cur = ""; ss = i + 1; ws = 1; continue
+      }
+      ws = 0
     }
-    addseg(cur)
-    if (q != "" || par > 0) more = 1
+    flush(s, L + 1)
   }
-  # line - one logical line: case patterns, case headers and function headers, then the segments
-  function line(s,   i, t, w, rest, sp, pipe, chain, cc, nw, a, j, k, cmd, args) {
+  # head - case patterns, case headers and function headers at the start of a logical line
+  function head(s) {
     if (d > 0 && fk[d] == "case" && match(s, pat)) s = substr(s, RLENGTH + 1)
     if (match(s, /^[ \t]*case[ \t]/)) {
       push("case", "")
@@ -1207,31 +1264,35 @@ sh_stmts() {
     if (match(s, /^[ \t]*(function[ \t]+[A-Za-z_][^ \t(){}]*[ \t]*(\([ \t]*\))?|[A-Za-z_][A-Za-z0-9_:.-]*[ \t]*\([ \t]*\))/)) {
       s = substr(s, RLENGTH + 1); pfunc = 1
     }
-    phd = ""; scan(s); chain = ""
+    return s
+  }
+  # stmts - the segments of one logical line: keywords, conditions, && || chains, then the statement itself
+  function stmts(   i, t, w, rest, sp, pipe, cc, nw, a, j, k, cmd, args, x) {
     for (i = 1; i <= n; i++) {
       t = trim(seg[i]); sp = (i > 1) ? nxt[i - 1] : ";"; pipe = (nxt[i] == "|" || sp == "|")
-      if (sp == ";") chain = ""
+      if (sp == ";") { chc = "LN:g"; chor = 0 }
       while (t != "") {
         w = t; sub(/[ \t\n].*$/, "", w); rest = trim(substr(t, length(w) + 1))
         if (incond != "") {
           if (w == "then" || w == "do") {
-            if (incond == "if") push("c", cls(ctext))
-            else if (incond == "elif") { if (d > 0) { fc[d] = (cls(ctext) == "k" && fc[d] != "u") ? "k" : "u"; fb[d] = "t" } }
+            if (incond == "if") push("c", ccls)
+            else if (incond == "elif") elif(ccls)
             else push("l", "")
             incond = ""; t = rest; continue
           }
-          ctext = ctext " ; " t; t = ""; break
+          ccls = (sp == "||") ? cor(ccls, pcls(t)) : cand(ccls, pcls(t)); t = ""; break
         }
         if (t == "(") { push("s", ""); t = ""; break }
         if (t == ")") { if (d > 0 && fk[d] == "s") pop(); t = ""; break }
-        if (w == "if" || w == "while" || w == "until" || w == "elif") { incond = w; ctext = rest; t = ""; break }
+        if (w == "if" || w == "while" || w == "until" || w == "elif") { incond = w; ccls = pcls(rest); t = ""; break }
         if (w == "then" || w == "do" || w == "!") { t = rest; continue }
-        if (w == "else") { if (d > 0) fb[d] = "e"; t = rest; continue }
+        if (w == "else") { els(); t = rest; continue }
         if (w == "fi" || w == "done" || w == "esac" || w == "}") { pop(); t = rest; continue }
         if (w == "{") { push(pfunc ? "f" : "b", ""); pfunc = 0; t = rest; continue }
         if (w == "for" || w == "select") {
           if (index(rest, "/etc/profile.d/")) {
-            cc = (sp == "&&") ? capply(cls(chain), "t") : (sp == "||" ? capply(cls(chain), "e") : "")
+            x = chor ? (chc == "LN:g" ? chc : "LN:u") : chc
+            cc = (sp == "&&") ? capply(x, "t") : (sp == "||" ? capply(x, "e") : "")
             ap = applyof(cc); args = rest; sub(/^[^ \t]+[ \t]+in[ \t]+/, "", args)
             if (ap != "none") emit("src", args)
           }
@@ -1240,72 +1301,162 @@ sh_stmts() {
         break
       }
       if (t == "") continue
-      cc = (sp == "&&") ? capply(cls(chain), "t") : (sp == "||" ? capply(cls(chain), "e") : "")
+      x = chor ? (chc == "LN:g" ? chc : "LN:u") : chc
+      cc = (sp == "&&") ? capply(x, "t") : (sp == "||" ? capply(x, "e") : "")
       ap = pipe ? "none" : applyof(cc)
-      chain = chain " ; " t
+      chc = cand(chc, pcls(t)); if (sp == "||") chor = 1
       if (ap == "none") continue
       nw = split(t, a, /[ \t\n]+/); j = 1; k = 0
       while (j <= nw && a[j] ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { if (a[j] ~ /^TMOUT=/) k = j; j++ }
       if (j > nw) { if (k) emit("tmout", a[k]); continue }
-      while (j < nw && (a[j] == "builtin" || a[j] == "command")) j++
-      cmd = a[j]; args = ""; for (k = j + 1; k <= nw; k++) args = args " " a[k]
+      cmd = word(a[j])
+      while (j < nw && (cmd == "builtin" || cmd == "command")) { j++; while (j < nw && a[j] ~ /^-/) j++; cmd = word(a[j]) }
+      if (cmd ~ /^(umask|export|readonly|declare|typeset|local|unset)$/) { args = ""; for (k = j + 1; k <= nw; k++) args = args " " a[k] }
       if (cmd == "umask") emit("umask", args)
-      else if (cmd == "." || cmd == "source") emit("src", a[j + 1])
+      else if (cmd == "." || cmd == "source") {
+        if (a[j + 1] ~ /^<\(|[$`]/ && t ~ /umask|TMOUT/) emit("dyn", t)
+        emit("src", a[j + 1])
+      }
       else if (cmd ~ /^(export|readonly|declare|typeset|local|unset)$/ && args ~ /(^|[ \t])TMOUT(=|[ \t]|$)/) emit("tmout", cmd args)
       else if (cmd == "return" && d == 0 && cc == "") exit
+      else if (cmd ~ /^(eval|exec)$|^\(\(|[$`]/ && t ~ /umask|TMOUT/) emit("dyn", t)
+      else if (cmd ~ /^(let|read|readarray|mapfile)$/ && t ~ /TMOUT/) emit("dyn", t)
+      else if (cmd == "printf" && t ~ /[ \t]-v/ && t ~ /TMOUT/) emit("dyn", t)
     }
   }
-  BEGIN { d = 0; hd = ""; acc = ""; incond = ""; pfunc = 0; if (base == "") base = "all"; pat = "^[ \t]*\\(?[^()\"" sq ";]*\\)" }
+  BEGIN { d = 0; hd = ""; incond = ""; pfunc = 0; cont = 0; ns = 0; pat = "^[ \t]*\\(?[^()\"" sq ";]*\\)" }
   {
     if (hd != "") { t = $0; if (hdtab) sub(/^\t+/, "", t); if (t == hd) hd = ""; next }
-    if (acc == "") start = NR
-    if ($0 ~ /(^|[^\\])(\\\\)*\\$/) { acc = acc substr($0, 1, length($0) - 1); next }
-    acc = acc $0
-    scan(acc)
-    if (more || (n > 0 && (nxt[n] == "&&" || nxt[n] == "||" || nxt[n] == "|"))) { acc = acc "\n"; next }
-    s = acc; acc = ""; line(s); hd = phd; hdtab = phdtab
-  }'
+    s = $0
+    if (!cont) start = NR
+    if (length(s) > maxl) cut("a line longer than " maxl " bytes")
+    if (!cont) { n = 0; cur = ""; q = ""; par = 0; lit = 0; ws = 1; nl = 0; tot = 0; phd = ""; s = head(s) }
+    nl++; tot += length(s)
+    if (nl > maxn || tot > maxl) cut("a logical line longer than " maxl " bytes or " maxn " lines")
+    bs = (q != sq && s ~ /(^|[^\\])(\\\\)*\\$/)
+    if (bs) s = substr(s, 1, length(s) - 1)
+    scan(s)
+    if (bs) { cont = 1; next }
+    if (q != "" || par > 0) { cur = cur "\n"; cont = 1; next }
+    if (trim(cur) == "" && n > 0 && (nxt[n] == "&&" || nxt[n] == "||" || nxt[n] == "|")) { cont = 1; next }
+    addseg(cur); cur = ""; cont = 0
+    stmts(); hd = phd; hdtab = phdtab
+  }
+  '
 }
 
-# sh_walk FILE BASE DEPTH - prints FILE<TAB>KIND<TAB>LINE<TAB>APPLY<TAB>TEXT for FILE and, where FILE sources another
-# file, for that file at that place (absolute paths without $ or backquotes, glob words expanded in sorted order;
-# depth 4, each file once as the guards of the distribution files do, 64 files at most, regular files only, the
-# first MiB). A line "FILE<TAB>file" marks each file read. Records the files read in sh_seen.
+# sh_read FILE - the statements of FILE (sh_stmts, the first MiB), or one line "!REASON" when FILE is not read as text:
+# a path under /proc, /sys or /dev (sys_path), not a regular file, not readable, or a file with a NUL byte
+sh_read() {
+  local f="$1"
+  if sys_path "$f"; then echo '!a path under /proc, /sys or /dev'
+  elif [ ! -f "$f" ]; then echo '!not a regular file'
+  elif [ ! -r "$f" ]; then echo '!not readable'
+  elif [ "$(head -c 1048576 "$f" 2>/dev/null | tr -dc '\000' | head -c 1 | wc -c)" -gt 0 ]; then echo '!not a text file'
+  else head -c 1048576 "$f" 2>/dev/null | sh_stmts; fi
+}
+
+# sh_comb BASE APPLY - sets sh_ap to the APPLY of a statement read under BASE (the APPLY of the line that sources its
+# file): the less certain of the two, and the shells that both allow ("none" when they allow none)
+sh_comb() {
+  local a="${1%/*}" b="${2%/*}" ma=LN mb=LN m=""
+  case "$1" in */*) ma="${1#*/}" ;; esac
+  case "$2" in */*) mb="${2#*/}" ;; esac
+  case "$ma" in *L*) case "$mb" in *L*) m=L ;; esac ;; esac
+  case "$ma" in *N*) case "$mb" in *N*) m="${m}N" ;; esac ;; esac
+  [ -n "$m" ] || { sh_ap=none; return 0; }
+  case "$a $b" in *maybe*) a=maybe ;; *some*) a=some ;; *) a=all ;; esac
+  sh_ap="$a"; [ "$m" = LN ] || sh_ap="$a/$m"
+}
+
+# sh_cut FILE:LINE APPLY REASON - a cut record: from FILE:LINE on, what a shell reads is not known
+sh_cut() { printf '%s\tcut\t%s\t%s\t%s\n' "${1%:*}" "${1##*:}" "$2" "$3"; }
+
+# sh_walk FILE BASE DEPTH FROM - FILE<TAB>KIND<TAB>LINE<TAB>APPLY<TAB>TEXT for the statements of FILE under BASE and,
+# where FILE sources another file, for the statements of that file at that place, each time it is sourced. Sourced
+# paths: absolute, without $ or backquotes, globs by glob_list (64 files per word). FROM is FILE:LINE of the
+# sourcing line. "FILE<TAB>file" marks each file read. A file that is not read as text (sh_read), a glob over 64
+# files or under /proc, /sys or /dev, depth over 4, over 64 files or over 256 sourcing steps give a cut record at the
+# sourcing line. The statements of a file are read once and kept in sh_cv, its name in sh_cf, and the paths of a
+# sourced word in sh_gv, the word in sh_gw (sh_startup holds them, sh_nv and sh_ap).
 sh_walk() {
-  local f="$1" b="$2" dp="$3" kind ln ap tx w g
-  [ "$dp" -le 4 ] || return 0
-  case " $sh_seen " in *" $f "*) return 0 ;; esac
-  [ -f "$f" ] && [ -r "$f" ] || return 0
-  sh_nseen=$(( ${sh_nseen:-0} + 1 )); [ "$sh_nseen" -le 64 ] || return 0
-  sh_seen="$sh_seen $f"; printf '%s\tfile\n' "$f"
+  local f="$1" b="$2" dp="$3" from="$4" kind ln ap tx w g gl rc sa i j k=-1
+  local -a wl
+  if [ "$dp" -gt 4 ]; then sh_cut "$from" "$b" "sources nest deeper than 4 files"; return 0; fi
+  sh_nv=$((sh_nv + 1))
+  if [ "$sh_nv" -gt 256 ]; then sh_cut "$from" "$b" "more than 256 files are sourced"; return 0; fi
+  [ -e "$f" ] || return 0
+  for i in "${!sh_cf[@]}"; do [ "${sh_cf[$i]}" = "$f" ] && { k=$i; break; }; done
+  if [ "$k" -lt 0 ]; then
+    if [ "${#sh_cf[@]}" -ge 64 ]; then sh_cut "$from" "$b" "more than 64 start-up files"; return 0; fi
+    tx="$(sh_read "$f")"; sh_cf+=("$f"); sh_cv+=("$tx"); k=$((${#sh_cf[@]} - 1))
+  fi
+  case "${sh_cv[$k]}" in '!'*) sh_cut "$from" "$b" "$f: ${sh_cv[$k]#!}"; return 0 ;; esac
+  printf '%s\tfile\n' "$f"
   while IFS=$'\t' read -r kind ln ap tx; do
-    if [ "$kind" = src ]; then
-      for w in $tx; do
-        w="${w//\"/}"; w="${w//\'/}"
-        case "$w" in /*) ;; *) continue ;; esac
-        case "$w" in *'$'*|*'`'*) continue ;; esac
-        for g in $w; do sh_walk "$g" "$ap" $((dp + 1)); done
-      done
-    else
-      printf '%s\t%s\t%s\t%s\t%s\n' "$f" "$kind" "$ln" "$ap" "$tx"
-    fi
-  done < <(head -c 1048576 "$f" 2>/dev/null | sh_stmts "$b")
+    [ -n "$kind" ] || continue
+    sh_comb "$b" "$ap"; [ "$sh_ap" != none ] || continue
+    if [ "$kind" != src ]; then printf '%s\t%s\t%s\t%s\t%s\n' "$f" "$kind" "$ln" "$sh_ap" "$tx"; continue; fi
+    sa="$sh_ap"; read -r -a wl <<< "$tx"
+    for w in "${wl[@]}"; do
+      w="${w//\"/}"; w="${w//\'/}"
+      case "$w" in /*) ;; *) continue ;; esac
+      case "$w" in *'$'*|*'`'*) continue ;; esac
+      # a word is expanded once per run (sh_gw, sh_gv); sourcing it again uses the same list
+      j=-1; for i in "${!sh_gw[@]}"; do [ "${sh_gw[$i]}" = "$w" ] && { j=$i; break; }; done
+      if [ "$j" -lt 0 ]; then gl="$(glob_list "$w" 64)"; rc=$?; sh_gw+=("$w"); sh_gv+=("$rc:$gl")
+      else gl="${sh_gv[$j]#*:}"; rc="${sh_gv[$j]%%:*}"; fi
+      case "$rc" in
+        2) sh_cut "$f:$ln" "$sa" "$w names more than 64 files"; continue ;;
+        3) sh_cut "$f:$ln" "$sa" "$w is under /proc, /sys or /dev"; continue ;;
+      esac
+      while IFS= read -r g; do [ -n "$g" ] && sh_walk "$g" "$sa" $((dp + 1)) "$f:$ln"; done <<< "$gl"
+    done
+  done <<< "${sh_cv[$k]}"
 }
 
-# sh_startup - the statements of an interactive bash login shell: /etc/profile with the files it sources where it
-# sources them, then the system bashrc of the distribution (/etc/bash.bashrc, /etc/bashrc) when /etc/profile does
-# not source it (bash reads /etc/bash.bashrc for interactive shells on Debian; the per-user ~/.bashrc of the
-# account skeleton sources /etc/bashrc on RHEL). Per-user files are not read.
+# sh_startup - the statements of interactive bash shells in reading order: /etc/profile with the files it sources
+# (login shells), a line "-<TAB>phase", then the system bashrc: /etc/bashrc, which the per-user ~/.bashrc of the
+# account skeleton sources in login and non-login shells (RHEL), and /etc/bash.bashrc, which bash reads by itself in
+# interactive non-login shells only (Debian; a login shell reads it where /etc/profile sources it). After the phase
+# line, a non-login shell starts from what the login shell that started it had. Per-user files are not read.
 sh_startup() {
-  local sh_seen="" sh_nseen=0 f
-  sh_walk /etc/profile all 0
-  for f in /etc/bash.bashrc /etc/bashrc; do sh_walk "$f" all 0; done
+  local -a sh_cf=() sh_cv=() sh_gw=() sh_gv=()
+  local sh_nv=0 sh_ap=""
+  sh_walk /etc/profile all 0 /etc/profile:0
+  printf -- '-\tphase\n'
+  sh_walk /etc/bashrc all 0 /etc/bashrc:0
+  sh_walk /etc/bash.bashrc all/N 0 /etc/bash.bashrc:0
+}
+
+# sh_finish OUT WHAT KIND - the common end of U-12 and U-30. OUT is the output of the evaluation of the item
+# (files<TAB>..., ev<TAB>..., one STATUS<TAB>SUMMARY). Records the files read and the ev lines, and sets st and sm of
+# the caller (MANUAL "WHAT could not be evaluated" when OUT has no status). A file among /etc/profile.d/*.sh,
+# /etc/bash.bashrc and /etc/bashrc that no file read sources and that has a KIND statement (tmout or umask) turns a
+# result other than FAIL into MANUAL: its place in the reading order is not known.
+sh_finish() {
+  local out="$1" what="$2" kind="$3" files f gl
+  files=" $(printf '%s\n' "$out" | sed -n 's/^files\t//p') "
+  ev "start-up files read:${files% }"
+  printf '%s\n' "$out" | sed -n 's/^ev\t//p' | ev_lines
+  st="$(printf '%s\n' "$out" | awk -F'\t' '$1 ~ /^(PASS|FAIL|MANUAL)$/ { print $1; exit }')"
+  sm="$(printf '%s\n' "$out" | awk -F'\t' '$1 ~ /^(PASS|FAIL|MANUAL)$/ { print $2; exit }')"
+  [ -n "$st" ] && [ -n "$sm" ] || { st=MANUAL; sm="$what could not be evaluated"; }
+  gl="$(glob_list '/etc/profile.d/*.sh' 256)" || { [ "$st" = FAIL ] || { st=MANUAL; sm="/etc/profile.d holds more than 256 files"; }; }
+  while IFS= read -r f; do
+    [ -f "$f" ] || continue
+    case "$files" in *" $f "*) continue ;; esac
+    sh_read "$f" | grep -q "^$kind" || continue
+    ev "$f sets $what but is not sourced by the files read"
+    [ "$st" = FAIL ] || { st=MANUAL; sm="$what is set in $f, which the start-up files read here do not source"; }
+  done <<< "$gl"$'\n/etc/bash.bashrc\n/etc/bashrc'
 }
 # U-12: TMOUT that an interactive bash login shell ends with: /etc/environment (pam_env), then /etc/profile and the
-# files it sources, then the system bashrc (sh_startup); readonly honoured; root's own files as evidence. csh
-# autologout in /etc/csh.cshrc and /etc/csh.login, used when csh or tcsh is installed
+# files it sources, then /etc/bashrc (sh_startup); readonly honoured; root's own files as evidence. Statements that
+# only interactive non-login shells run are evidence, not counted: the item is the idle timeout of the login session.
+# csh autologout in /etc/csh.cshrc and /etc/csh.login, used when csh or tcsh is installed
 c_U-12() {
-  local f v csh="" al="" st sm
+  local f v csh="" al="" st sm out
   # per-user files are evidence only: they do not cover other accounts and are out of the reading order
   for f in /root/.bashrc /root/.profile /root/.bash_profile; do
     [ -r "$f" ] || continue
@@ -1313,74 +1464,77 @@ c_U-12() {
     [ -n "$v" ] && ev "$f: TMOUT=$v (personal file, not counted)"
   done
   # the statements in reading order; /etc/environment first, as pam_env sets it before the shell starts
-  local out; out="$( {
+  out="$( {
       v="$(conf /etc/environment 2>/dev/null | sed -nE 's/^[[:space:]]*(export[[:space:]]+)?TMOUT=(.*)$/\2/p' | tail -n1)"
       [ -n "$v" ] && printf '/etc/environment\ttmout\t0\tall\tTMOUT=%s\n' "$v"
       sh_startup
     } | awk -F'\t' '
-  function addv(v, c, s) { n++; V[n] = v; C[n] = c; S[n] = s }
-  function bad(v) { return v == "unset" || v == "?" || v + 0 < 1 || v + 0 > 600 }
-  BEGIN { n = 0; addv("unset", 1, "not set"); ro = 0; rom = 0 }
+  function addv(v, c, s, k) { n++; V[n] = v; C[n] = c; S[n] = s; K[n] = k }
+  function bad(v) { return v == "unset" || v + 0 < 1 || v + 0 > 600 }
+  # put - a list of places without repeats; show - its first three and the number of the others
+  function put(l, x) { return index(SUBSEP l SUBSEP, SUBSEP x SUBSEP) ? l : (l == "" ? x : l SUBSEP x) }
+  function show(l,   n, a, i, r) { n = split(l, a, SUBSEP); r = a[1]; for (i = 2; i <= n && i <= 3; i++) r = r ", " a[i]; return r (n > 3 ? " and " (n - 3) " more" : "") }
+  BEGIN { n = 0; addv("unset", 1, "not set", 0); ro = 0; rom = 0 }
   $2 == "file" { files = files " " $1; next }
-  $2 != "tmout" { next }
+  $2 != "tmout" && $2 != "cut" && !($2 == "dyn" && $5 ~ /TMOUT/) { next }
   {
-    where = $1 ":" $3; ap = $4; nw = split($5, w, /[ \t]+/); cmd = w[1]; r = 0; hv = 0; val = ""
-    if (cmd == "readonly") r = 1
-    if (cmd == "declare" || cmd == "typeset") for (i = 2; i <= nw; i++) if (w[i] ~ /^-[a-zA-Z]*r/) r = 1
-    for (i = 1; i <= nw; i++) if (substr(w[i], 1, 6) == "TMOUT=") { hv = 1; val = substr(w[i], 7) }
-    if (cmd == "unset") { hv = 1; val = "unset" }
-    gsub(/^["\047]|["\047]$/, "", val)
-    if (hv && val != "unset" && val !~ /^[0-9]+$/) val = "?"
+    where = $1 ":" $3; ap = $4; md = "LN"
+    if (index(ap, "/")) { md = substr(ap, index(ap, "/") + 1); ap = substr(ap, 1, index(ap, "/") - 1) }
+    if (md == "N") { print "ev\t" where ": " $5 " (interactive non-login shells only, not counted)"; next }
+    r = 0; hv = 0; val = ""; why = ""
+    if ($2 == "cut") { hv = 1; val = "?"; why = $5 }
+    else if ($2 == "dyn") { hv = 1; val = "?"; why = "eval or another indirect form" }
+    else {
+      nw = split($5, w, /[ \t]+/); cmd = w[1]
+      if (cmd == "readonly") r = 1
+      if (cmd == "declare" || cmd == "typeset") for (i = 2; i <= nw; i++) if (w[i] ~ /^-[a-zA-Z]*r/) r = 1
+      for (i = 1; i <= nw; i++) if (substr(w[i], 1, 6) == "TMOUT=") { hv = 1; val = substr(w[i], 7) }
+      if (cmd == "unset") { hv = 1; val = "unset" }
+      gsub(/^["\047]|["\047]$/, "", val)
+      if (hv && val != "unset" && val !~ /^[0-9]+$/) { val = "?"; why = "not a number" }
+    }
+    sw = (val == "?") ? where " (" why ")" : where
     if (ro && (hv || r)) { print "ev\t" where ": " $5 " (no effect: TMOUT is read-only here)"; next }
     print "ev\t" where ": " $5 (ap == "all" ? "" : " (conditional: " (ap == "some" ? "some accounts" : "condition not decided") ")")
     if (ap == "all") {
-      if (hv) { if (rom) { for (i = 1; i <= n; i++) C[i] = 0; addv(val, 0, where) } else { n = 0; addv(val, 1, where) } }
+      if (hv) { if (rom) { for (i = 1; i <= n; i++) C[i] = 0; addv(val, 0, sw, 0) } else { n = 0; addv(val, 1, sw, 0) } }
       if (r) ro = 1
     } else {
-      if (hv) { if (ap == "maybe") for (i = 1; i <= n; i++) C[i] = 0; addv(val, ap == "some", where) }
+      if (hv) { if (ap == "maybe") for (i = 1; i <= n; i++) C[i] = 0; addv(val, ap == "some", sw, ap == "some") }
       if (r) rom = 1
     }
   }
   END {
     for (i = 1; i <= n; i++) {
       t = (V[i] == "unset" && S[i] == "not set") ? "not set" : ((V[i] == "unset" ? "unset" : V[i]) " (" S[i] ")")
-      if (V[i] == "?") unk = unk " " S[i]
-      else if (bad(V[i])) { if (C[i]) badc = badc ", " t; else badu = badu " " S[i] }
-      else { if (good !~ (" " V[i] "s")) good = good " " V[i] "s" }
+      if (V[i] == "?") unk = put(unk, S[i])
+      else if (bad(V[i])) { if (C[i]) badc = put(badc, t); else badu = put(badu, S[i]) }
+      else { if (good !~ (" " V[i] "s")) good = good " " V[i] "s"; if (C[i] && K[i]) some = put(some, V[i] " at " S[i]) }
     }
     print "files\t" files
-    if (badc == ", not set") { print "FAIL\tTMOUT is not set"; exit }
-    if (badc != "") { print "FAIL\tTMOUT is not 1 to 600 seconds: " substr(badc, 3); exit }
-    if (unk != "") { print "MANUAL\tTMOUT is not a number at" unk; exit }
-    if (badu != "") { print "MANUAL\tTMOUT depends on a condition at" badu; exit }
+    if (badc == "not set" && some != "") { print "FAIL\tTMOUT is set only for some accounts (" show(some) ", under a condition on the account); it is not set for the others"; exit }
+    if (badc == "not set") { print "FAIL\tTMOUT is not set"; exit }
+    if (badc != "") { print "FAIL\tTMOUT is not 1 to 600 seconds: " show(badc); exit }
+    if (unk != "") { print "MANUAL\tTMOUT cannot be read at " show(unk); exit }
+    if (badu != "") { print "MANUAL\tTMOUT depends on a condition at " show(badu); exit }
     print "PASS\tSession timeout" good
   }')"
-  ev "start-up files read (interactive bash login shell):$(printf '%s\n' "$out" | sed -n 's/^files\t//p')"
-  printf '%s\n' "$out" | sed -n 's/^ev\t//p' | ev_lines
-  st="$(printf '%s\n' "$out" | awk -F'\t' '$1 ~ /^(PASS|FAIL|MANUAL)$/ { print $1 }')"
-  sm="$(printf '%s\n' "$out" | awk -F'\t' '$1 ~ /^(PASS|FAIL|MANUAL)$/ { print $2 }') (system start-up files; per-user files not read)"
-  # a start-up file that sets TMOUT but is not reached from /etc/profile: the reading order is not known
-  for f in /etc/profile.d/*.sh /etc/bash.bashrc /etc/bashrc; do
-    [ -r "$f" ] || continue
-    case " $(printf '%s\n' "$out" | sed -n 's/^files\t//p') " in *" $f "*) continue ;; esac
-    head -c 1048576 "$f" 2>/dev/null | sh_stmts all | grep -q '^tmout' || continue
-    ev "$f sets TMOUT but is not sourced by the files read"
-    st=MANUAL; sm="TMOUT is set in $f, which the start-up files read here do not source (per-user files not read)"
-  done
+  sh_finish "$out" TMOUT tmout
   { command -v csh >/dev/null 2>&1 || command -v tcsh >/dev/null 2>&1; } && csh=1
   for f in /etc/csh.cshrc /etc/csh.login; do
     [ -r "$f" ] || continue
     v="$(conf "$f" | sed -nE 's/^set[[:space:]]+autologout[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' | tail -n1)"
     [ -n "$v" ] && { ev "$f: autologout=$v (minutes)"; al="$v"; }
   done
-  case "$st" in PASS) ;; FAIL) res FAIL "$sm"; return ;; *) res MANUAL "$sm"; return ;; esac
+  case "$st" in PASS) ;; FAIL) res FAIL "$sm (system start-up files; per-user files not read)"; return ;;
+    *) res MANUAL "$sm (system start-up files; per-user files not read)"; return ;; esac
   if [ -n "$csh" ]; then
     ev "csh is installed"
     case "$al" in ''|*[!0-9]*) res FAIL "csh is installed but autologout is not set"; return ;; esac
     { [ "$al" -ge 1 ] && [ "$al" -le 10 ]; } || { res FAIL "csh autologout $al is 0 or above 10 minutes"; return; }
-    sm="${sm% (system*}${csh:+, csh autologout ${al} min} (system start-up files; per-user files not read)"
+    sm="$sm, csh autologout $al min"
   fi
-  res PASS "$sm"
+  res PASS "$sm (system start-up files; per-user files not read)"
 }
 # U-13: ENCRYPT_METHOD in login.defs; hash option of pam_unix; hash prefixes in /etc/shadow, counted per
 # algorithm (root)
@@ -1709,12 +1863,13 @@ c_U-28() {
 # U-29: owner and mode of /etc/hosts.lpd
 c_U-29() { check_file /etc/hosts.lpd 600 root; case $? in 0) res PASS "/etc/hosts.lpd root-owned, 600 or less" ;; 2) res PASS "/etc/hosts.lpd does not exist" ;; *) res FAIL "/etc/hosts.lpd exceeds root/600" ;; esac; }
 
-# U-30: the umask that sessions start with (UMASK and USERGROUPS_ENAB in login.defs, pam_umask in the session
-# stacks and whether its module reads USERGROUPS_ENAB), the umask that an interactive bash login shell ends with (sh_startup: /etc/profile, the files it
-# sources, the system bashrc; conditions, octal and symbolic modes) and umask lines in /etc/csh.cshrc and
-# /etc/csh.login
+# U-30: the umask that sessions start with (UMASK and USERGROUPS_ENAB in login.defs, pam_umask in the session stacks
+# and whether its module reads USERGROUPS_ENAB), the umask that an interactive bash login shell ends with and the
+# one that an interactive non-login shell started from it ends with (sh_startup: /etc/profile and the files it
+# sources, then the system bashrc; conditions, octal and symbolic modes), and the umask lines of /etc/csh.cshrc and
+# /etc/csh.login when csh or tcsh is installed
 c_U-30() {
-  local f v l ug pf pl="" pam="" pmask="" pug=0 out st sm
+  local f v l ug pf pl="" pam="" pmask="" pug=0 out st sm csh=""
   l="$(login_defs UMASK || true)"; ug="$(login_defs USERGROUPS_ENAB || true)"
   [ -n "$l" ] && ev "login.defs UMASK=$l"; [ -n "$ug" ] && ev "login.defs USERGROUPS_ENAB=$ug"
   # pam_umask in a session stack of the login services (sshd, login, su, cron through the common stacks)
@@ -1743,11 +1898,16 @@ c_U-30() {
          fi ;;
     esac
   fi
+  { command -v csh >/dev/null 2>&1 || command -v tcsh >/dev/null 2>&1; } && csh=1
   out="$( {
-      for f in /etc/csh.cshrc /etc/csh.login; do
-        [ -r "$f" ] || continue
-        for v in $(conf "$f" | sed -nE 's/^[[:space:]]*umask[[:space:]]+([0-7]{1,4})([[:space:]].*)?$/\1/p'); do printf 'csh\t%s\t%s\n' "$f" "$v"; done
-      done
+      if [ -n "$csh" ]; then
+        for f in /etc/csh.cshrc /etc/csh.login; do
+          [ -r "$f" ] || continue
+          conf "$f" | sed -nE 's/^[[:space:]]*umask[[:space:]]+([0-7]{1,4})([[:space:]].*)?$/\1/p' | while IFS= read -r v; do
+            printf 'csh\t%s\t%s\n' "$f" "$v"
+          done
+        done
+      fi
       sh_startup
     } | awk -F'\t' -v l="$l" -v pam="$pam" -v pmask="$pmask" -v pug="$pug" '
   function o3(s) { s = "000" s; return substr(s, length(s) - 2) }
@@ -1783,68 +1943,94 @@ c_U-30() {
     return ""
   }
   function fixed(v, s, c) { nf++; XV[nf] = v; XS[nf] = s; XC[nf] = c }
-  function addv(v, c, s) { n++; V[n] = v; C[n] = c; S[n] = s }
+  # the values of a shell: m is L (login) or N (non-login); NL marks a value that only non-login shells set
+  function addv(m, v, c, s, nl,   k) { k = ++n[m]; V[m, k] = v; C[m, k] = c; S[m, k] = s; NL[m, k] = nl }
+  function lbl(s) { return s == "@upg" ? us : "(" s ")" }
   function name(s, c) { return s (c == "some" ? ", some accounts" : "") }
-  function put(lst, x) { return index(lst ", ", ", " x ", ") ? lst : lst ", " x }
+  # put - a list of places without repeats; show - its first three and the number of the others
+  function put(l, x) { return index(SUBSEP l SUBSEP, SUBSEP x SUBSEP) ? l : (l == "" ? x : l SUBSEP x) }
+  function show(l,   n, a, i, r) { n = split(l, a, SUBSEP); r = a[1]; for (i = 2; i <= n && i <= 3; i++) r = r ", " a[i]; return r (n > 3 ? " and " (n - 3) " more" : "") }
+  # stmt - one umask statement (t its arguments; "?" for a value that is not read) applied to the values of shell m
+  function stmt(m, t, ap, where, nl,   a0, i, j) {
+    a0 = (t == "?") ? "?" : newv(t, "inherit")
+    if (a0 == "") return
+    if (ap == "all") {
+      if (a0 ~ /^[0-7]+$/ || a0 == "?") { n[m] = 0; addv(m, a0, 1, where, nl) }
+      else for (i = 1; i <= n[m]; i++) { V[m, i] = newv(t, V[m, i]); S[m, i] = where; NL[m, i] = nl }
+      return
+    }
+    if (ap == "maybe") for (i = 1; i <= n[m]; i++) C[m, i] = 0
+    if (a0 ~ /^[0-7]+$/ || a0 == "?") addv(m, a0, ap == "some", name(where, ap), nl)
+    else { j = n[m]; for (i = 1; i <= j; i++) addv(m, newv(t, V[m, i]), ap == "some", name(where, ap), nl) }
+  }
   BEGIN {
-    n = 0; nf = 0; any = 0
-    if (l ~ /^[0-7]+$/) { fixed(o3(l), "login.defs", 1); addv(o3(l), 1, "login.defs"); any = 1 } else addv("inherit", 1, "-")
+    n["L"] = 0; n["N"] = 0; nf = 0; any = 0; ph = 0
+    if (l ~ /^[0-7]+$/) { fixed(o3(l), "login.defs", 1); addv("L", o3(l), 1, "login.defs", 0); any = 1 } else addv("L", "inherit", 1, "-", 0)
     if (pam != "") {
       b = (pmask ~ /^[0-7]+$/) ? o3(pmask) : ((l ~ /^[0-7]+$/) ? o3(l) : "")
-      if (pmask ~ /^[0-7]+$/) { fixed(b, "pam_umask umask= in " pam, 1); addv(b, 1, "pam_umask umask= in " pam); any = 1 }
+      if (pmask ~ /^[0-7]+$/) { fixed(b, "pam_umask umask= in " pam, 1); addv("L", b, 1, "pam_umask umask= in " pam, 0); any = 1 }
       if (pug > 0 && b != "") {
         u = substr(b, 1, 1) substr(b, 1, 1) substr(b, 3, 1)
-        t = "pam_umask in " pam ", accounts with a user-private group" (pug == 2 ? ", if the module reads USERGROUPS_ENAB" : "")
-        fixed(u, t, pug == 1); addv(u, pug == 1, t); any = 1
+        fixed(u, "@upg", pug == 1); addv("L", u, pug == 1, "@upg", 0); any = 1
       }
     }
   }
   $1 == "csh" { any = 1; fixed(o3($3), $2, 1); print "ev\t" $2 ": umask " $3; next }
   $2 == "file" { files = files " " $1; next }
-  $2 != "umask" { next }
+  $2 == "phase" {
+    # a non-login shell starts with the umask of the login shell that started it
+    ph = 1; n["N"] = n["L"]
+    for (i = 1; i <= n["L"]; i++) { V["N", i] = V["L", i]; C["N", i] = C["L", i]; S["N", i] = S["L", i]; NL["N", i] = 0 }
+    next
+  }
+  $2 != "umask" && $2 != "cut" && !($2 == "dyn" && $5 ~ /umask/) { next }
   {
-    where = $1 ":" $3; ap = $4; any = 1
-    print "ev\t" where ": umask " $5 (ap == "all" ? "" : " (conditional: " (ap == "some" ? "some accounts" : "condition not decided") ")")
-    a0 = newv($5, "inherit")
-    if (a0 == "") next
-    if (ap == "all") {
-      if (a0 ~ /^[0-7]+$/) { n = 0; addv(a0, 1, where) } else for (i = 1; i <= n; i++) { V[i] = newv($5, V[i]); S[i] = where }
-      next
-    }
-    if (ap == "maybe") for (i = 1; i <= n; i++) C[i] = 0
-    if (a0 ~ /^[0-7]+$/) addv(a0, ap == "some", name(where, ap))
-    else { m = n; for (i = 1; i <= m; i++) addv(newv($5, V[i]), ap == "some", name(where, ap)) }
+    where = $1 ":" $3; ap = $4; md = "LN"; any = 1
+    if (index(ap, "/")) { md = substr(ap, index(ap, "/") + 1); ap = substr(ap, 1, index(ap, "/") - 1) }
+    t = $5
+    if ($2 == "cut") { t = "?"; where = where " (" $5 ")" }
+    else if ($2 == "dyn") { t = "?"; where = where " (eval or another indirect form)" }
+    nlo = (md == "N")
+    print "ev\t" where ": umask " ($2 == "umask" ? $5 : "not read") (ap == "all" ? "" : " (conditional: " (ap == "some" ? "some accounts" : "condition not decided") ")") (nlo ? " (interactive non-login shells)" : "")
+    if (!ph) { if (md != "N") stmt("L", t, ap, where, 0); next }
+    if (md != "N") stmt("L", t, ap, where, 0)
+    if (md != "L") stmt("N", t, ap, where, nlo)
   }
   END {
     print "files\t" files
     if (!any) { print "FAIL\tNo UMASK setting found"; exit }
-    for (i = 1; i <= nf; i++) if (!ok(XV[i])) { if (XC[i]) badc = put(badc, XV[i] " (" XS[i] ")"); else badu = put(badu, XV[i] " (" XS[i] ")") }
-    for (i = 1; i <= n; i++) {
-      if (V[i] == "inherit") continue
-      if (V[i] == "?") unk = put(unk, S[i])
-      else if (!ok(V[i])) { if (C[i]) badc = put(badc, V[i] " (" S[i] ")"); else badu = put(badu, V[i] " (" S[i] ")") }
-      else if (index(good, " " V[i]) == 0) good = good " " V[i]
+    us = "(pam_umask in " pam ", accounts with a user-private group" (pug == 2 ? ", if the module reads USERGROUPS_ENAB" : "") ")"
+    for (i = 1; i <= nf; i++) if (!ok(XV[i])) { if (XC[i]) badc = put(badc, XV[i] " " lbl(XS[i])); else badu = put(badu, XV[i] " " lbl(XS[i])) }
+    for (i = 1; i <= n["L"]; i++) {
+      v = V["L", i]
+      if (v == "inherit" || S["L", i] == "@upg") continue
+      if (v == "?") unk = put(unk, S["L", i])
+      else if (!ok(v)) { if (C["L", i]) badc = put(badc, v " " lbl(S["L", i])); else badu = put(badu, v " " lbl(S["L", i])) }
+      else if (index(good, " " v) == 0) good = good " " v
+    }
+    # a non-login shell adds only what the statements that run in non-login shells only set
+    for (i = 1; i <= n["N"]; i++) {
+      if (!NL["N", i]) continue
+      v = V["N", i]
+      if (v == "?") { if (!index(SUBSEP unk SUBSEP, SUBSEP S["N", i] SUBSEP)) nunk = put(nunk, S["N", i] " in interactive non-login shells") }
+      else if (!ok(v)) { if (C["N", i]) nbadc = put(nbadc, v " " lbl(S["N", i])); else nbadu = put(nbadu, v " " lbl(S["N", i])) }
     }
     for (i = 1; i <= nf; i++) if (ok(XV[i]) && index(good, " " XV[i]) == 0) good = good " " XV[i]
-    if (badc != "") { print "FAIL\tUMASK weaker than 022: " substr(badc, 3); exit }
-    if (unk != "") { print "MANUAL\tumask mode not read at " substr(unk, 3); exit }
-    if (badu != "") { print "MANUAL\tumask depends on a condition: " substr(badu, 3); exit }
+    nl = "interactive non-login shells: "
+    if (badc != "" || nbadc != "") {
+      if (badc != "") m = "UMASK weaker than 022: " show(badc) (nbadc != "" ? "; " nl show(nbadc) : "")
+      else m = "UMASK weaker than 022 in " nl show(nbadc)
+      print "FAIL\t" m; exit
+    }
+    if (unk != "" || nunk != "") { print "MANUAL\tumask cannot be read at " show(unk (unk != "" && nunk != "" ? SUBSEP : "") nunk); exit }
+    if (badu != "" || nbadu != "") {
+      print "MANUAL\tumask depends on a condition: " show(badu) (badu != "" && nbadu != "" ? "; " : "") (nbadu != "" ? nl show(nbadu) : ""); exit
+    }
     print "PASS\tUMASK settings are 022 or stricter:" good
   }')"
-  ev "start-up files read (interactive bash login shell):$(printf '%s\n' "$out" | sed -n 's/^files\t//p')"
-  printf '%s\n' "$out" | sed -n 's/^ev\t//p' | ev_lines
-  st="$(printf '%s\n' "$out" | awk -F'\t' '$1 ~ /^(PASS|FAIL|MANUAL)$/ { print $1 }')"
-  sm="$(printf '%s\n' "$out" | awk -F'\t' '$1 ~ /^(PASS|FAIL|MANUAL)$/ { print $2 }')"
+  sh_finish "$out" umask umask
   case "$sm" in *"some accounts"*|*"user-private group"*) ev "note: a weaker umask for accounts with a user-private group is a distribution convention; the check criterion is 022 for every account" ;; esac
-  # a start-up file that sets a umask but is not reached from /etc/profile: the reading order is not known
-  for f in /etc/profile.d/*.sh /etc/bash.bashrc /etc/bashrc; do
-    [ -r "$f" ] || continue
-    case " $(printf '%s\n' "$out" | sed -n 's/^files\t//p') " in *" $f "*) continue ;; esac
-    head -c 1048576 "$f" 2>/dev/null | sh_stmts all | grep -q '^umask' || continue
-    ev "$f sets a umask but is not sourced by the files read"
-    [ "$st" = FAIL ] || { st=MANUAL; sm="umask is set in $f, which the start-up files read here do not source"; }
-  done
-  sm="${sm:-umask could not be evaluated} (per-user files not read)"
+  sm="$sm (per-user files not read)"
   case "$st" in PASS) res PASS "$sm" ;; FAIL) res FAIL "$sm" ;; *) res MANUAL "$sm" ;; esac
 }
 # U-31: owner and mode of the home directories of root and regular login accounts

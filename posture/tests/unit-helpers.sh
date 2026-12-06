@@ -2,10 +2,11 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
 # Unit cases for helper functions of posture_check.sh, taken from the checker and run here on sample input:
-# container cgroups, port owners and unlisted owners, sshd Include order, sshd Match blocks and their criteria for
-# root, redaction of logging rules, conf() on FIFOs and large files, firewall rule parsing (U-28), the reading of
-# bash start-up statements (U-12, U-30), rsyslog and syslog-ng authentication rules (U-66), the evidence limit of
-# results.json.
+# container cgroups, port owners and unlisted owners, bounded glob expansion, sshd Include order and its bounds, sshd
+# Match blocks and their criteria for root (sshd patterns), redaction of logging rules, conf() on FIFOs and large
+# files, firewall rule parsing (U-28), the reading of bash start-up statements and files (U-12, U-30: conditions,
+# negation, repeated sourcing, bounds on hostile input), rsyslog includes and selector lists and syslog-ng log paths
+# (U-66), the evidence limit of results.json.
 # Usage: bash tests/unit-helpers.sh   (POSTURE_CHECK_SH=FILE tests another copy of the checker; needs bash, awk,
 # mkfifo and timeout, no docker). Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
 # shellcheck disable=SC2034  # variables are read by the functions taken from the checker
@@ -18,7 +19,7 @@ fn() { awk -v n="$1() {" 'index($0, n) == 1 { print; if ($0 ~ /}[[:space:]]*$/) 
 for f in container_cgroup port_owner listen_ports port_open procs proc_running unit_state benign_owner svc_on svc_unsure \
          none_found none_na res redact join_stmts conf sshd_conf_lines sshd_conf_value ipt_input_eval nft_input_eval \
          fw_zone_accept_src jstr ev_json sshd_match_lines sshd_plist sshd_match_root sh_stmts rs_auth ng_auth \
-         sys_path glob_list sshd_lines sshd_walk rs_stream rs_walk; do
+         sys_path glob_list sshd_lines sshd_walk sh_read sh_comb sh_cut sh_walk rs_stream rs_walk; do
   d="$(fn "$f")"; [ -n "$d" ] || { echo "FAIL function $f not found in the checker"; exit 1; }
   eval "$d"
 done
@@ -130,8 +131,35 @@ case branch@case $TERM in\n  xterm*|vte*) umask 002 ;;\nesac\n@umask maybe 002;
 conditional and plain return@[ -z "$PS1" ] && return\numask 027\nreturn\numask 002\n@umask all 027;
 profile.d loop and source@for i in /etc/profile.d/*.sh /etc/profile.d/sh.local ; do\n  if [ -r "$i" ]; then . "$i"; fi\ndone\n. /etc/bash.bashrc\n@src all /etc/profile.d/*.sh /etc/profile.d/sh.local;src maybe "$i";src all /etc/bash.bashrc;
 line continuation and symbolic mode@TMOUT=\\\n600\numask u=rwx,g=rwx,o=rx\n@tmout all TMOUT=600;umask all u=rwx,g=rwx,o=rx;
+negated login shell guard and its else branch@TMOUT=0\nif ! shopt -q login_shell; then TMOUT=300; else umask 027; fi\n@tmout all TMOUT=0;tmout all/N TMOUT=300;umask all/L 027;
+negated PS1 test and else of a PS1 test@[ -z "$PS1" ] && umask 002\nif [ -n "$PS1" ]; then :; else umask 003; fi\n[ ! -n "$PS1" ] && umask 004\n@
+uid test else branch stays for some accounts@if ! [ $UID -gt 199 ]; then umask 022; else umask 002; fi\n@umask some 022;umask some 002;
+escaped and wrapped umask@\\umask 002\ncommand umask 003\nbuiltin umask 004\ncommand -p umask 005\n"umask" 006\n@umask all 002;umask all 003;umask all 004;umask all 005;umask all 006;
+eval and indirect forms@eval "umask 002"\nsource <(echo TMOUT=0)\n(( TMOUT = 0 ))\nprintf -v TMOUT 0\necho "umask 002"\n@dyn all eval "umask 002";dyn all source <(echo TMOUT=0);src all <(echo;dyn all (( TMOUT = 0 ));dyn all printf -v TMOUT 0;
 CASES
-ok "start-up statements: base of the sourcing line" "$(printf 'TMOUT=0\n' | sh_stmts maybe | cut -f3)" maybe
+ok "start-up statements: base of the sourcing line" "$(sh_comb some/N maybe; printf '%s' "$sh_ap")" maybe/N
+ok "start-up statements: login and non-login give none" "$(sh_comb all/L all/N; printf '%s' "$sh_ap")" none
+# bounds: a 1 MiB line, a quote left open over 100000 lines and 200000 statements each end with a cut record in
+# little time (linear reading)
+for c in 'long line@{ printf "X="; head -c 1048570 /dev/zero | tr "\\0" a; echo; }' \
+         "open quote@{ printf \"X='\\n\"; yes 'umask 002' | head -n 100000; }" \
+         'many statements@yes "umask 002" | head -n 200000'; do
+  got="$(timeout 10 bash -c "$(fn sh_stmts); ${c#*@} | sh_stmts | tail -n 1 | cut -f1")"
+  ok "start-up statements bounded: ${c%%@*}" "$got" cut
+done
+
+# sh_walk: a file sourced again contributes again where it is sourced; cycles, a FIFO, a binary file, a path under
+# /proc and a glob over 64 files end in cut records (the files read by sh_walk are named by absolute paths under $T)
+mkdir -p "$T/sh/d"; S="$T/sh"
+printf 'TMOUT=600\n' > "$S/t.sh"; printf '. %s/t.sh\nTMOUT=0\n. %s/t.sh\n' "$S" "$S" > "$S/p"
+walk() { local -a sh_cf=() sh_cv=() sh_gw=() sh_gv=(); local sh_nv=0 sh_ap=""; sh_walk "$1" all 0 "$1:0"; }
+ok "sourced again contributes again" "$(walk "$S/p" | awk -F'\t' '$2 == "tmout" { printf "%s ", $5 }')" "TMOUT=600 TMOUT=0 TMOUT=600 "
+printf '. %s/b.sh\n' "$S" > "$S/a.sh"; printf '. %s/a.sh\n' "$S" > "$S/b.sh"
+ok "a cycle ends with a cut record" "$(timeout 20 bash -c "$(declare -f walk sh_walk sh_read sh_stmts sh_comb sh_cut sys_path glob_list); walk '$S/a.sh'" | awk -F'\t' '$2 == "cut" { print $5 }' | sort -u)" "sources nest deeper than 4 files"
+mkfifo "$S/fifo"; printf '. %s/fifo\n. /bin/sh\n. /proc/self/environ\n. %s/d/*.sh\n' "$S" "$S" > "$S/h"
+for i in $(seq 1 70); do : > "$S/d/$i.sh"; done
+got="$(timeout 20 bash -c "$(declare -f walk sh_walk sh_read sh_stmts sh_comb sh_cut sys_path glob_list); walk '$S/h'" | awk -F'\t' '$2 == "cut" { sub(/^.*: /, "", $5); printf "%s;", $5 }')"
+ok "FIFO, binary, /proc and a glob over 64 files" "$got" "not a regular file;not a text file;/proc/self/environ is under /proc, /sys or /dev;$S/d/*.sh names more than 64 files;"
 
 # glob_list: matched one component at a time, sorted, at most MAX paths, nothing under /proc, /sys or /dev
 mkdir -p "$T/gl/a1" "$T/gl/a2" "$T/gl/b1"; : > "$T/gl/a1/x.conf"; : > "$T/gl/a2/x.conf"; : > "$T/gl/a2/.h.conf"; : > "$T/gl/b1/x.conf"

@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Test fixture: break an input or a tool on purpose so that the affected items end MANUAL (or FAIL), never PASS
 # (expect/guards.expect). Runs only inside a test container (refuses to run elsewhere: /.dockerenv missing).
-# Usage: guards.sh services|journald|exim|passwd-unreadable|passwd-restore|find-unsupported|find-missing|hostname
-#   (run as root by tests/run-tests.sh with docker exec; each case is followed by a checker run of its items)
+# Usage: guards.sh services|journald|exim|passwd-unreadable|passwd-restore|find-unsupported|find-missing|hostile|
+#   hostname (run as root by tests/run-tests.sh with docker exec; each case is followed by a checker run of its items)
 # Exit: 0 applied, 1 refused, 2 unknown case.
 set -u
 [ -f /.dockerenv ] || { echo "refusing: not a test container" >&2; exit 1; }
@@ -47,6 +47,23 @@ case "${1:-}" in
   find-missing)
     rm -f /usr/local/bin/find
     for f in /usr/bin/find /bin/find; do [ -e "$f" ] && mv "$f" "$f.off"; done; true ;;
+  hostile)
+    # U-12: start-up files that source each other, a FIFO, a binary, paths under /proc, a 1 MiB line and a quote left
+    # open over 100000 lines; U-01: an sshd Include of 70 files with Match blocks; U-66: an rsyslog include of 70
+    # files and no other authentication rule. Each item ends MANUAL well within its time limit.
+    printf '. /etc/profile.d/zz-h2.sh\n' > /etc/profile.d/zz-h1.sh
+    printf '. /etc/profile.d/zz-h1.sh\n. /etc/profile\n' > /etc/profile.d/zz-h2.sh
+    mkfifo /tmp/posture-fifo
+    printf '. /tmp/posture-fifo\n. /bin/sh\n. /proc/*/task/*/*\n. /etc/profile.d/zz-h*.sh\n' > /etc/profile.d/zz-h3.sh
+    { printf 'X='; head -c 1048570 /dev/zero | tr '\0' 'a'; printf '\n'; } > /etc/profile.d/zz-h4.sh
+    { printf "X='\n"; yes 'TMOUT=600' | head -n 100000; } > /etc/profile.d/zz-h5.sh
+    mkdir -p /etc/ssh/posture-many
+    for i in $(seq 1 70); do printf 'Match User u%s\n  PermitRootLogin yes\n' "$i" > "/etc/ssh/posture-many/$i.conf"; done
+    sed -i '1i PermitRootLogin no\nInclude /etc/ssh/posture-many/*.conf' /etc/ssh/sshd_config
+    mkdir -p /etc/posture-rs
+    for i in $(seq 1 70); do printf '$IncludeConfig /etc/posture-rs/*.conf\nauthpriv.* /var/log/posture-%s\n' "$i" > "/etc/posture-rs/$i.conf"; done
+    rsyslogd >/dev/null 2>&1
+    printf '$IncludeConfig /etc/posture-rs/*.conf\n*.info;authpriv.none /var/log/messages\n' > /etc/rsyslog.conf ;;
   hostname)
     # --mask-hostname: a hostname command that records its arguments, an /etc/hosts alias and a log directory named after the host
     hn="$(cat /proc/sys/kernel/hostname)"
@@ -54,6 +71,6 @@ case "${1:-}" in
     chmod 755 /usr/local/bin/hostname
     printf '127.0.1.1 %s.posture.test %s\n' "$hn" "$hn" >> /etc/hosts
     mkdir -p "/var/log/$hn.posture.test" && touch "/var/log/$hn.posture.test/a.log" && chown 1500 "/var/log/$hn.posture.test/a.log" ;;
-  *) echo "usage: guards.sh services|journald|exim|passwd-unreadable|passwd-restore|find-unsupported|find-missing|hostname" >&2; exit 2 ;;
+  *) echo "usage: guards.sh services|journald|exim|passwd-unreadable|passwd-restore|find-unsupported|find-missing|hostile|hostname" >&2; exit 2 ;;
 esac
 exit 0

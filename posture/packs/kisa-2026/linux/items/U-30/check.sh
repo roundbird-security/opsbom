@@ -1,11 +1,12 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
-# U-30: the umask that sessions start with (UMASK and USERGROUPS_ENAB in login.defs, pam_umask in the session
-# stacks and whether its module reads USERGROUPS_ENAB), the umask that an interactive bash login shell ends with (sh_startup: /etc/profile, the files it
-# sources, the system bashrc; conditions, octal and symbolic modes) and umask lines in /etc/csh.cshrc and
-# /etc/csh.login
+# U-30: the umask that sessions start with (UMASK and USERGROUPS_ENAB in login.defs, pam_umask in the session stacks
+# and whether its module reads USERGROUPS_ENAB), the umask that an interactive bash login shell ends with and the
+# one that an interactive non-login shell started from it ends with (sh_startup: /etc/profile and the files it
+# sources, then the system bashrc; conditions, octal and symbolic modes), and the umask lines of /etc/csh.cshrc and
+# /etc/csh.login when csh or tcsh is installed
 c_U-30() {
-  local f v l ug pf pl="" pam="" pmask="" pug=0 out st sm
+  local f v l ug pf pl="" pam="" pmask="" pug=0 out st sm csh=""
   l="$(login_defs UMASK || true)"; ug="$(login_defs USERGROUPS_ENAB || true)"
   [ -n "$l" ] && ev "login.defs UMASK=$l"; [ -n "$ug" ] && ev "login.defs USERGROUPS_ENAB=$ug"
   # pam_umask in a session stack of the login services (sshd, login, su, cron through the common stacks)
@@ -34,11 +35,16 @@ c_U-30() {
          fi ;;
     esac
   fi
+  { command -v csh >/dev/null 2>&1 || command -v tcsh >/dev/null 2>&1; } && csh=1
   out="$( {
-      for f in /etc/csh.cshrc /etc/csh.login; do
-        [ -r "$f" ] || continue
-        for v in $(conf "$f" | sed -nE 's/^[[:space:]]*umask[[:space:]]+([0-7]{1,4})([[:space:]].*)?$/\1/p'); do printf 'csh\t%s\t%s\n' "$f" "$v"; done
-      done
+      if [ -n "$csh" ]; then
+        for f in /etc/csh.cshrc /etc/csh.login; do
+          [ -r "$f" ] || continue
+          conf "$f" | sed -nE 's/^[[:space:]]*umask[[:space:]]+([0-7]{1,4})([[:space:]].*)?$/\1/p' | while IFS= read -r v; do
+            printf 'csh\t%s\t%s\n' "$f" "$v"
+          done
+        done
+      fi
       sh_startup
     } | awk -F'\t' -v l="$l" -v pam="$pam" -v pmask="$pmask" -v pug="$pug" '
   function o3(s) { s = "000" s; return substr(s, length(s) - 2) }
@@ -74,67 +80,93 @@ c_U-30() {
     return ""
   }
   function fixed(v, s, c) { nf++; XV[nf] = v; XS[nf] = s; XC[nf] = c }
-  function addv(v, c, s) { n++; V[n] = v; C[n] = c; S[n] = s }
+  # the values of a shell: m is L (login) or N (non-login); NL marks a value that only non-login shells set
+  function addv(m, v, c, s, nl,   k) { k = ++n[m]; V[m, k] = v; C[m, k] = c; S[m, k] = s; NL[m, k] = nl }
+  function lbl(s) { return s == "@upg" ? us : "(" s ")" }
   function name(s, c) { return s (c == "some" ? ", some accounts" : "") }
-  function put(lst, x) { return index(lst ", ", ", " x ", ") ? lst : lst ", " x }
+  # put - a list of places without repeats; show - its first three and the number of the others
+  function put(l, x) { return index(SUBSEP l SUBSEP, SUBSEP x SUBSEP) ? l : (l == "" ? x : l SUBSEP x) }
+  function show(l,   n, a, i, r) { n = split(l, a, SUBSEP); r = a[1]; for (i = 2; i <= n && i <= 3; i++) r = r ", " a[i]; return r (n > 3 ? " and " (n - 3) " more" : "") }
+  # stmt - one umask statement (t its arguments; "?" for a value that is not read) applied to the values of shell m
+  function stmt(m, t, ap, where, nl,   a0, i, j) {
+    a0 = (t == "?") ? "?" : newv(t, "inherit")
+    if (a0 == "") return
+    if (ap == "all") {
+      if (a0 ~ /^[0-7]+$/ || a0 == "?") { n[m] = 0; addv(m, a0, 1, where, nl) }
+      else for (i = 1; i <= n[m]; i++) { V[m, i] = newv(t, V[m, i]); S[m, i] = where; NL[m, i] = nl }
+      return
+    }
+    if (ap == "maybe") for (i = 1; i <= n[m]; i++) C[m, i] = 0
+    if (a0 ~ /^[0-7]+$/ || a0 == "?") addv(m, a0, ap == "some", name(where, ap), nl)
+    else { j = n[m]; for (i = 1; i <= j; i++) addv(m, newv(t, V[m, i]), ap == "some", name(where, ap), nl) }
+  }
   BEGIN {
-    n = 0; nf = 0; any = 0
-    if (l ~ /^[0-7]+$/) { fixed(o3(l), "login.defs", 1); addv(o3(l), 1, "login.defs"); any = 1 } else addv("inherit", 1, "-")
+    n["L"] = 0; n["N"] = 0; nf = 0; any = 0; ph = 0
+    if (l ~ /^[0-7]+$/) { fixed(o3(l), "login.defs", 1); addv("L", o3(l), 1, "login.defs", 0); any = 1 } else addv("L", "inherit", 1, "-", 0)
     if (pam != "") {
       b = (pmask ~ /^[0-7]+$/) ? o3(pmask) : ((l ~ /^[0-7]+$/) ? o3(l) : "")
-      if (pmask ~ /^[0-7]+$/) { fixed(b, "pam_umask umask= in " pam, 1); addv(b, 1, "pam_umask umask= in " pam); any = 1 }
+      if (pmask ~ /^[0-7]+$/) { fixed(b, "pam_umask umask= in " pam, 1); addv("L", b, 1, "pam_umask umask= in " pam, 0); any = 1 }
       if (pug > 0 && b != "") {
         u = substr(b, 1, 1) substr(b, 1, 1) substr(b, 3, 1)
-        t = "pam_umask in " pam ", accounts with a user-private group" (pug == 2 ? ", if the module reads USERGROUPS_ENAB" : "")
-        fixed(u, t, pug == 1); addv(u, pug == 1, t); any = 1
+        fixed(u, "@upg", pug == 1); addv("L", u, pug == 1, "@upg", 0); any = 1
       }
     }
   }
   $1 == "csh" { any = 1; fixed(o3($3), $2, 1); print "ev\t" $2 ": umask " $3; next }
   $2 == "file" { files = files " " $1; next }
-  $2 != "umask" { next }
+  $2 == "phase" {
+    # a non-login shell starts with the umask of the login shell that started it
+    ph = 1; n["N"] = n["L"]
+    for (i = 1; i <= n["L"]; i++) { V["N", i] = V["L", i]; C["N", i] = C["L", i]; S["N", i] = S["L", i]; NL["N", i] = 0 }
+    next
+  }
+  $2 != "umask" && $2 != "cut" && !($2 == "dyn" && $5 ~ /umask/) { next }
   {
-    where = $1 ":" $3; ap = $4; any = 1
-    print "ev\t" where ": umask " $5 (ap == "all" ? "" : " (conditional: " (ap == "some" ? "some accounts" : "condition not decided") ")")
-    a0 = newv($5, "inherit")
-    if (a0 == "") next
-    if (ap == "all") {
-      if (a0 ~ /^[0-7]+$/) { n = 0; addv(a0, 1, where) } else for (i = 1; i <= n; i++) { V[i] = newv($5, V[i]); S[i] = where }
-      next
-    }
-    if (ap == "maybe") for (i = 1; i <= n; i++) C[i] = 0
-    if (a0 ~ /^[0-7]+$/) addv(a0, ap == "some", name(where, ap))
-    else { m = n; for (i = 1; i <= m; i++) addv(newv($5, V[i]), ap == "some", name(where, ap)) }
+    where = $1 ":" $3; ap = $4; md = "LN"; any = 1
+    if (index(ap, "/")) { md = substr(ap, index(ap, "/") + 1); ap = substr(ap, 1, index(ap, "/") - 1) }
+    t = $5
+    if ($2 == "cut") { t = "?"; where = where " (" $5 ")" }
+    else if ($2 == "dyn") { t = "?"; where = where " (eval or another indirect form)" }
+    nlo = (md == "N")
+    print "ev\t" where ": umask " ($2 == "umask" ? $5 : "not read") (ap == "all" ? "" : " (conditional: " (ap == "some" ? "some accounts" : "condition not decided") ")") (nlo ? " (interactive non-login shells)" : "")
+    if (!ph) { if (md != "N") stmt("L", t, ap, where, 0); next }
+    if (md != "N") stmt("L", t, ap, where, 0)
+    if (md != "L") stmt("N", t, ap, where, nlo)
   }
   END {
     print "files\t" files
     if (!any) { print "FAIL\tNo UMASK setting found"; exit }
-    for (i = 1; i <= nf; i++) if (!ok(XV[i])) { if (XC[i]) badc = put(badc, XV[i] " (" XS[i] ")"); else badu = put(badu, XV[i] " (" XS[i] ")") }
-    for (i = 1; i <= n; i++) {
-      if (V[i] == "inherit") continue
-      if (V[i] == "?") unk = put(unk, S[i])
-      else if (!ok(V[i])) { if (C[i]) badc = put(badc, V[i] " (" S[i] ")"); else badu = put(badu, V[i] " (" S[i] ")") }
-      else if (index(good, " " V[i]) == 0) good = good " " V[i]
+    us = "(pam_umask in " pam ", accounts with a user-private group" (pug == 2 ? ", if the module reads USERGROUPS_ENAB" : "") ")"
+    for (i = 1; i <= nf; i++) if (!ok(XV[i])) { if (XC[i]) badc = put(badc, XV[i] " " lbl(XS[i])); else badu = put(badu, XV[i] " " lbl(XS[i])) }
+    for (i = 1; i <= n["L"]; i++) {
+      v = V["L", i]
+      if (v == "inherit" || S["L", i] == "@upg") continue
+      if (v == "?") unk = put(unk, S["L", i])
+      else if (!ok(v)) { if (C["L", i]) badc = put(badc, v " " lbl(S["L", i])); else badu = put(badu, v " " lbl(S["L", i])) }
+      else if (index(good, " " v) == 0) good = good " " v
+    }
+    # a non-login shell adds only what the statements that run in non-login shells only set
+    for (i = 1; i <= n["N"]; i++) {
+      if (!NL["N", i]) continue
+      v = V["N", i]
+      if (v == "?") { if (!index(SUBSEP unk SUBSEP, SUBSEP S["N", i] SUBSEP)) nunk = put(nunk, S["N", i] " in interactive non-login shells") }
+      else if (!ok(v)) { if (C["N", i]) nbadc = put(nbadc, v " " lbl(S["N", i])); else nbadu = put(nbadu, v " " lbl(S["N", i])) }
     }
     for (i = 1; i <= nf; i++) if (ok(XV[i]) && index(good, " " XV[i]) == 0) good = good " " XV[i]
-    if (badc != "") { print "FAIL\tUMASK weaker than 022: " substr(badc, 3); exit }
-    if (unk != "") { print "MANUAL\tumask mode not read at " substr(unk, 3); exit }
-    if (badu != "") { print "MANUAL\tumask depends on a condition: " substr(badu, 3); exit }
+    nl = "interactive non-login shells: "
+    if (badc != "" || nbadc != "") {
+      if (badc != "") m = "UMASK weaker than 022: " show(badc) (nbadc != "" ? "; " nl show(nbadc) : "")
+      else m = "UMASK weaker than 022 in " nl show(nbadc)
+      print "FAIL\t" m; exit
+    }
+    if (unk != "" || nunk != "") { print "MANUAL\tumask cannot be read at " show(unk (unk != "" && nunk != "" ? SUBSEP : "") nunk); exit }
+    if (badu != "" || nbadu != "") {
+      print "MANUAL\tumask depends on a condition: " show(badu) (badu != "" && nbadu != "" ? "; " : "") (nbadu != "" ? nl show(nbadu) : ""); exit
+    }
     print "PASS\tUMASK settings are 022 or stricter:" good
   }')"
-  ev "start-up files read (interactive bash login shell):$(printf '%s\n' "$out" | sed -n 's/^files\t//p')"
-  printf '%s\n' "$out" | sed -n 's/^ev\t//p' | ev_lines
-  st="$(printf '%s\n' "$out" | awk -F'\t' '$1 ~ /^(PASS|FAIL|MANUAL)$/ { print $1 }')"
-  sm="$(printf '%s\n' "$out" | awk -F'\t' '$1 ~ /^(PASS|FAIL|MANUAL)$/ { print $2 }')"
+  sh_finish "$out" umask umask
   case "$sm" in *"some accounts"*|*"user-private group"*) ev "note: a weaker umask for accounts with a user-private group is a distribution convention; the check criterion is 022 for every account" ;; esac
-  # a start-up file that sets a umask but is not reached from /etc/profile: the reading order is not known
-  for f in /etc/profile.d/*.sh /etc/bash.bashrc /etc/bashrc; do
-    [ -r "$f" ] || continue
-    case " $(printf '%s\n' "$out" | sed -n 's/^files\t//p') " in *" $f "*) continue ;; esac
-    head -c 1048576 "$f" 2>/dev/null | sh_stmts all | grep -q '^umask' || continue
-    ev "$f sets a umask but is not sourced by the files read"
-    [ "$st" = FAIL ] || { st=MANUAL; sm="umask is set in $f, which the start-up files read here do not source"; }
-  done
-  sm="${sm:-umask could not be evaluated} (per-user files not read)"
+  sm="$sm (per-user files not read)"
   case "$st" in PASS) res PASS "$sm" ;; FAIL) res FAIL "$sm" ;; *) res MANUAL "$sm" ;; esac
 }

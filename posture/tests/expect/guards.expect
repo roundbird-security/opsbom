@@ -27,3 +27,8 @@ U-23 MANUAL
 U-25 MANUAL
 U-26 MANUAL
 U-67 MANUAL
+# hostile: start-up files that source each other, a FIFO, a binary, /proc, a 1 MiB line, an open quote; sshd and rsyslog
+# includes of 70 files (MANUAL within the time limit)
+U-01 MANUAL   # an sshd Include of 70 files is not read
+U-12 MANUAL   # start-up files that are not read as text or nest without end
+U-66 MANUAL   # an rsyslog include of 70 files is not read

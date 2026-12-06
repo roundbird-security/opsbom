@@ -4,3 +4,4 @@ guards/journald	MANUAL	-	a later journald drop-in sets Storage=volatile
 effective/order	FAIL	order	the remaining rules only exclude authpriv
 effective/forms	FAIL	forms	the authentication rule is in a file that rsyslog.conf does not include
 effective/cond	MANUAL	cond	an rsyslog script filter on authpriv in place of the selector rules
+guards/hostile	MANUAL	-	an rsyslog include of 70 files is not read
