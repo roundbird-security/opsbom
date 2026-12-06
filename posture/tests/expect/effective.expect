@@ -48,6 +48,12 @@ U-02 FAIL pwq-enforcing-read   # enforcing = 0: weak passwords are only warned a
 U-02 PASS pwq-enforcing-unread   # the reading ends at enforce_for_root above enforcing = 0
 # pwq-mixed (rhel): weak values as arguments of pam_pwquality in password-auth only
 U-02 FAIL pwq-mixed   # the pam_pwquality arguments of password-auth are weak
+# pwq-cont: weak arguments on a continuation line of the pam_pwquality line
+U-02 FAIL pwq-cont   # weak arguments on a line that a backslash joins to the pam_pwquality line
+# pwq-optional: pam_pwquality optional and pam_unix without use_authtok
+U-02 FAIL pwq-optional   # pam_unix without use_authtok sets a password that an optional pam_pwquality rejects
+# pwq-bracket: weak bracketed arguments of pam_pwquality
+U-02 FAIL pwq-bracket   # weak bracketed arguments of pam_pwquality
 # crack: pam_cracklib in place of pam_pwquality, the values only in pwquality.conf
 U-02 FAIL crack   # pam_cracklib does not read the values of pwquality.conf
 # crack-root: pam_cracklib with the values as arguments, without enforce_for_root

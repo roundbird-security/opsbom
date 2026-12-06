@@ -108,25 +108,98 @@ pwq_model() {
           if (S != "") print "S\t" S
           if (ur != "") print "U\t" ur }'
 }
-# pam_cx_line FILE - "LINE<TAB>pwquality|cracklib<TAB>ARGUMENTS" of the complexity module of the password stack of
-# FILE: the first pam_pwquality line, else the first pam_cracklib line (text from # on dropped); status 2 when FILE is
-# not a readable regular file (as conf reads it)
-pam_cx_line() {
-  [ -f "$1" ] && [ -r "$1" ] && ! sys_path "$1" || return 2
-  head -c 1048576 "$1" 2>/dev/null | awk '{ sub(/#.*/, ""); ty = $1; sub(/^-/, "", ty) } ty != "password" { next }
-    { for (i = 2; i <= NF; i++) if ($i ~ /(^|\/)pam_(pwquality|cracklib)\.so$/) break
-      if (i > NF) next
-      a = ""; for (j = i + 1; j <= NF; j++) a = a (a == "" ? "" : " ") $j
-      if ($i ~ /pam_pwquality/) { if (!q) { q = NR "\tpwquality\t" a } } else if (!c) c = NR "\tcracklib\t" a }
-    END { if (q) print q; else if (c) print c }'
+# pam_pw_stack FILE - the password lines of FILE (pam_lines; the type without case and without a leading -) as
+# "LINE<TAB>CONTROL<TAB>MODULE<TAB>ARGUMENTS", and the @include lines of Debian as "LINE<TAB>@include<TAB>FILE<TAB>".
+# The words are split as Linux-PAM splits them (_pam_tokenize): blanks separate words, and a word that starts with [
+# runs to the first ] (\] in it stands for ]); such a word is written back as [TEXT] with ] in TEXT as \]. The
+# arguments are separated by \037. Status 2 when FILE is not read (pam_lines)
+pam_pw_stack() {
+  local l; l="$(pam_lines "$1")" || return 2
+  printf '%s\n' "$l" | awk '
+    function words(s,   n, i, L, c, t) {
+      n = 0; i = 1; L = length(s)
+      while (1) {
+        while (i <= L && index(" \t", substr(s, i, 1))) i++
+        if (i > L) break
+        t = ""
+        if (substr(s, i, 1) == "[") {
+          for (i++; i <= L && substr(s, i, 1) != "]"; i++) {
+            if (substr(s, i, 2) == "\\]") i++
+            c = substr(s, i, 1); t = t (c == "]" ? "\\]" : c)
+          }
+          i++; t = "[" t "]"
+        } else for (; i <= L && !index(" \t", substr(s, i, 1)); i++) t = t substr(s, i, 1)
+        W[++n] = t
+      }
+      return n
+    }
+    { p = index($0, "\t"); n = words(substr($0, p + 1)); ty = W[1]
+      if (ty == "@include") { print substr($0, 1, p - 1) "\t@include\t" W[2] "\t"; next }
+      sub(/^-/, "", ty); if (tolower(ty) != "password") next
+      a = ""; for (j = 4; j <= n; j++) a = a (j > 4 ? "\037" : "") W[j]
+      print substr($0, 1, p - 1) "\t" W[2] "\t" W[3] "\t" a }'
 }
-# pam_cx_args MODULE VNUM ARGUMENTS - the settings that ARGUMENTS give: "KEY=VALUE" lines for minlen, the four credits
-# and enforcing, and "enforce_for_root=1". pam_pwquality sets each NAME=VALUE through libpwquality (names without
-# case, an integer the whole value, a bad one ignored, the last one wins); enforce_for_root is a prefix match before
-# 1.4.1 and a name from 1.4.1 on (VNUM empty: the exact word only). pam_cracklib takes exact names (KEY=VALUE)
+# pam_cx_line FILE - "LINE<TAB>pwquality|cracklib<TAB>CONTROL<TAB>ARGUMENTS" (pam_pw_stack) of the complexity module
+# of the password stack of FILE: the first pam_pwquality line, else the first pam_cracklib line; status 2 when FILE is
+# not read
+pam_cx_line() {
+  local l; l="$(pam_pw_stack "$1")" || return 2
+  printf '%s\n' "$l" | awk -F'\t' '$3 ~ /(^|\/)pam_pwquality\.so$/ { if (!q) q = $1 "\tpwquality\t" $2 "\t" $4 }
+    $3 ~ /(^|\/)pam_cracklib\.so$/ { if (!c) c = $1 "\tcracklib\t" $2 "\t" $4 } END { if (q) print q; else if (c) print c }'
+}
+# pam_cx_stick FILE LINE CONTROL - whether a new password that the complexity module at LINE of FILE rejects stays
+# rejected. "yes" when CONTROL is requisite, or a bracketed control whose action for maxtries and for authtok_err (the
+# returns of a rejection, after retries and without them; each else default, else bad) is die. Otherwise the stack goes
+# on, and a later module that asks for the new password itself sets the rejected one: "no<TAB>LINE<TAB>MODULE" for a
+# later pam_unix, pam_pwhistory, pam_pwquality or pam_cracklib without use_authtok or use_first_pass;
+# "unknown<TAB>LINE<TAB>REASON" for a later include, substack or @include, or another module without those arguments
+# (pam_deny, pam_permit, pam_warn and pam_echo read no password); "unknown" too when CONTROL is not read here and such
+# a module follows; else "yes"
+pam_cx_stick() {
+  local l; l="$(pam_pw_stack "$1")" || { printf 'unknown\t%s\t%s is not read\n' "$2" "$1"; return; }
+  printf '%s\n' "$l" | awk -F'\t' -v at="$2" -v ctl="$3" '
+    function act(v) { return (v in A) ? A[v] : (("default" in A) ? A["default"] : "bad") }
+    BEGIN {
+      c = tolower(ctl); stick = 0; cu = 0
+      if (c == "requisite") stick = 1
+      else if (c == "required" || c == "optional" || c == "sufficient") stick = 0
+      else if (ctl ~ /^\[.*\]$/) {
+        n = split(substr(ctl, 2, length(ctl) - 2), P, /[ \t]+/)
+        rv = "success open_err symbol_err service_err system_err buf_err perm_denied auth_err cred_insufficient authinfo_unavail user_unknown maxtries new_authtok_reqd acct_expired session_err cred_unavail cred_expired cred_err no_module_data conv_err authtok_err authtok_recover_err authtok_lock_busy authtok_disable_aging try_again ignore abort authtok_expired module_unknown bad_item conv_again incomplete default"
+        split(rv, R, " "); for (i in R) RV[R[i]] = 1
+        for (i = 1; i <= n; i++) { if (P[i] == "") continue; e = index(P[i], "=")
+          v = e ? substr(P[i], 1, e - 1) : ""; x = e ? substr(P[i], e + 1) : ""
+          if (!(v in RV) || x !~ /^(ignore|ok|done|bad|die|reset)$/) { cu = 1; break }
+          A[v] = x }
+        if (!cu && act("maxtries") == "die" && act("authtok_err") == "die") stick = 1
+      } else cu = 1
+    }
+    stick || $1 + 0 <= at + 0 { next }
+    { m = $3; sub(/.*\//, "", m); sub(/\.so$/, "", m)
+      if ($2 == "@include" || tolower($2) == "include" || tolower($2) == "substack") { if (u == "") u = $1 "\t" ($2 == "@include" ? "@include " : $2 " ") $3 " is not read here"; next }
+      if (m ~ /^pam_(deny|permit|warn|echo)$/) next
+      n = split($4, G, "\037"); t = 0
+      for (i = 1; i <= n; i++) if (G[i] == "use_authtok" || G[i] == "use_first_pass") t = 1
+      if (t) next
+      if (m ~ /^pam_(unix|pwhistory|pwquality|cracklib)$/) { if (no == "") no = $1 "\t" m; next }
+      if (u == "") u = $1 "\t" m " may ask for the new password itself" }
+    END { if (stick) print "yes"
+          else if (no != "") print (cu ? "unknown\t" no " asks for the new password itself and the control " ctl " is not read here" : "no\t" no)
+          else if (u != "") print "unknown\t" u
+          else print "yes" }'
+}
+# pam_cx_args MODULE VNUM ARGUMENTS - the settings that ARGUMENTS (separated by \037, as pam_pw_stack writes them)
+# give: "KEY=VALUE" lines for minlen, the four credits and enforcing, and "enforce_for_root=1". A bracketed argument
+# counts as its text, as Linux-PAM passes it; one whose text holds a blank and names one of these settings is not read
+# here: "?=ARGUMENT". pam_pwquality sets each NAME=VALUE through libpwquality (names without case, an integer the
+# whole value, a bad one ignored, the last one wins); enforce_for_root is a prefix match before 1.4.1 and a name from
+# 1.4.1 on (VNUM empty: the exact word only). pam_cracklib takes exact names (KEY=VALUE)
 pam_cx_args() {
-  printf '%s\n' "$3" | tr ' \t' '\n\n' | awk -v m="$1" -v vn="$2" '
-    { w = $0; if (w == "") next; i = index(w, "="); name = i ? substr(w, 1, i - 1) : w; v = i ? substr(w, i + 1) : ""
+  printf '%s\n' "$3" | tr '\037' '\n' | awk -v m="$1" -v vn="$2" '
+    { w = $0; if (w == "") next
+      if (w ~ /^\[.*\]$/) { w = substr(w, 2, length(w) - 2); gsub(/\\]/, "]", w)
+        if (w ~ /[ \t]/ && tolower(w) ~ /^(minlen|dcredit|ucredit|lcredit|ocredit|enforcing|enforce_for_root)/) { print "?=[" w "]"; next } }
+      i = index(w, "="); name = i ? substr(w, 1, i - 1) : w; v = i ? substr(w, i + 1) : ""
       k = (m == "pwquality") ? tolower(name) : name
       if (m == "pwquality" && vn == "" && (w == "enforce_for_root" || index(w, "enforce_for_root=") == 1)) E = 1
       else if (m == "pwquality" && vn != "" && vn < 1004001 && index(w, "enforce_for_root") == 1) E = 1

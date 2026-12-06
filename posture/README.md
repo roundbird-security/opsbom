@@ -407,6 +407,9 @@ repository; a test fails when it or a pack directory that is not official is com
   over 64 files, a line over 64 KiB or a quote left open over 1000 lines, an sshd or rsyslog include over 64 files.
   A vsftpd `banner_file` that cannot be read is `MANUAL` in U-53 and U-62: vsftpd refuses every connection while it
   cannot read that file.
+- **PAM files** (Linux U-01, U-02, U-03, U-06, U-13, U-30): the lines are joined as Linux-PAM before 1.6.0 joins
+  them: a line that ends with a backslash goes on with the next line that is not blank or a comment (from 1.6.0 such
+  a line ends it). Files included into a stack are not followed.
 - **Password quality settings** (Linux U-02): each PAM file of the password stack (`system-auth` and
   `password-auth`, or `common-password`) is judged on its own, and the worst result counts. `pam_pwquality` takes its
   arguments over the settings that the installed libpwquality reads from `/etc/security/pwquality.conf` and
@@ -416,7 +419,13 @@ repository; a test fails when it or a pack directory that is not official is com
   directory, the whole reading, so that `pwquality.conf` is not read. `enforcing = 0` is `FAIL`. Where something
   that is not read here could change a setting (the version is not known, a file is not readable, a setting only
   some versions know), the result is `MANUAL` with the file and line. `pam_cracklib` counts only its own arguments
-  and applies to root only with `enforce_for_root` among them. Files included into these stacks are not followed.
+  and applies to root only with `enforce_for_root` among them. A bracketed argument such as `[minlen=4]` counts
+  without its brackets, as Linux-PAM passes it; one that holds a blank and names a setting judged here is `MANUAL`. A
+  password that the complexity module rejects stays rejected when its control is `requisite` (or a bracketed control
+  whose action for `maxtries` and `authtok_err` is `die`), or when every later module of the stack takes the new
+  password from the stack (`use_authtok` or `use_first_pass`). Otherwise a later `pam_unix`, `pam_pwhistory`,
+  `pam_pwquality` or `pam_cracklib` without them asks for the password again and sets it (`FAIL`); another later
+  module, or an included file after the complexity module, is `MANUAL`.
 - **Log files** (Linux U-67): `/var/log/wtmp`, `btmp` and `lastlog` may also be writable by their group when that
   group is `utmp` (up to 664), as Ubuntu and RHEL ship them. The same holds for the rotated copies of `wtmp` and
   `btmp` in `/var/log` that logrotate leaves with that mode: `.N` or `-YYYYMMDD`, optionally with `.gz`, `.xz`,

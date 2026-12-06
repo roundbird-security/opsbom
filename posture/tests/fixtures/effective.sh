@@ -6,8 +6,8 @@
 # place the checker used to read still does (expect/effective.expect). Runs only inside a test container (refuses to
 # run elsewhere: /.dockerenv missing).
 # Usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|
-#   utmp-member|utmp-dup|utmp-acl|utmp-nss|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|home-links|home-dir-link|
-#   ssh-lport|ssh-idle|ssh-cmdport
+#   utmp-member|utmp-dup|utmp-acl|utmp-nss|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|pwq-cont|pwq-optional|pwq-bracket|
+#   home-links|home-dir-link|ssh-lport|ssh-idle|ssh-cmdport
 #   (run as root by tests/run-tests.sh with docker exec, in a fresh container after fixtures/harden.sh;
 #   tests/run-tests.sh selects the items of each step per family)
 #   order  a file read later wins: TMOUT=0 after TMOUT=600 (U-12); umask 002 for uid > 199 in an && list (U-30);
@@ -35,6 +35,12 @@
 #   pwq-enforcing  enforcing = 0 at the end of pwquality.conf (U-02: FAIL from libpwquality 1.4.0 on; before, the
 #                reading ends at enforce_for_root above it)
 #   pwq-mixed    weak values as arguments of pam_pwquality in password-auth only (U-02: FAIL, rhel)
+#   pwq-cont     the pam_pwquality line of each password stack continued with a backslash onto a line of weak
+#                arguments; Linux-PAM joins the two lines (U-02: FAIL)
+#   pwq-optional pam_pwquality optional and pam_unix without use_authtok: pam_unix asks again for a password that
+#                pam_pwquality rejects and sets it (U-02: FAIL)
+#   pwq-bracket  weak bracketed arguments [minlen=4] [dcredit=0] of pam_pwquality, which Linux-PAM passes without the
+#                brackets (U-02: FAIL)
 #   crack        pam_cracklib in place of pam_pwquality in every password stack, the values only in pwquality.conf,
 #                which pam_cracklib does not read (U-02: FAIL)
 #   crack-root   pam_cracklib with the values as arguments but without enforce_for_root, which pwquality.conf still
@@ -124,6 +130,9 @@ case "${1:-}" in
   pwq-enforcing) echo 'enforcing = 0' >> /etc/security/pwquality.conf ;;
   pwq-mixed) [ "$FAM" = rhel ] || exit 2
     sed -i -E 's/^(password[[:space:]].*pam_pwquality\.so).*/\1 minlen=6 dcredit=0 ucredit=0 lcredit=0 ocredit=0 enforce_for_root/' "$(readlink -f /etc/pam.d/password-auth)" ;;
+  pwq-cont) for f in $PWS; do sed -i -E '/^password[[:space:]].*pam_pwquality\.so/ s/$/ \\\n    minlen=6 dcredit=0 ucredit=0 lcredit=0 ocredit=0/' "$f"; done ;;
+  pwq-optional) for f in $PWS; do sed -i -E '/^password[[:space:]].*pam_pwquality\.so/ s/requisite/optional/; /^password[[:space:]].*pam_unix\.so/ s/[[:space:]]use_authtok//' "$f"; grep -q '^password[[:space:]]*optional[[:space:]]*pam_pwquality' "$f" || exit 1; done ;;
+  pwq-bracket) for f in $PWS; do sed -i -E '/^password[[:space:]].*pam_pwquality\.so/ s/$/ [minlen=4] [dcredit=0]/' "$f"; done ;;
   crack) for f in $PWS; do sed -i 's/pam_pwquality\.so/pam_cracklib.so/' "$f"; done ;;
   crack-root) crack_args 'retry=3 minlen=8 dcredit=-1 ucredit=-1 lcredit=-1 ocredit=-1' ;;
   crack-args) crack_args 'retry=3 minlen=8 dcredit=-1 ucredit=-1 lcredit=-1 ocredit=-1 enforce_for_root' ;;
@@ -161,6 +170,6 @@ case "${1:-}" in
     mkdir -p /root/posture-private/kube && chmod 700 /root/posture-private /root/posture-private/kube
     echo 'apiVersion: v1' > /root/posture-private/kube/config && chmod 600 /root/posture-private/kube/config
     rm -rf /home/tester/.kube && ln -s /root/posture-private/kube /home/tester/.kube && chown -h tester:tester /home/tester/.kube ;;
-  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|utmp-member|utmp-dup|utmp-acl|utmp-nss|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|home-links|home-dir-link|ssh-lport|ssh-idle|ssh-cmdport" >&2; exit 2 ;;
+  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|utmp-member|utmp-dup|utmp-acl|utmp-nss|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|pwq-cont|pwq-optional|pwq-bracket|home-links|home-dir-link|ssh-lport|ssh-idle|ssh-cmdport" >&2; exit 2 ;;
 esac
 exit 0

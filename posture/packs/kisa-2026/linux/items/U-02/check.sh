@@ -1,10 +1,13 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
-# U-02: password stack of each PAM file (pam_pwquality or pam_cracklib, judged per file; pwhistory or pam_unix
-# remember), the settings that the installed libpwquality reads from pwquality.conf and pwquality.conf.d (pwq_model),
-# pwhistory.conf, PASS_MAX_DAYS and PASS_MIN_DAYS in login.defs, /etc/shadow ages (root)
+# U-02: password stack of each PAM file, its lines assembled as Linux-PAM assembles them (pam_lines: a backslash at
+# the end continues a line) and split into words as Linux-PAM splits them (pam_pw_stack: bracketed words); pam_pwquality
+# or pam_cracklib, judged per file, with its control and the later modules that could set a password it rejects
+# (pam_cx_stick); pwhistory or pam_unix remember; the settings that the installed libpwquality reads from
+# pwquality.conf and pwquality.conf.d (pwq_model), pwhistory.conf, PASS_MAX_DAYS and PASS_MIN_DAYS in login.defs,
+# /etc/shadow ages (root)
 c_U-02() {
-  local miss="" unsure="" f cx r ln mod args sets k val src cert bad e es ec pv="" vn="" model="" mrd="" fl sm
+  local miss="" unsure="" f cx r ln mod ctl args sets k val src cert bad e es ec pv="" vn="" model="" mrd="" fl sm st q
   # complexity: the pam_pwquality or pam_cracklib line of each password stack file, judged on its own and the worst
   # result kept. pam_pwquality takes its arguments over the settings libpwquality reads from the pwquality files;
   # pam_cracklib reads only its arguments and applies to root only with enforce_for_root among them. A setting that
@@ -19,7 +22,7 @@ c_U-02() {
     local order
     for f in $(pam_files_password); do
       [ -r "$f" ] || continue
-      order="$(conf "$f" | awk '{ ty=$1; sub(/^-/,"",ty) } ty!="password" {next}
+      order="$(pam_lines "$f" | cut -f2- | awk '{ ty=$1; sub(/^-/,"",ty) } ty!="password" {next}
         /pam_(pwquality|cracklib)\.so/ {q=1} /pam_unix\.so/ && !q {u=1}
         END { if (!q) print "missing"; else if (u) print "after" }')"
       case "$order" in
@@ -27,15 +30,25 @@ c_U-02() {
         after) ev "$f: pam_unix comes before the complexity module"; miss="$miss; complexity module after pam_unix in $f" ;;
       esac
     done
-    while IFS=$'\t' read -r f ln mod args; do
+    while IFS=$'\t' read -r f ln mod ctl args; do
       [ -n "$f" ] || continue
-      fl="$f:$ln"; sm=""; ev "$fl: pam_$mod $args"
+      fl="$f:$ln"; sm=""; ev "$fl: pam_$mod $ctl ${args//$'\037'/ }"
+      # a password that the module rejects is set anyway when the stack goes on to a module that asks for it again
+      st="$(pam_cx_stick "$f" "$ln" "$ctl")"
+      case "$st" in
+        yes) ;;
+        no*) IFS=$'\t' read -r q q r <<< "$st"; ev "$fl: $r at $f:$q asks for the new password itself (no use_authtok) after pam_$mod ($ctl)"
+             sm="$sm, a password that pam_$mod rejects is set by $r at line $q (control $ctl, no use_authtok)" ;;
+        *) IFS=$'\t' read -r q q r <<< "$st"; ev "$fl: not decided whether a rejected password stays rejected: $r"
+           unsure="$unsure, whether a password that pam_$mod rejects stays rejected ($f:$q: $r)" ;;
+      esac
       if [ "$mod" = pwquality ] && [ -z "$mrd" ]; then
         mrd=1; pv="$(pwq_version)"; vn="$(pwq_vnum "$pv")"; ev "libpwquality version: ${pv:-not read}"
         model="$(pwq_model "$vn")"
         printf '%s\n' "$model" | awk -F'\t' '$1 == "S" { print "pwquality files: reading ends at " $2 " (" $3 ")" } $1 == "U" { print "pwquality files: not certain: " $2 }' | ev_lines
       fi
       sets="$(pam_cx_args "$mod" "$vn" "$args")"
+      while IFS= read -r q; do [ -n "$q" ] && unsure="$unsure, argument $q at $fl"; done <<< "$(printf '%s\n' "$sets" | sed -n 's/^?=//p')"
       for k in minlen dcredit ucredit lcredit ocredit; do
         val="$(printf '%s\n' "$sets" | awk -F= -v k="$k" '$1 == k { print $2 }')"; src=""; cert=1
         if [ -n "$val" ]; then src="argument"

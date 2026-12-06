@@ -35,6 +35,12 @@
 # pwq-enforcing: enforcing = 0 at the end of pwquality.conf; the tag tells whether the image knows the setting (1.4.0)
 -- pwq-mixed
 # pwq-mixed (rhel): weak values as arguments of pam_pwquality in password-auth only
+-- pwq-cont
+# pwq-cont: weak arguments on a continuation line of the pam_pwquality line
+-- pwq-optional
+# pwq-optional: pam_pwquality optional and pam_unix without use_authtok
+-- pwq-bracket
+# pwq-bracket: weak bracketed arguments of pam_pwquality
 -- crack
 # crack: pam_cracklib in place of pam_pwquality, the values only in pwquality.conf
 -- crack-root

@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|6590e5a76786e4a3d2221948c9b1dddaa27deecd58123990048ff1c90b2a2403
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|2552449f8b8ee1fc0e0ca465211be735a3f394075be5d22a500907e656422d11
 opsbom-x|1.0.0|baseline|Apache-2.0|5|4b4994cc71b75dfd6b2f64871436856c282eb01e5127c1905dae823c0f9f87bf'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -649,10 +649,27 @@ none_na() { svc_unsure || res NA "$1"; }
 # pam_files_password / pam_files_auth - PAM files that hold the password / auth stack of OS_FAMILY
 pam_files_password() { if [ "$OS_FAMILY" = rhel ]; then echo /etc/pam.d/system-auth /etc/pam.d/password-auth; else echo /etc/pam.d/common-password; fi; }
 pam_files_auth() { if [ "$OS_FAMILY" = rhel ]; then echo /etc/pam.d/system-auth /etc/pam.d/password-auth; else echo /etc/pam.d/common-auth; fi; }
-# pam_mod_lines TYPE MODULE FILES... - active lines of TYPE using MODULE
+# pam_lines FILE - "LINE<TAB>TEXT" for each line of the PAM file FILE as Linux-PAM before 1.6.0 assembles it
+# (_pam_assemble_line): text from the first # on is dropped, a line that holds nothing else is skipped, and a line
+# whose last character other than blanks is a backslash goes on with the next line that is not skipped, the backslash
+# read as a space; LINE is the first physical line. A line still open at the end of the file is not printed (Linux-PAM
+# stops reading the file with an error there). From 1.6.0 a skipped line ends a continued line instead. Regular
+# readable files only, the first MiB (as conf); status 2 otherwise
+pam_lines() {
+  [ -f "$1" ] && [ -r "$1" ] && ! sys_path "$1" || return 2
+  head -c 1048576 "$1" 2>/dev/null | awk '
+    { t = $0; sub(/^[ \t]+/, "", t)
+      if (t == "" || substr(t, 1, 1) == "#") next
+      if (!open) { start = NR; buf = ""; open = 1 }
+      i = index(t, "#"); if (i) { print start "\t" buf substr(t, 1, i - 1); open = 0; next }
+      sub(/[ \t]+$/, "", t)
+      if (substr(t, length(t), 1) == "\\") { buf = buf substr(t, 1, length(t) - 1) " "; next }
+      print start "\t" buf t; open = 0 }'
+}
+# pam_mod_lines TYPE MODULE FILES... - lines of TYPE (a leading - dropped) using MODULE, as pam_lines assembles them
 pam_mod_lines() {
   local t="$1" m="$2" f; shift 2
-  for f in "$@"; do conf "$f" | awk -v t="$t" -v m="$m" '{ ty=$1; sub(/^-/,"",ty); if (ty==t && index($0,m)) print }'; done
+  for f in "$@"; do pam_lines "$f" | cut -f2- | awk -v t="$t" -v m="$m" '{ ty=$1; sub(/^-/,"",ty); if (ty==t && index($0,m)) print }'; done
 }
 # arg_val LINE KEY - value of KEY=value in a PAM line
 arg_val() { printf '%s\n' "$1" | tr ' \t' '\n\n' | awk -F= -v k="$2" '$1==k {v=$2} END{if(v!="")print v; else exit 1}'; }
@@ -979,7 +996,7 @@ c_U-01() {
     if [ -r /etc/securetty ] && conf /etc/securetty | grep -q '^pts/'; then
       res FAIL "Telnet is enabled and /etc/securetty allows root on pts"; return
     fi
-    if ! conf /etc/pam.d/login 2>/dev/null | grep -q pam_securetty; then
+    if ! pam_lines /etc/pam.d/login | grep -q pam_securetty; then
       res FAIL "Telnet is enabled without pam_securetty in /etc/pam.d/login"; return
     fi
   fi
@@ -1095,25 +1112,98 @@ pwq_model() {
           if (S != "") print "S\t" S
           if (ur != "") print "U\t" ur }'
 }
-# pam_cx_line FILE - "LINE<TAB>pwquality|cracklib<TAB>ARGUMENTS" of the complexity module of the password stack of
-# FILE: the first pam_pwquality line, else the first pam_cracklib line (text from # on dropped); status 2 when FILE is
-# not a readable regular file (as conf reads it)
-pam_cx_line() {
-  [ -f "$1" ] && [ -r "$1" ] && ! sys_path "$1" || return 2
-  head -c 1048576 "$1" 2>/dev/null | awk '{ sub(/#.*/, ""); ty = $1; sub(/^-/, "", ty) } ty != "password" { next }
-    { for (i = 2; i <= NF; i++) if ($i ~ /(^|\/)pam_(pwquality|cracklib)\.so$/) break
-      if (i > NF) next
-      a = ""; for (j = i + 1; j <= NF; j++) a = a (a == "" ? "" : " ") $j
-      if ($i ~ /pam_pwquality/) { if (!q) { q = NR "\tpwquality\t" a } } else if (!c) c = NR "\tcracklib\t" a }
-    END { if (q) print q; else if (c) print c }'
+# pam_pw_stack FILE - the password lines of FILE (pam_lines; the type without case and without a leading -) as
+# "LINE<TAB>CONTROL<TAB>MODULE<TAB>ARGUMENTS", and the @include lines of Debian as "LINE<TAB>@include<TAB>FILE<TAB>".
+# The words are split as Linux-PAM splits them (_pam_tokenize): blanks separate words, and a word that starts with [
+# runs to the first ] (\] in it stands for ]); such a word is written back as [TEXT] with ] in TEXT as \]. The
+# arguments are separated by \037. Status 2 when FILE is not read (pam_lines)
+pam_pw_stack() {
+  local l; l="$(pam_lines "$1")" || return 2
+  printf '%s\n' "$l" | awk '
+    function words(s,   n, i, L, c, t) {
+      n = 0; i = 1; L = length(s)
+      while (1) {
+        while (i <= L && index(" \t", substr(s, i, 1))) i++
+        if (i > L) break
+        t = ""
+        if (substr(s, i, 1) == "[") {
+          for (i++; i <= L && substr(s, i, 1) != "]"; i++) {
+            if (substr(s, i, 2) == "\\]") i++
+            c = substr(s, i, 1); t = t (c == "]" ? "\\]" : c)
+          }
+          i++; t = "[" t "]"
+        } else for (; i <= L && !index(" \t", substr(s, i, 1)); i++) t = t substr(s, i, 1)
+        W[++n] = t
+      }
+      return n
+    }
+    { p = index($0, "\t"); n = words(substr($0, p + 1)); ty = W[1]
+      if (ty == "@include") { print substr($0, 1, p - 1) "\t@include\t" W[2] "\t"; next }
+      sub(/^-/, "", ty); if (tolower(ty) != "password") next
+      a = ""; for (j = 4; j <= n; j++) a = a (j > 4 ? "\037" : "") W[j]
+      print substr($0, 1, p - 1) "\t" W[2] "\t" W[3] "\t" a }'
 }
-# pam_cx_args MODULE VNUM ARGUMENTS - the settings that ARGUMENTS give: "KEY=VALUE" lines for minlen, the four credits
-# and enforcing, and "enforce_for_root=1". pam_pwquality sets each NAME=VALUE through libpwquality (names without
-# case, an integer the whole value, a bad one ignored, the last one wins); enforce_for_root is a prefix match before
-# 1.4.1 and a name from 1.4.1 on (VNUM empty: the exact word only). pam_cracklib takes exact names (KEY=VALUE)
+# pam_cx_line FILE - "LINE<TAB>pwquality|cracklib<TAB>CONTROL<TAB>ARGUMENTS" (pam_pw_stack) of the complexity module
+# of the password stack of FILE: the first pam_pwquality line, else the first pam_cracklib line; status 2 when FILE is
+# not read
+pam_cx_line() {
+  local l; l="$(pam_pw_stack "$1")" || return 2
+  printf '%s\n' "$l" | awk -F'\t' '$3 ~ /(^|\/)pam_pwquality\.so$/ { if (!q) q = $1 "\tpwquality\t" $2 "\t" $4 }
+    $3 ~ /(^|\/)pam_cracklib\.so$/ { if (!c) c = $1 "\tcracklib\t" $2 "\t" $4 } END { if (q) print q; else if (c) print c }'
+}
+# pam_cx_stick FILE LINE CONTROL - whether a new password that the complexity module at LINE of FILE rejects stays
+# rejected. "yes" when CONTROL is requisite, or a bracketed control whose action for maxtries and for authtok_err (the
+# returns of a rejection, after retries and without them; each else default, else bad) is die. Otherwise the stack goes
+# on, and a later module that asks for the new password itself sets the rejected one: "no<TAB>LINE<TAB>MODULE" for a
+# later pam_unix, pam_pwhistory, pam_pwquality or pam_cracklib without use_authtok or use_first_pass;
+# "unknown<TAB>LINE<TAB>REASON" for a later include, substack or @include, or another module without those arguments
+# (pam_deny, pam_permit, pam_warn and pam_echo read no password); "unknown" too when CONTROL is not read here and such
+# a module follows; else "yes"
+pam_cx_stick() {
+  local l; l="$(pam_pw_stack "$1")" || { printf 'unknown\t%s\t%s is not read\n' "$2" "$1"; return; }
+  printf '%s\n' "$l" | awk -F'\t' -v at="$2" -v ctl="$3" '
+    function act(v) { return (v in A) ? A[v] : (("default" in A) ? A["default"] : "bad") }
+    BEGIN {
+      c = tolower(ctl); stick = 0; cu = 0
+      if (c == "requisite") stick = 1
+      else if (c == "required" || c == "optional" || c == "sufficient") stick = 0
+      else if (ctl ~ /^\[.*\]$/) {
+        n = split(substr(ctl, 2, length(ctl) - 2), P, /[ \t]+/)
+        rv = "success open_err symbol_err service_err system_err buf_err perm_denied auth_err cred_insufficient authinfo_unavail user_unknown maxtries new_authtok_reqd acct_expired session_err cred_unavail cred_expired cred_err no_module_data conv_err authtok_err authtok_recover_err authtok_lock_busy authtok_disable_aging try_again ignore abort authtok_expired module_unknown bad_item conv_again incomplete default"
+        split(rv, R, " "); for (i in R) RV[R[i]] = 1
+        for (i = 1; i <= n; i++) { if (P[i] == "") continue; e = index(P[i], "=")
+          v = e ? substr(P[i], 1, e - 1) : ""; x = e ? substr(P[i], e + 1) : ""
+          if (!(v in RV) || x !~ /^(ignore|ok|done|bad|die|reset)$/) { cu = 1; break }
+          A[v] = x }
+        if (!cu && act("maxtries") == "die" && act("authtok_err") == "die") stick = 1
+      } else cu = 1
+    }
+    stick || $1 + 0 <= at + 0 { next }
+    { m = $3; sub(/.*\//, "", m); sub(/\.so$/, "", m)
+      if ($2 == "@include" || tolower($2) == "include" || tolower($2) == "substack") { if (u == "") u = $1 "\t" ($2 == "@include" ? "@include " : $2 " ") $3 " is not read here"; next }
+      if (m ~ /^pam_(deny|permit|warn|echo)$/) next
+      n = split($4, G, "\037"); t = 0
+      for (i = 1; i <= n; i++) if (G[i] == "use_authtok" || G[i] == "use_first_pass") t = 1
+      if (t) next
+      if (m ~ /^pam_(unix|pwhistory|pwquality|cracklib)$/) { if (no == "") no = $1 "\t" m; next }
+      if (u == "") u = $1 "\t" m " may ask for the new password itself" }
+    END { if (stick) print "yes"
+          else if (no != "") print (cu ? "unknown\t" no " asks for the new password itself and the control " ctl " is not read here" : "no\t" no)
+          else if (u != "") print "unknown\t" u
+          else print "yes" }'
+}
+# pam_cx_args MODULE VNUM ARGUMENTS - the settings that ARGUMENTS (separated by \037, as pam_pw_stack writes them)
+# give: "KEY=VALUE" lines for minlen, the four credits and enforcing, and "enforce_for_root=1". A bracketed argument
+# counts as its text, as Linux-PAM passes it; one whose text holds a blank and names one of these settings is not read
+# here: "?=ARGUMENT". pam_pwquality sets each NAME=VALUE through libpwquality (names without case, an integer the
+# whole value, a bad one ignored, the last one wins); enforce_for_root is a prefix match before 1.4.1 and a name from
+# 1.4.1 on (VNUM empty: the exact word only). pam_cracklib takes exact names (KEY=VALUE)
 pam_cx_args() {
-  printf '%s\n' "$3" | tr ' \t' '\n\n' | awk -v m="$1" -v vn="$2" '
-    { w = $0; if (w == "") next; i = index(w, "="); name = i ? substr(w, 1, i - 1) : w; v = i ? substr(w, i + 1) : ""
+  printf '%s\n' "$3" | tr '\037' '\n' | awk -v m="$1" -v vn="$2" '
+    { w = $0; if (w == "") next
+      if (w ~ /^\[.*\]$/) { w = substr(w, 2, length(w) - 2); gsub(/\\]/, "]", w)
+        if (w ~ /[ \t]/ && tolower(w) ~ /^(minlen|dcredit|ucredit|lcredit|ocredit|enforcing|enforce_for_root)/) { print "?=[" w "]"; next } }
+      i = index(w, "="); name = i ? substr(w, 1, i - 1) : w; v = i ? substr(w, i + 1) : ""
       k = (m == "pwquality") ? tolower(name) : name
       if (m == "pwquality" && vn == "" && (w == "enforce_for_root" || index(w, "enforce_for_root=") == 1)) E = 1
       else if (m == "pwquality" && vn != "" && vn < 1004001 && index(w, "enforce_for_root") == 1) E = 1
@@ -1123,11 +1213,14 @@ pam_cx_args() {
       if (k ~ /^(minlen|dcredit|ucredit|lcredit|ocredit|enforcing)$/ && v ~ /^[+-]?[0-9]+$/ && v + 0 < 2147483647 && v + 0 > -2147483648) A[k] = v }
     END { for (k in A) print k "=" A[k]; if (E) print "enforce_for_root=1" }'
 }
-# U-02: password stack of each PAM file (pam_pwquality or pam_cracklib, judged per file; pwhistory or pam_unix
-# remember), the settings that the installed libpwquality reads from pwquality.conf and pwquality.conf.d (pwq_model),
-# pwhistory.conf, PASS_MAX_DAYS and PASS_MIN_DAYS in login.defs, /etc/shadow ages (root)
+# U-02: password stack of each PAM file, its lines assembled as Linux-PAM assembles them (pam_lines: a backslash at
+# the end continues a line) and split into words as Linux-PAM splits them (pam_pw_stack: bracketed words); pam_pwquality
+# or pam_cracklib, judged per file, with its control and the later modules that could set a password it rejects
+# (pam_cx_stick); pwhistory or pam_unix remember; the settings that the installed libpwquality reads from
+# pwquality.conf and pwquality.conf.d (pwq_model), pwhistory.conf, PASS_MAX_DAYS and PASS_MIN_DAYS in login.defs,
+# /etc/shadow ages (root)
 c_U-02() {
-  local miss="" unsure="" f cx r ln mod args sets k val src cert bad e es ec pv="" vn="" model="" mrd="" fl sm
+  local miss="" unsure="" f cx r ln mod ctl args sets k val src cert bad e es ec pv="" vn="" model="" mrd="" fl sm st q
   # complexity: the pam_pwquality or pam_cracklib line of each password stack file, judged on its own and the worst
   # result kept. pam_pwquality takes its arguments over the settings libpwquality reads from the pwquality files;
   # pam_cracklib reads only its arguments and applies to root only with enforce_for_root among them. A setting that
@@ -1142,7 +1235,7 @@ c_U-02() {
     local order
     for f in $(pam_files_password); do
       [ -r "$f" ] || continue
-      order="$(conf "$f" | awk '{ ty=$1; sub(/^-/,"",ty) } ty!="password" {next}
+      order="$(pam_lines "$f" | cut -f2- | awk '{ ty=$1; sub(/^-/,"",ty) } ty!="password" {next}
         /pam_(pwquality|cracklib)\.so/ {q=1} /pam_unix\.so/ && !q {u=1}
         END { if (!q) print "missing"; else if (u) print "after" }')"
       case "$order" in
@@ -1150,15 +1243,25 @@ c_U-02() {
         after) ev "$f: pam_unix comes before the complexity module"; miss="$miss; complexity module after pam_unix in $f" ;;
       esac
     done
-    while IFS=$'\t' read -r f ln mod args; do
+    while IFS=$'\t' read -r f ln mod ctl args; do
       [ -n "$f" ] || continue
-      fl="$f:$ln"; sm=""; ev "$fl: pam_$mod $args"
+      fl="$f:$ln"; sm=""; ev "$fl: pam_$mod $ctl ${args//$'\037'/ }"
+      # a password that the module rejects is set anyway when the stack goes on to a module that asks for it again
+      st="$(pam_cx_stick "$f" "$ln" "$ctl")"
+      case "$st" in
+        yes) ;;
+        no*) IFS=$'\t' read -r q q r <<< "$st"; ev "$fl: $r at $f:$q asks for the new password itself (no use_authtok) after pam_$mod ($ctl)"
+             sm="$sm, a password that pam_$mod rejects is set by $r at line $q (control $ctl, no use_authtok)" ;;
+        *) IFS=$'\t' read -r q q r <<< "$st"; ev "$fl: not decided whether a rejected password stays rejected: $r"
+           unsure="$unsure, whether a password that pam_$mod rejects stays rejected ($f:$q: $r)" ;;
+      esac
       if [ "$mod" = pwquality ] && [ -z "$mrd" ]; then
         mrd=1; pv="$(pwq_version)"; vn="$(pwq_vnum "$pv")"; ev "libpwquality version: ${pv:-not read}"
         model="$(pwq_model "$vn")"
         printf '%s\n' "$model" | awk -F'\t' '$1 == "S" { print "pwquality files: reading ends at " $2 " (" $3 ")" } $1 == "U" { print "pwquality files: not certain: " $2 }' | ev_lines
       fi
       sets="$(pam_cx_args "$mod" "$vn" "$args")"
+      while IFS= read -r q; do [ -n "$q" ] && unsure="$unsure, argument $q at $fl"; done <<< "$(printf '%s\n' "$sets" | sed -n 's/^?=//p')"
       for k in minlen dcredit ucredit lcredit ocredit; do
         val="$(printf '%s\n' "$sets" | awk -F= -v k="$k" '$1 == k { print $2 }')"; src=""; cert=1
         if [ -n "$val" ]; then src="argument"
@@ -1264,13 +1367,13 @@ c_U-05() {
   if [ -n "$u" ]; then ev "UID 0 accounts: $(echo $u)"; res FAIL "Accounts other than root have UID 0"; else res PASS "Only root has UID 0"; fi
 }
 
-# U-06: pam_wheel in /etc/pam.d/su; mode and group of the su binary; regular login accounts in /etc/passwd
+# U-06: pam_wheel in /etc/pam.d/su (pam_lines); mode and group of the su binary; regular login accounts in /etc/passwd
 c_U-06() {
   local su; su="$(command -v su || echo /bin/su)"
   ev "$(meta "$su")"
   local users; users="$(passwd_rows | while IFS=: read -r n uid g h s; do [ "$uid" -ge "$UID_MIN" ] && [ "$uid" != 65534 ] && is_login_shell "$s" && echo "$n"; done)"
-  if conf /etc/pam.d/su 2>/dev/null | grep -Eq '^auth[[:space:]]+(required|requisite)[[:space:]]+pam_wheel\.so'; then
-    ev "pam.d/su: $(conf /etc/pam.d/su | grep pam_wheel | head -n1)"
+  if pam_lines /etc/pam.d/su | cut -f2- | grep -Eq '^auth[[:space:]]+(required|requisite)[[:space:]]+pam_wheel\.so'; then
+    ev "pam.d/su: $(pam_lines /etc/pam.d/su | cut -f2- | grep pam_wheel | head -n1)"
     res PASS "su is limited to a group by pam_wheel"; return
   fi
   local m; m="$(mode_of "$su")"
@@ -2118,7 +2221,7 @@ c_U-28() {
 c_U-29() { check_file /etc/hosts.lpd 600 root; case $? in 0) res PASS "/etc/hosts.lpd root-owned, 600 or less" ;; 2) res PASS "/etc/hosts.lpd does not exist" ;; *) res FAIL "/etc/hosts.lpd exceeds root/600" ;; esac; }
 
 # U-30: the umask that sessions start with (UMASK and USERGROUPS_ENAB in login.defs, pam_umask in the session stacks
-# and whether its module applies USERGROUPS_ENAB), the umask that an interactive bash login shell ends with and the
+# read with pam_lines, and whether its module applies USERGROUPS_ENAB), the umask that an interactive bash login shell ends with and the
 # one that an interactive non-login shell started from it ends with (sh_startup: /etc/profile and the files it
 # sources, then the system bashrc; conditions, octal and symbolic modes), and the umask lines of /etc/csh.cshrc and
 # /etc/csh.login when csh or tcsh is installed
@@ -2129,7 +2232,7 @@ c_U-30() {
   # pam_umask in a session stack of the login services (sshd, login, su, cron through the common stacks)
   for pf in /etc/pam.d/common-session /etc/pam.d/common-session-noninteractive /etc/pam.d/system-auth \
             /etc/pam.d/password-auth /etc/pam.d/postlogin /etc/pam.d/sshd /etc/pam.d/login /etc/pam.d/su /etc/pam.d/su-l; do
-    pl="$(conf "$pf" | awk '{ t = $1; sub(/^-/, "", t) } t == "session" && /pam_umask\.so/' | head -n1)"
+    pl="$(pam_lines "$pf" | cut -f2- | awk '{ t = $1; sub(/^-/, "", t) } t == "session" && /pam_umask\.so/' | head -n1)"
     [ -n "$pl" ] && { pam="$pf"; break; }
   done
   if [ -n "$pam" ]; then

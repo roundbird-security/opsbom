@@ -1,12 +1,12 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
-# U-06: pam_wheel in /etc/pam.d/su; mode and group of the su binary; regular login accounts in /etc/passwd
+# U-06: pam_wheel in /etc/pam.d/su (pam_lines); mode and group of the su binary; regular login accounts in /etc/passwd
 c_U-06() {
   local su; su="$(command -v su || echo /bin/su)"
   ev "$(meta "$su")"
   local users; users="$(passwd_rows | while IFS=: read -r n uid g h s; do [ "$uid" -ge "$UID_MIN" ] && [ "$uid" != 65534 ] && is_login_shell "$s" && echo "$n"; done)"
-  if conf /etc/pam.d/su 2>/dev/null | grep -Eq '^auth[[:space:]]+(required|requisite)[[:space:]]+pam_wheel\.so'; then
-    ev "pam.d/su: $(conf /etc/pam.d/su | grep pam_wheel | head -n1)"
+  if pam_lines /etc/pam.d/su | cut -f2- | grep -Eq '^auth[[:space:]]+(required|requisite)[[:space:]]+pam_wheel\.so'; then
+    ev "pam.d/su: $(pam_lines /etc/pam.d/su | cut -f2- | grep pam_wheel | head -n1)"
     res PASS "su is limited to a group by pam_wheel"; return
   fi
   local m; m="$(mode_of "$su")"

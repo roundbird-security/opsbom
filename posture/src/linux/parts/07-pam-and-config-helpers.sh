@@ -4,10 +4,27 @@
 # pam_files_password / pam_files_auth - PAM files that hold the password / auth stack of OS_FAMILY
 pam_files_password() { if [ "$OS_FAMILY" = rhel ]; then echo /etc/pam.d/system-auth /etc/pam.d/password-auth; else echo /etc/pam.d/common-password; fi; }
 pam_files_auth() { if [ "$OS_FAMILY" = rhel ]; then echo /etc/pam.d/system-auth /etc/pam.d/password-auth; else echo /etc/pam.d/common-auth; fi; }
-# pam_mod_lines TYPE MODULE FILES... - active lines of TYPE using MODULE
+# pam_lines FILE - "LINE<TAB>TEXT" for each line of the PAM file FILE as Linux-PAM before 1.6.0 assembles it
+# (_pam_assemble_line): text from the first # on is dropped, a line that holds nothing else is skipped, and a line
+# whose last character other than blanks is a backslash goes on with the next line that is not skipped, the backslash
+# read as a space; LINE is the first physical line. A line still open at the end of the file is not printed (Linux-PAM
+# stops reading the file with an error there). From 1.6.0 a skipped line ends a continued line instead. Regular
+# readable files only, the first MiB (as conf); status 2 otherwise
+pam_lines() {
+  [ -f "$1" ] && [ -r "$1" ] && ! sys_path "$1" || return 2
+  head -c 1048576 "$1" 2>/dev/null | awk '
+    { t = $0; sub(/^[ \t]+/, "", t)
+      if (t == "" || substr(t, 1, 1) == "#") next
+      if (!open) { start = NR; buf = ""; open = 1 }
+      i = index(t, "#"); if (i) { print start "\t" buf substr(t, 1, i - 1); open = 0; next }
+      sub(/[ \t]+$/, "", t)
+      if (substr(t, length(t), 1) == "\\") { buf = buf substr(t, 1, length(t) - 1) " "; next }
+      print start "\t" buf t; open = 0 }'
+}
+# pam_mod_lines TYPE MODULE FILES... - lines of TYPE (a leading - dropped) using MODULE, as pam_lines assembles them
 pam_mod_lines() {
   local t="$1" m="$2" f; shift 2
-  for f in "$@"; do conf "$f" | awk -v t="$t" -v m="$m" '{ ty=$1; sub(/^-/,"",ty); if (ty==t && index($0,m)) print }'; done
+  for f in "$@"; do pam_lines "$f" | cut -f2- | awk -v t="$t" -v m="$m" '{ ty=$1; sub(/^-/,"",ty); if (ty==t && index($0,m)) print }'; done
 }
 # arg_val LINE KEY - value of KEY=value in a PAM line
 arg_val() { printf '%s\n' "$1" | tr ' \t' '\n\n' | awk -F= -v k="$2" '$1==k {v=$2} END{if(v!="")print v; else exit 1}'; }

@@ -6,9 +6,11 @@
 # Match blocks and their criteria for root (sshd patterns), redaction of logging rules, conf() on FIFOs and large
 # files, firewall rule parsing (U-28), the reading of bash start-up statements and files (U-12, U-30: conditions,
 # negation, repeated sourcing, bounds on hostile input), rsyslog includes and selector lists and syslog-ng log paths
-# (U-66), the evidence limit of results.json, the reading of pwquality files and the libpwquality versions that apply
-# them (U-02), the modes of /var/log files with the group utmp, their ACLs and the NSS sources (U-67), PEM files with certificates only (X-04), the
-# single checked open of files in home directories (read_own), a .rhosts replaced by a link after its check (U-27).
+# (U-66), the evidence limit of results.json, PAM lines joined and split as Linux-PAM does and the controls that keep a
+# rejected password rejected (U-02), the reading of pwquality files and the libpwquality versions that apply them
+# (U-02), the modes of /var/log files with the group utmp, their ACLs and the NSS sources (U-67), PEM files with
+# certificates only (X-04), the single checked open of files in home directories (read_own), a .rhosts replaced by a
+# link after its check (U-27).
 # Usage: bash tests/unit-helpers.sh   (POSTURE_CHECK_SH=FILE tests another copy of the checker; needs bash, awk,
 # mkfifo and timeout, no docker). Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
 # shellcheck disable=SC2034  # variables are read by the functions taken from the checker
@@ -499,16 +501,59 @@ if have sys_path pwq_vnum pwq_files pwq_file pwq_model; then
     ok "pwq_model unreadable pwquality.conf" "$(mv 1004005 minlen)" "12|pwquality.conf.d/50.conf:1|0"; chmod 600 "$M"; fi
 fi
 
-# U-02: pam_cx_line - the first pam_pwquality line of the password stack, else the first pam_cracklib line;
-# pam_cx_args - the settings of the arguments as each module and version reads them
-if have sys_path pam_cx_line pam_cx_args; then
-  cl() { timeout 5 bash -c "$(fn sys_path); $(fn pam_cx_line); pam_cx_line \"\$1\"" _ "$1" | tr '\t' '|'; }
+# U-02: pam_lines - lines assembled as Linux-PAM before 1.6.0 assembles them; pam_pw_stack - password lines split
+# into words as Linux-PAM splits them; pam_cx_line - the first pam_pwquality line of the password stack, else the first
+# pam_cracklib line; pam_cx_args - the settings of the arguments as each module and version reads them; pam_cx_stick -
+# whether a password that the complexity module rejects stays rejected
+if have sys_path pam_lines pam_pw_stack pam_cx_line pam_cx_args pam_cx_stick; then
+  pl() { pam_lines "$1" | tr '\t' '|'; }
+  printf 'auth required pam_env.so \\\n  debug\npassword requisite pam_pwquality.so \\  \n# a comment line goes on\n\n    minlen=4 \\\ndcredit=0\n# done\npassword x \\ # no continuation after #\nsession y\\\nz\nlast \\\n' > "$T/pam-l"
+  ok "pam_lines continuation" "$(pl "$T/pam-l" | paste -sd'/' -)" "1|auth required pam_env.so  debug/3|password requisite pam_pwquality.so  minlen=4  dcredit=0/9|password x \\ /10|session y z"
+  mkfifo "$T/pam-lf"; ok "pam_lines FIFO" "$(timeout 5 bash -c "$(fn sys_path); $(fn pam_lines); pam_lines '$T/pam-lf'; echo /\$?")" "/2"
+  printf 'password [success=1 default=ignore] pam_unix.so [a b\\]c] x\t[y]z [open\n-PASSWORD optional pam_x.so\n@include common-x\nauth required pam_y.so\n' > "$T/pam-w"
+  ok "pam_pw_stack words" "$(pam_pw_stack "$T/pam-w" | tr '\t\037' '|,' | paste -sd'/' -)" "1|[success=1 default=ignore]|pam_unix.so|[a b\\]c],x,[y],z,[open]/2|optional|pam_x.so|/3|@include|common-x|"
+  cl() { timeout 5 bash -c "$(fn sys_path); $(fn pam_lines); $(fn pam_pw_stack); $(fn pam_cx_line); pam_cx_line \"\$1\"" _ "$1" | tr '\t\037' '| '; }
   printf 'auth required pam_env.so\n# password requisite pam_pwquality.so\npassword requisite /lib/security/pam_cracklib.so retry=3\n-password [success=1 default=ignore] pam_pwquality.so retry=3 minlen=9\n' > "$T/pam-x"
-  ok "pam_cx_line pam_pwquality wins" "$(cl "$T/pam-x")" "4|pwquality|retry=3 minlen=9"
+  ok "pam_cx_line pam_pwquality wins" "$(cl "$T/pam-x")" "4|pwquality|[success=1 default=ignore]|retry=3 minlen=9"
   printf 'password requisite pam_cracklib.so minlen=8\npassword sufficient pam_unix.so # pam_pwquality.so\n' > "$T/pam-c"
-  ok "pam_cx_line pam_cracklib only" "$(cl "$T/pam-c")" "1|cracklib|minlen=8"
-  mkfifo "$T/pam-f"; ok "pam_cx_line FIFO" "$(timeout 5 bash -c "$(fn sys_path); $(fn pam_cx_line); pam_cx_line '$T/pam-f'; echo /\$?")" "/2"
-  ca() { pam_cx_args "$1" "$2" "$3" | sort | paste -sd' ' -; }
+  ok "pam_cx_line pam_cracklib only" "$(cl "$T/pam-c")" "1|cracklib|requisite|minlen=8"
+  printf 'password requisite pam_pwquality.so retry=3 \\\n    minlen=6 dcredit=0\npassword sufficient pam_unix.so use_authtok\n' > "$T/pam-k"
+  ok "pam_cx_line continued arguments" "$(cl "$T/pam-k")" "1|pwquality|requisite|retry=3 minlen=6 dcredit=0"
+  mkfifo "$T/pam-f"; ok "pam_cx_line FIFO" "$(timeout 5 bash -c "$(fn sys_path); $(fn pam_lines); $(fn pam_pw_stack); $(fn pam_cx_line); pam_cx_line '$T/pam-f'; echo /\$?")" "/2"
+  ca() { pam_cx_args "$1" "$2" "$(printf '%s' "$3" | tr ' ' '\037')" | sort | paste -sd' ' -; }
+  ok "pam_cx_args bracketed argument" "$(ca pwquality 1004005 '[minlen=4] [dcredit=0]')" "dcredit=0 minlen=4"
+  ok "pam_cx_args bracketed argument with a blank" "$(pam_cx_args pwquality 1004005 $'retry=3\037[minlen=4 x]' | paste -sd' ' -)" "?=[minlen=4 x]"
+  ok "pam_cx_args bracketed other argument with a blank" "$(pam_cx_args pwquality 1004005 $'[retry=3 x]\037minlen=9' | paste -sd' ' -)" "minlen=9"
+  # pam_cx_stick FILE LINE CONTROL over a stack whose complexity module is at line 1
+  cs() { printf "$1" > "$T/pam-s"; pam_cx_stick "$T/pam-s" 1 "$2" | tr '\t' '|'; }
+  U='password %s pam_pwquality.so retry=3\npassword [success=1 default=ignore] pam_unix.so obscure %s yescrypt\npassword requisite pam_deny.so\npassword required pam_permit.so\n'
+  while IFS='|' read -r ctl unixargs want; do
+    ok "pam_cx_stick $ctl, pam_unix ${unixargs:-without use_authtok}" "$(cs "$(printf "$U" "$ctl" "$unixargs")" "$ctl")" "$want"
+  done <<'CASES'
+requisite||yes
+REQUISITE||yes
+required|use_authtok|yes
+required||no|2|pam_unix
+optional|use_authtok try_first_pass|yes
+optional|use_first_pass|yes
+optional|try_first_pass|no|2|pam_unix
+sufficient||no|2|pam_unix
+[success=ok default=die]||yes
+[success=ok maxtries=die authtok_err=die default=ignore]||yes
+[success=ok maxtries=die default=ignore]||no|2|pam_unix
+[success=ok default=bad]||no|2|pam_unix
+[success=ok default=ignore]|use_authtok|yes
+[success=1 default=2]||unknown|2|pam_unix asks for the new password itself and the control [success=1 default=2] is not read here
+[success=1 default=2]|use_authtok|yes
+CASES
+  ok "pam_cx_stick pam_pwhistory after, without use_authtok" "$(cs 'password optional pam_pwquality.so\npassword required pam_pwhistory.so remember=4\npassword sufficient pam_unix.so use_authtok\n' optional)" "no|2|pam_pwhistory"
+  printf 'password required pam_pwhistory.so remember=4\npassword optional pam_pwquality.so\npassword sufficient pam_unix.so use_authtok\n' > "$T/pam-s"
+  ok "pam_cx_stick a module before is not counted" "$(pam_cx_stick "$T/pam-s" 2 optional)" yes
+  ok "pam_cx_stick include after" "$(cs 'password optional pam_pwquality.so\npassword include other-stack\n' optional)" "unknown|2|include other-stack is not read here"
+  ok "pam_cx_stick @include after" "$(cs 'password optional pam_pwquality.so\n@include common-x\n' optional)" "unknown|2|@include common-x is not read here"
+  ok "pam_cx_stick another module after" "$(cs 'password optional pam_pwquality.so\npassword sufficient pam_sss.so\n' optional)" "unknown|2|pam_sss may ask for the new password itself"
+  ok "pam_cx_stick a later module with a bracketed use_authtok" "$(cs 'password optional pam_pwquality.so\npassword sufficient pam_unix.so [use_authtok]\n' optional)" "no|2|pam_unix"
+  ok "pam_cx_stick unknown control, every later module takes the stack's password" "$(cs 'password bogus pam_pwquality.so\npassword sufficient pam_unix.so use_authtok\n' bogus)" "yes"
   ok "pam_cx_args pwquality: names without case, bad integers ignored" "$(ca pwquality 1004005 'retry=3 MINLEN=9 dcredit=-1x ucredit=-1 minlen=10 enforce_for_root')" "enforce_for_root=1 minlen=10 ucredit=-1"
   ok "pam_cx_args pwquality 1.3.0: prefix enforce_for_root, no enforcing" "$(ca pwquality 1003000 'enforce_for_rootX enforcing=0')" "enforce_for_root=1"
   ok "pam_cx_args pwquality 1.4.5: enforce_for_root by name" "$(ca pwquality 1004005 'enforce_for_rootX ENFORCE_FOR_ROOT enforcing=0')" "enforce_for_root=1 enforcing=0"

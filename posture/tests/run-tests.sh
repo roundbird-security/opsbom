@@ -14,7 +14,7 @@
 #                   to read other accounts' files, spools, the whole filesystem or a service configuration
 #                   (expect/harden-user.expect: MANUAL where the root run gives PASS)
 #   effective       per step of fixtures/effective.sh (order, forms, cond, pwq-dir, pwq-root, pwq-unknown, pwq-abort,
-#                   pwq-junk, pwq-enforcing, crack, crack-root, crack-args, utmp-member, utmp-dup, utmp-acl, utmp-nss,
+#                   pwq-junk, pwq-enforcing, pwq-cont, pwq-optional, pwq-bracket, crack, crack-root, crack-args, utmp-member, utmp-dup, utmp-acl, utmp-nss,
 #                   home-links, home-dir-link, ssh-lport, ssh-idle, ssh-cmdport; upg on debian; pwq-mixed and crack-mixed
 #                   on rhel), in a fresh container after
 #                   fixtures/harden.sh: a value written in one place and overridden in another, or in a place that the
@@ -88,7 +88,7 @@ effective_ids() {
     forms:*) echo U-01,U-12,U-30,U-66 ;;
     cond:*) echo U-01,U-12,U-30,U-53,U-62,U-66 ;;
     upg:debian) echo U-12,U-30 ;;
-    pwq-dir:*|pwq-root:*|pwq-unknown:*|pwq-abort:*|pwq-junk:*|pwq-enforcing:*|pwq-mixed:rhel|crack:*|crack-root:*|crack-args:*|crack-mixed:rhel) echo U-02 ;;
+    pwq-dir:*|pwq-root:*|pwq-unknown:*|pwq-abort:*|pwq-junk:*|pwq-enforcing:*|pwq-mixed:rhel|pwq-cont:*|pwq-optional:*|pwq-bracket:*|crack:*|crack-root:*|crack-args:*|crack-mixed:rhel) echo U-02 ;;
     utmp-member:*|utmp-dup:*|utmp-acl:*|utmp-nss:*) echo U-67 ;;
     home-links:*) echo U-24,X-04 ;;
     home-dir-link:*) echo X-04 ;;
@@ -417,7 +417,7 @@ if r['U-16']['status'] not in ('PASS', 'FAIL'): print(' U-16 is %s, want a resul
   record "$base harden non-root" "$rc2" "$v"; finish "$c" $(( rc | rc2 ))
 
   # effective: fixtures/harden.sh, then one step of fixtures/effective.sh, each step in a fresh container
-  for step in order forms cond upg pwq-dir pwq-root pwq-unknown pwq-abort pwq-junk pwq-enforcing pwq-mixed crack crack-root crack-args crack-mixed \
+  for step in order forms cond upg pwq-dir pwq-root pwq-unknown pwq-abort pwq-junk pwq-enforcing pwq-mixed pwq-cont pwq-optional pwq-bracket crack crack-root crack-args crack-mixed \
            utmp-member utmp-dup utmp-acl utmp-nss home-links home-dir-link ssh-lport ssh-idle ssh-cmdport; do
     ids="$(effective_ids "$step" "$fam")"; [ -n "$ids" ] || continue
     c="$(new_ctr "$img")"; rc=0; v=""; tags="$fam,$step"

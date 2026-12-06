@@ -37,7 +37,7 @@ c_U-01() {
     if [ -r /etc/securetty ] && conf /etc/securetty | grep -q '^pts/'; then
       res FAIL "Telnet is enabled and /etc/securetty allows root on pts"; return
     fi
-    if ! conf /etc/pam.d/login 2>/dev/null | grep -q pam_securetty; then
+    if ! pam_lines /etc/pam.d/login | grep -q pam_securetty; then
       res FAIL "Telnet is enabled without pam_securetty in /etc/pam.d/login"; return
     fi
   fi

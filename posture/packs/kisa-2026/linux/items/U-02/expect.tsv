@@ -16,3 +16,6 @@ effective/pwq-junk	FAIL	pwq-junk	the reading ends at dcredit = -1x
 effective/pwq-enforcing	FAIL	pwq-enforcing-read	enforcing = 0: weak passwords are only warned about
 effective/pwq-enforcing	PASS	pwq-enforcing-unread	the reading ends at enforce_for_root above enforcing = 0
 effective/pwq-mixed	FAIL	pwq-mixed	the pam_pwquality arguments of password-auth are weak
+effective/pwq-cont	FAIL	pwq-cont	weak arguments on a line that a backslash joins to the pam_pwquality line
+effective/pwq-optional	FAIL	pwq-optional	pam_unix without use_authtok sets a password that an optional pam_pwquality rejects
+effective/pwq-bracket	FAIL	pwq-bracket	weak bracketed arguments of pam_pwquality

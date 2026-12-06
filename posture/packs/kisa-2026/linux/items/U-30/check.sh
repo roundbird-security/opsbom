@@ -1,7 +1,7 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
 # U-30: the umask that sessions start with (UMASK and USERGROUPS_ENAB in login.defs, pam_umask in the session stacks
-# and whether its module applies USERGROUPS_ENAB), the umask that an interactive bash login shell ends with and the
+# read with pam_lines, and whether its module applies USERGROUPS_ENAB), the umask that an interactive bash login shell ends with and the
 # one that an interactive non-login shell started from it ends with (sh_startup: /etc/profile and the files it
 # sources, then the system bashrc; conditions, octal and symbolic modes), and the umask lines of /etc/csh.cshrc and
 # /etc/csh.login when csh or tcsh is installed
@@ -12,7 +12,7 @@ c_U-30() {
   # pam_umask in a session stack of the login services (sshd, login, su, cron through the common stacks)
   for pf in /etc/pam.d/common-session /etc/pam.d/common-session-noninteractive /etc/pam.d/system-auth \
             /etc/pam.d/password-auth /etc/pam.d/postlogin /etc/pam.d/sshd /etc/pam.d/login /etc/pam.d/su /etc/pam.d/su-l; do
-    pl="$(conf "$pf" | awk '{ t = $1; sub(/^-/, "", t) } t == "session" && /pam_umask\.so/' | head -n1)"
+    pl="$(pam_lines "$pf" | cut -f2- | awk '{ t = $1; sub(/^-/, "", t) } t == "session" && /pam_umask\.so/' | head -n1)"
     [ -n "$pl" ] && { pam="$pf"; break; }
   done
   if [ -n "$pam" ]; then
