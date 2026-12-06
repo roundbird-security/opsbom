@@ -274,7 +274,8 @@ seq 1 3 > "$T/evid"; ok "ev_json short" "$(ev_json "$T/evid")" '"1", "2", "3"'
 have() { local f d r=0; for f in "$@"; do d="$(fn "$f")"; if [ -n "$d" ]; then eval "$d"; else echo "FAIL function $f not found in the checker"; fail=1; r=1; fi; done; return "$r"; }
 
 # U-67 (c_U-67 with find and stat answered from a table "path mode owner group"): wtmp, btmp and lastlog of /var/log
-# may be writable by the group utmp (664 at most); another file, group, owner or mode bit still counts
+# and the rotated copies of wtmp and btmp may be writable by the group utmp (664 at most); another file, group, owner
+# or mode bit still counts
 u67() {
   local rows; rows="$(cat)"
   ( find() { printf '%s\n' "$rows" | awk '{ printf "%s%c", $1, 0 }'; }
@@ -300,7 +301,25 @@ lastlog 674 group utmp|/var/log/lastlog 674 root utmp|FAIL
 wtmp 2664 group utmp|/var/log/wtmp 2664 root utmp|FAIL
 wtmp 664 owner syslog|/var/log/wtmp 664 syslog utmp|FAIL
 another file 664 group utmp|/var/log/auth.log 664 root utmp|FAIL
-rotated wtmp.1 664 group utmp|/var/log/wtmp.1 664 root utmp|FAIL
+rotated wtmp.1 664 group utmp|/var/log/wtmp.1 664 root utmp|PASS
+rotated btmp.12 660 group utmp|/var/log/btmp.12 660 root utmp|PASS
+rotated wtmp-20261101 664 group utmp|/var/log/wtmp-20261101 664 root utmp|PASS
+rotated btmp-20261101.gz 660 group utmp|/var/log/btmp-20261101.gz 660 root utmp|PASS
+rotated wtmp.1.xz 664 group utmp|/var/log/wtmp.1.xz 664 root utmp|PASS
+rotated wtmp.2.bz2 664 group utmp|/var/log/wtmp.2.bz2 664 root utmp|PASS
+rotated btmp.3.zst 660 group utmp|/var/log/btmp.3.zst 660 root utmp|PASS
+rotated wtmp.1 664 group adm|/var/log/wtmp.1 664 root adm|FAIL
+rotated btmp.1 666 group utmp|/var/log/btmp.1 666 root utmp|FAIL
+rotated wtmp.1 owner syslog|/var/log/wtmp.1 664 syslog utmp|FAIL
+rotated wtmp-2026110 (7 digits)|/var/log/wtmp-2026110 664 root utmp|FAIL
+rotated wtmp.old|/var/log/wtmp.old 664 root utmp|FAIL
+rotated wtmp.1.bak|/var/log/wtmp.1.bak 664 root utmp|FAIL
+rotated wtmp.1.gz.1|/var/log/wtmp.1.gz.1 664 root utmp|FAIL
+rotated wtmp. without digits|/var/log/wtmp. 664 root utmp|FAIL
+rotated lastlog.1|/var/log/lastlog.1 664 root utmp|FAIL
+rotated utmp.1|/var/log/utmp.1 664 root utmp|FAIL
+rotated xwtmp.1|/var/log/xwtmp.1 664 root utmp|FAIL
+rotated wtmp.1 one level down|/var/log/sub/wtmp.1 664 root utmp|FAIL
 wtmp one level down|/var/log/sub/wtmp 664 root utmp|FAIL
 CASES
 fi

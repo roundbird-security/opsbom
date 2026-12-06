@@ -406,8 +406,9 @@ repository; a test fails when it or a pack directory that is not official is com
   configuration file is applied from 1.4.2 on. Where the version cannot be read from the package database, a value
   that only such a file gives is `MANUAL`, with the file and line in the summary.
 - **Log files** (Linux U-67): `/var/log/wtmp`, `btmp` and `lastlog` may also be writable by their group when that
-  group is `utmp` (up to 664), as Ubuntu and RHEL ship them. Rotated copies such as `wtmp.1` are judged like any
-  other log file.
+  group is `utmp` (up to 664), as Ubuntu and RHEL ship them. The same holds for the rotated copies of `wtmp` and
+  `btmp` in `/var/log` that logrotate leaves with that mode: `.N` or `-YYYYMMDD`, optionally with `.gz`, `.xz`,
+  `.bz2` or `.zst`. Other rotated files are judged like any other log file.
 - **Credential files** (Linux X-04): a `.pem` file in `~/.ssh` that holds only `CERTIFICATE` or
   `TRUSTED CERTIFICATE` blocks is not counted. Its first 1 MiB is read to find the block headers; the content is not
   recorded. A `.pem` that is larger, is not a regular file or cannot be read is counted as before.
