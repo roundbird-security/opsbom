@@ -47,6 +47,8 @@
 # utmp-member: the account tester is a member of the group utmp
 -- utmp-dup
 # utmp-dup: a second group named utmp with a member, and wtmp given its gid
+-- home-links
+# home-links: a link in a home directory to a certificate file that only root can reach
 == guards.expect
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
@@ -57,8 +59,6 @@
 # journald (after services): a vendor journald drop-in later in file name order sets Storage=volatile
 -- exim
 # exim: exim without exiqgrep, a private key whose mode cannot be read
--- home-links
-# home-links (after exim): a link in a home directory to a certificate file that only root can reach
 -- passwd-unreadable
 # passwd-unreadable, non-root run: /etc/passwd and /etc/group not readable
 -- find

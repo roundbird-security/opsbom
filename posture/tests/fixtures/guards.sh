@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Test fixture: break an input or a tool on purpose so that the affected items end MANUAL (or FAIL), never PASS
 # (expect/guards.expect). Runs only inside a test container (refuses to run elsewhere: /.dockerenv missing).
-# Usage: guards.sh services|journald|exim|home-links|passwd-unreadable|passwd-restore|find-unsupported|find-missing|hostile|
+# Usage: guards.sh services|journald|exim|passwd-unreadable|passwd-restore|find-unsupported|find-missing|hostile|
 #   hostname (run as root by tests/run-tests.sh with docker exec; each case is followed by a checker run of its items)
 # Exit: 0 applied, 1 refused, 2 unknown case.
 set -u
@@ -37,13 +37,6 @@ case "${1:-}" in
     printf '#!/bin/sh\ncase "$*" in *id_rsa*) exit 1 ;; esac\nexec %s "$@"\n' "$(command -v stat)" > /usr/local/bin/stat
     chmod 755 /usr/local/bin/stat
     mkdir -p /home/tester/.ssh && echo key > /home/tester/.ssh/id_rsa && chmod 600 /home/tester/.ssh/id_rsa ;;
-  home-links)
-    # X-04: a link in a home directory to a certificate file that only root can reach (a directory of mode 700): the
-    # checker does not read it as root, so the file stays counted
-    mkdir -p /root/posture-private /home/tester/.ssh && chmod 700 /root/posture-private
-    printf -- '-----%s CERTIFICATE-----\nQUJD\n-----%s CERTIFICATE-----\n' BEGIN END > /root/posture-private/only.pem
-    chmod 644 /root/posture-private/only.pem
-    ln -sfn /root/posture-private/only.pem /home/tester/.ssh/probe.pem && chown -h tester:tester /home/tester/.ssh/probe.pem ;;
   passwd-unreadable) chmod 600 /etc/passwd /etc/group ;;
   passwd-restore) chmod 644 /etc/passwd /etc/group ;;
   find-unsupported)

@@ -12,8 +12,6 @@ U-66 MANUAL   # a later journald drop-in sets Storage=volatile
 # exim: exim without exiqgrep, a private key whose mode cannot be read
 U-46 MANUAL
 X-04 MANUAL
-# home-links (after exim): a link in a home directory to a certificate file that only root can reach
-X-04 FAIL   # a link to a certificate file that only root can reach is not read and stays counted
 # passwd-unreadable, non-root run: /etc/passwd and /etc/group not readable
 U-05 MANUAL
 U-06 MANUAL
