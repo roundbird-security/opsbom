@@ -93,11 +93,12 @@ lmeta() { local s; s="$(stat -c 'mode=%a owner=%U group=%G' -- "$1" 2>/dev/null)
 # a directory, cd -P enters it, and the working directory must then have the device and inode of that lstat. Lookups
 # relative to the working directory do not resolve PATH again, so an account that swaps PATH for a link afterwards
 # cannot redirect them. Status 0 entered; 1 missing or not a directory; 3 a symbolic link (not entered); 4 a directory
-# that cannot be entered (no search permission); 2 changed between the lstat and the cd (the working directory is
-# then unspecified: callers run it in a subshell). A relative PATH is given as ./NAME, so that CDPATH is not searched
+# that cannot be entered (no search permission); 5 a path that exists but whose lstat fails; 2 changed between the
+# lstat and the cd (the working directory is then unspecified: callers run it in a subshell). A relative PATH is given
+# as ./NAME, so that CDPATH is not searched
 pin_dir() {
   local s c
-  s="$(stat -c '%d:%i:%F' -- "$1" 2>/dev/null)" || return 1
+  if ! s="$(stat -c '%d:%i:%F' -- "$1" 2>/dev/null)"; then { [ -e "$1" ] || [ -L "$1" ]; } && return 5; return 1; fi
   case "$s" in *:directory) ;; *:"symbolic link") return 3 ;; *) return 1 ;; esac
   if ! cd -P -- "$1" 2>/dev/null; then [ "$(stat -c '%d:%i:%F' -- "$1" 2>/dev/null)" = "$s" ] && return 4; return 2; fi
   c="$(stat -c '%d:%i:%F' . 2>/dev/null)"
@@ -151,7 +152,8 @@ proc_start() {
 # FIFO swapped in between the check and the open is still opened (for reading, without blocking, so a writer waiting
 # on it is released) but not read: bash and coreutils have no open that refuses a FIFO before it opens it. The kill
 # goes only to the dd started here: its parent and start time (proc_start) are recorded when it starts and compared
-# again right before the kill, so a pid that the system gave to another process after dd ended is not signalled.
+# again right before the kill, so a pid that the system gave to another process after dd ended is not signalled
+# (where /proc/self/stat is not readable, dd is killed without that comparison, so that it does not stay blocked).
 # Status 0 read, 1 larger than MAX, 2 not read (another type or owner, a link, replaced between the check and the
 # open, no dd or /proc). Used for files in directories that another account controls: that account can swap a
 # checked path for a link or a FIFO
@@ -171,7 +173,8 @@ read_own() {
   for i in $(seq 1 250); do [ -e "/proc/$pid/fd/0" ] && break; kill -0 "$pid" 2>/dev/null || break; sleep 0.02; done
   post="$(stat -L -c '%d:%i:%F:%u' "/proc/$pid/fd/0" 2>/dev/null)"
   if [ -z "$post" ] || [ "$post" != "$pre" ]; then
-    [ -n "$st" ] && [ "$(proc_start "$pid")" = "$st" ] && kill "$pid" 2>/dev/null
+    if [ -n "$st" ]; then [ "$(proc_start "$pid")" = "$st" ] && kill "$pid" 2>/dev/null
+    elif ! [ -r /proc/self/stat ]; then kill "$pid" 2>/dev/null; fi
     wait "$pid" 2>/dev/null; rm -f "$fifo"; return 2
   fi
   cat "$fifo" > "$out" 2>/dev/null; wait "$pid"; rc=$?; rm -f "$fifo"

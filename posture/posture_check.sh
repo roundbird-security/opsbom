@@ -163,8 +163,8 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|95acff6267657bf17735b4b72ee08a85aa3e7fc6c5275e1ea34050aca856365a
-opsbom-x|1.0.0|baseline|Apache-2.0|5|d9e47fd52588ba50290507f84464f0ff68e88063ecff0acae19dd5b4c8fd9f22'
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|96bf4882fc167dd901cf8aa9aadad48f0f0c533f2a6380906ea9febfaf171ca0
+opsbom-x|1.0.0|baseline|Apache-2.0|5|6fc70e0298aa7df660b2586eb3248f3901a121ec49b463739cdd905d3963458d'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
 MAPPINGS=''
@@ -447,11 +447,12 @@ lmeta() { local s; s="$(stat -c 'mode=%a owner=%U group=%G' -- "$1" 2>/dev/null)
 # a directory, cd -P enters it, and the working directory must then have the device and inode of that lstat. Lookups
 # relative to the working directory do not resolve PATH again, so an account that swaps PATH for a link afterwards
 # cannot redirect them. Status 0 entered; 1 missing or not a directory; 3 a symbolic link (not entered); 4 a directory
-# that cannot be entered (no search permission); 2 changed between the lstat and the cd (the working directory is
-# then unspecified: callers run it in a subshell). A relative PATH is given as ./NAME, so that CDPATH is not searched
+# that cannot be entered (no search permission); 5 a path that exists but whose lstat fails; 2 changed between the
+# lstat and the cd (the working directory is then unspecified: callers run it in a subshell). A relative PATH is given
+# as ./NAME, so that CDPATH is not searched
 pin_dir() {
   local s c
-  s="$(stat -c '%d:%i:%F' -- "$1" 2>/dev/null)" || return 1
+  if ! s="$(stat -c '%d:%i:%F' -- "$1" 2>/dev/null)"; then { [ -e "$1" ] || [ -L "$1" ]; } && return 5; return 1; fi
   case "$s" in *:directory) ;; *:"symbolic link") return 3 ;; *) return 1 ;; esac
   if ! cd -P -- "$1" 2>/dev/null; then [ "$(stat -c '%d:%i:%F' -- "$1" 2>/dev/null)" = "$s" ] && return 4; return 2; fi
   c="$(stat -c '%d:%i:%F' . 2>/dev/null)"
@@ -505,7 +506,8 @@ proc_start() {
 # FIFO swapped in between the check and the open is still opened (for reading, without blocking, so a writer waiting
 # on it is released) but not read: bash and coreutils have no open that refuses a FIFO before it opens it. The kill
 # goes only to the dd started here: its parent and start time (proc_start) are recorded when it starts and compared
-# again right before the kill, so a pid that the system gave to another process after dd ended is not signalled.
+# again right before the kill, so a pid that the system gave to another process after dd ended is not signalled
+# (where /proc/self/stat is not readable, dd is killed without that comparison, so that it does not stay blocked).
 # Status 0 read, 1 larger than MAX, 2 not read (another type or owner, a link, replaced between the check and the
 # open, no dd or /proc). Used for files in directories that another account controls: that account can swap a
 # checked path for a link or a FIFO
@@ -525,7 +527,8 @@ read_own() {
   for i in $(seq 1 250); do [ -e "/proc/$pid/fd/0" ] && break; kill -0 "$pid" 2>/dev/null || break; sleep 0.02; done
   post="$(stat -L -c '%d:%i:%F:%u' "/proc/$pid/fd/0" 2>/dev/null)"
   if [ -z "$post" ] || [ "$post" != "$pre" ]; then
-    [ -n "$st" ] && [ "$(proc_start "$pid")" = "$st" ] && kill "$pid" 2>/dev/null
+    if [ -n "$st" ]; then [ "$(proc_start "$pid")" = "$st" ] && kill "$pid" 2>/dev/null
+    elif ! [ -r /proc/self/stat ]; then kill "$pid" 2>/dev/null; fi
     wait "$pid" 2>/dev/null; rm -f "$fifo"; return 2
   fi
   cat "$fifo" > "$out" 2>/dev/null; wait "$pid"; rc=$?; rm -f "$fifo"
@@ -3565,11 +3568,15 @@ pem_certs_only() {
 # from one lstat (stat without -L: a link is reported as a link, never followed): "B<TAB>EVIDENCE" readable by group or
 # others, "U<TAB>EVIDENCE" mode not read, "L<TAB>EVIDENCE" a symbolic link, "C<TAB>PATH" a .pem readable by others that
 # holds certificates only (pem_certs_only, read as a file of UID); nothing for a .pub file, a missing file, another
-# type or a private mode
+# type or a private mode. A file that exists but whose lstat fails is "U" (the guard of a failing stat)
 x04_file() {
   local s t m o g
   case "$2" in *.pub) return 0 ;; esac
-  s="$(stat -c '%F|%a|%U|%G' -- "./$2" 2>/dev/null)" || return 0
+  # a path that exists but whose lstat fails (an error of stat) is "mode not read", never a missing file
+  if ! s="$(stat -c '%F|%a|%U|%G' -- "./$2" 2>/dev/null)"; then
+    { [ -e "./$2" ] || [ -L "./$2" ]; } && printf 'U\t%s: mode not readable\n' "$(esc_name "$1/$2")"
+    return 0
+  fi
   IFS='|' read -r t m o g <<< "$s"
   case "$t" in
     "symbolic link") printf 'L\t%s: symbolic link, not followed\n' "$(esc_name "$1/$2")"; return 0 ;;
@@ -3597,6 +3604,7 @@ x04_home() {
         0) ;;
         3) printf 'L\t%s: symbolic link, not followed\n' "$(esc_name "$h/$d")"; exit 0 ;;
         2) printf 'M\t%s: changed during the check, not read\n' "$(esc_name "$h/$d")"; exit 0 ;;
+        5) printf 'U\t%s: not readable\n' "$(esc_name "$h/$d")"; exit 0 ;;
         *) exit 0 ;;
       esac
       case "$d" in .ssh) set -- id_* *.pem ;; .aws) set -- credentials ;; .docker) set -- config.json ;; *) set -- config ;; esac

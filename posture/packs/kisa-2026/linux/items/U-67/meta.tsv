@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-67	M	log	0	LOG-PROTECT	M	Log file owner and permissions	로그 디렉터리 소유자 및 권한 설정	/var/log 로그 파일 소유자 root, 권한 644 이하(wtmp·btmp와 그 순환 보관 파일, lastlog는 그룹이 구성원 없는 utmp이면 664 이하)	Ubuntu는 rsyslog가 syslog 계정으로 기록하므로 소유자 변경 시 기록이 중단될 수 있음. 권한 기준부터 적용	권한만 변경하면 낮음. 소유자를 변경하면 로그 기록이 중단될 수 있음	-
+U-67	M	log	0	LOG-PROTECT	M	Log file owner and permissions	로그 디렉터리 소유자 및 권한 설정	/var/log 로그 파일 소유자 root, 권한 644 이하(wtmp·btmp와 그 순환 보관 파일, lastlog는 그룹이 구성원 없는 utmp이고 접근 ACL이 없으면 664 이하)	Ubuntu는 rsyslog가 syslog 계정으로 기록하므로 소유자 변경 시 기록이 중단될 수 있음. 권한 기준부터 적용	권한만 변경하면 낮음. 소유자를 변경하면 로그 기록이 중단될 수 있음	-

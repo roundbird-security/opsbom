@@ -628,6 +628,7 @@ if have pin_dir; then
   ok "pin_dir file" "$(pd ./f)" 1
   ok "pin_dir missing" "$(pd ./none)" 1
   ok "pin_dir changed between lstat and cd" "$(pd ./d swap)" 2
+  ok "pin_dir lstat fails on an existing path" "$(stat() { return 1; }; pd ./d)" 5
 fi
 
 # X-04: each credential directory is entered once (x04_home, pin_dir). Here ~/.ssh is swapped for a link to another
@@ -645,6 +646,13 @@ if have c_X-04 x04_home x04_file enter_home pin_dir pem_certs_only read_own proc
          passwd_rows() { printf 'u:%s:%s:%s:/bin/bash\n' "$(id -u)" "$(id -g)" "$T/x4/h"; }
          c_X-04; echo "$R_STATUS $(grep -c 'mode=640' "$EV_FILE") $(grep -c 'certificate-only' "$EV_FILE")" )
   ok "X-04 ~/.ssh swapped for a link after it is entered (status, lines with the target's mode, certificate line)" "$(x4)" "PASS 0 1"
+  # stat fails for an existing key (guards: a stat that fails): MANUAL, never PASS
+  mkdir -p "$T/x5/.ssh"; : > "$T/x5/.ssh/id_b"; chmod 600 "$T/x5/.ssh/id_b"
+  x5() ( : > "$EV_FILE"; WORK_DIR="$T/x4/wk"; IS_ROOT=1; R_STATUS=""
+         stat() { case "$*" in *id_b*) return 1 ;; esac; command stat "$@"; }
+         passwd_rows() { printf 'u:%s:%s:%s:/bin/bash\n' "$(id -u)" "$(id -g)" "$T/x5"; }
+         c_X-04; echo "$R_STATUS" )
+  ok "X-04 stat fails for an existing key" "$(x5)" MANUAL
 fi
 
 # U-27: a .rhosts that passes the regular-file check and is then replaced by a link (home_file answers yes, as if the
