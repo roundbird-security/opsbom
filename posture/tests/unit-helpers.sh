@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Unit cases for helper functions of posture_check.sh, taken from the checker and run here on sample input:
 # container cgroups, port owners and unlisted owners, sshd Include order, redaction of logging rules, conf() on
-# FIFOs and large files, firewall rule parsing (U-28), the reading of bash start-up statements (U-12, U-30), the
-# evidence limit of results.json.
+# FIFOs and large files, firewall rule parsing (U-28), the reading of bash start-up statements (U-12, U-30),
+# rsyslog and syslog-ng authentication rules (U-66), the evidence limit of results.json.
 # Usage: bash tests/unit-helpers.sh   (POSTURE_CHECK_SH=FILE tests another copy of the checker; needs bash, awk,
 # mkfifo and timeout, no docker). Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
 # shellcheck disable=SC2034  # variables are read by the functions taken from the checker
@@ -16,7 +16,7 @@ T="$(mktemp -d -t posture-unit.XXXXXX)"; trap 'rm -rf "$T"' EXIT
 fn() { awk -v n="$1() {" 'index($0, n) == 1 { print; if ($0 ~ /}[[:space:]]*$/) exit; p = 1; next } p { print; if ($0 ~ /^}/) exit }' "$SRC"; }
 for f in container_cgroup port_owner listen_ports port_open procs proc_running unit_state benign_owner svc_on svc_unsure \
          none_found none_na res redact join_stmts conf sshd_conf_lines sshd_conf_value ipt_input_eval nft_input_eval \
-         fw_zone_accept_src jstr ev_json sh_stmts; do
+         fw_zone_accept_src jstr ev_json sh_stmts rs_auth ng_auth; do
   d="$(fn "$f")"; [ -n "$d" ] || { echo "FAIL function $f not found in the checker"; exit 1; }
   eval "$d"
 done
@@ -90,6 +90,30 @@ profile.d loop and source@for i in /etc/profile.d/*.sh /etc/profile.d/sh.local ;
 line continuation and symbolic mode@TMOUT=\\\n600\numask u=rwx,g=rwx,o=rx\n@tmout all TMOUT=600;umask all u=rwx,g=rwx,o=rx;
 CASES
 ok "start-up statements: base of the sourcing line" "$(printf 'TMOUT=0\n' | sh_stmts maybe | cut -f3)" maybe
+
+# rs_auth: a rule logs authentication messages only with authpriv (or *) or auth by name at info, not when excluded
+while IFS='|' read -r rule want; do
+  ok "rsyslog rule: $rule" "$(printf 'f\t1\t%s\n' "$rule" | rs_auth | cut -f1)" "$want"
+done <<'CASES'
+auth,authpriv.* /var/log/auth.log|log
+*.*;auth,authpriv.none -/var/log/syslog|
+*.info;mail.none;authpriv.none;cron.none /var/log/messages|
+*.emerg :omusrmsg:*|
+authpriv.* action(type="omfile" file="/var/log/secure")|log
+auth.info /var/log/auth.log|log
+authpriv.warn /var/log/secure|
+authpriv.* ~|
+authpriv.* stop|
+*.* /var/log/all.log|log
+if $syslogfacility-text == 'authpriv' then /var/log/secure|filter
+:programname, isequal, "sshd" /var/log/sshd.log|filter
+CASES
+ng_d='filter f_auth { facility(auth, authpriv); };
+filter f_syslog3 { not facility(auth, authpriv, mail) and not filter(f_debug); };
+log { source(s_src); filter(f_syslog3); destination(d_syslog); };'
+ok "syslog-ng log path with an authpriv filter" "$(printf '%s\nlog { source(s_src); filter(f_auth); destination(d_auth); };\n' "$ng_d" | ng_auth)" log
+ok "syslog-ng only a negated facility filter in use" "$(printf '%s\n' "$ng_d" | ng_auth)" ""
+ok "syslog-ng inline filter" "$(printf 'log { source(s); filter { facility(authpriv); }; destination(d); };\n' | ng_auth)" log
 
 # conf: a FIFO is not opened, a large file is cut at 1 MiB
 mkfifo "$T/fifo"

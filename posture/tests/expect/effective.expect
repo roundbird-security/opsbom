@@ -6,12 +6,15 @@
 # order: a later file, line or Match block overrides the value read before
 U-12 FAIL order   # TMOUT=0 in the file read after /etc/profile.d
 U-30 FAIL order   # umask 002 for uid above 199 in an && list
+U-66 FAIL order   # the remaining rules only exclude authpriv
 # forms: read-only, symbolic, included-file and master.cf forms
 U-12 FAIL forms   # readonly TMOUT=3600 at the top of /etc/profile
 U-30 FAIL forms   # symbolic umask u=rwx,g=rwx,o=rx
+U-66 FAIL forms   # the authentication rule is in a file that rsyslog.conf does not include
 # cond: conditions that are not decided (MANUAL) and a Match block that does not apply to root
 U-12 MANUAL cond   # TMOUT=0 under a condition that is not decided
 U-30 MANUAL cond   # umask 007 under a condition that is not decided
+U-66 MANUAL cond   # an rsyslog script filter on authpriv in place of the selector rules
 # upg (debian): pam_umask with USERGROUPS_ENAB yes; a file that /etc/profile reads before /etc/profile.d
 U-12 PASS upg   # /etc/bash.bashrc is read before the read-only TMOUT of /etc/profile.d
 U-30 FAIL upg   # pam_umask with USERGROUPS_ENAB yes gives 007 to accounts with a user-private group

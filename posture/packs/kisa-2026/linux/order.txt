@@ -76,5 +76,6 @@ items/U-63
 lib/10-eos-table.sh
 items/U-64
 items/U-65
+lib/11-syslog-conf.sh
 items/U-66
 items/U-67

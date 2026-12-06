@@ -19,7 +19,7 @@
 #                   outside its output directory
 #   selection       --severity H --risk low runs exactly the 16 matching items and records the selection
 #   no-time-limit   the script piped to bash (no file to re-execute, so no time limit): U-15 U-23 U-25 are MANUAL
-#   guards          fixtures/guards.sh breaks an input or a tool (package lists, journald, dockerd -H, PAM keyboard-interactive,
+#   guards          fixtures/guards.sh breaks an input or a tool (package lists, journald and its drop-in order, dockerd -H, PAM keyboard-interactive,
 #                   exiqgrep, stat, unreadable /etc/passwd and /etc/group, find without -nouser, no find): expect/guards.expect
 #   output-dir      as root a parent directory writable by another user is refused; an output directory renamed and
 #                   replaced by a symbolic link during the run still receives the results (nothing written through the link)
@@ -415,6 +415,7 @@ if r['U-16']['status'] not in ('PASS', 'FAIL'): print(' U-16 is %s, want a resul
     local o; o="$(python3 -I "$HERE/validate_results.py" "$WORK/out" --catalog "$CATALOG" --only "$3" --family "$fam" --expect "$HERE/expect/guards.expect")" || { rc=1; v="$v$o"$'\n'; }
   }
   gx services; grun /g-services root U-45,U-49,U-66,X-02,X-03
+  gx journald; grun /g-journald root U-66
   gx exim; grun /g-exim root U-46,X-04
   gx passwd-unreadable; grun /tmp/g-passwd tester U-05,U-06,U-09,U-10,U-11,U-31,U-32,X-01; gx passwd-restore
   gx find-unsupported; grun /g-find1 root U-15,U-23,U-25,U-26,U-67

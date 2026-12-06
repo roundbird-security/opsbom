@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|eeffebf79e8d85c12e119b064547af0f3e88074684ab2cf07cfc62ab71e7b498
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|a9cf535572456f03a3e73d442392acf7ce234992fb049594d222efdf9ee9d9a8
 opsbom-x|1.0.0|baseline|Apache-2.0|5|0eaa00113444d1c0bbf2c90254f54bc47e3d150e75efe59947a40901477ea1a8'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -2254,28 +2254,162 @@ c_U-65() {
   res FAIL "No time synchronization service"
 }
 
-# U-66: syslog processes and units, rsyslog and syslog-ng rules (redacted), journald Storage=
+# Configuration of rsyslog and syslog-ng as the daemons read it (U-66): only the files that the main file includes.
+
+# rs_files FILE [DEPTH] - FILE, then the files that its $IncludeConfig and include(file=...) statements name (globs
+# in sorted order, a directory as all files in it; depth 4); regular files only
+rs_files() {
+  local f="$1" d="${2:-0}" p g h
+  [ "$d" -le 4 ] && [ -f "$f" ] && [ -r "$f" ] || return 0
+  printf '%s\n' "$f"
+  for p in $(conf "$f" | join_stmts | sed -nE -e 's/^[[:space:]]*\$IncludeConfig[[:space:]]+([^[:space:]]+).*/\1/p' \
+                                              -e 's/^[[:space:]]*include[[:space:]]*\(.*[[:space:]("]?file[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p'); do
+    case "$p" in */) p="${p}*" ;; esac
+    for g in $p; do
+      if [ -d "$g" ]; then for h in "$g"/*; do rs_files "$h" $((d + 1)); done; else rs_files "$g" $((d + 1)); fi
+    done
+  done
+}
+
+# rs_lines FILE... - FILE<TAB>LINE<TAB>STATEMENT for each statement (comments removed, a statement continued over
+# several lines inside parentheses joined, LINE its first line)
+rs_lines() {
+  local f
+  for f in "$@"; do
+    [ -f "$f" ] && [ -r "$f" ] || continue
+    head -c 1048576 "$f" 2>/dev/null | awk -v f="$f" '
+      { s = $0; gsub(/\t/, " ", s); sub(/[ ]*#.*$/, "", s); if (buf == "" && s ~ /^[ \t]*$/) next
+        if (buf == "") { start = NR; buf = s } else buf = buf " " s; n++
+        for (i = 1; i <= length(s); i++) { c = substr(s, i, 1)
+          if (c == "\\" && q) { i++; continue }
+          if (c == "\"") q = !q; else if (!q && c == "(") d++; else if (!q && c == ")") d-- }
+        if (d <= 0 || n >= 100) { print f "\t" start "\t" buf; buf = ""; d = 0; q = 0; n = 0 } }
+      END { if (buf != "") print f "\t" start "\t" buf }'
+  done
+}
+
+# rs_auth - reads rs_lines output; prints "log<TAB>FILE:LINE" for a rule whose selector logs facility authpriv (by
+# name or with *) or names facility auth, at a priority that includes info (*, debug, info, =info; login records are
+# info messages), with an action other than discard (a later selector of the same rule with .none, .! or a priority
+# above info removes it), and "filter<TAB>FILE:LINE" for a script or property filter that names auth, authpriv or
+# sshd (these are not evaluated)
+rs_auth() {
+  awk -F'\t' '
+    { t = $3; sub(/^[ \t]+/, "", t); low = tolower(t) }
+    low ~ /^(\$|module|input|global|template|include|main_queue|ruleset|parser|timezone|lookup_table|set[ \t]|unset[ \t]|call[ \t]|reset[ \t]|stop|\}|\{)/ { next }
+    low ~ /^(if[ \t(]|:)/ || low ~ /prifilt[ \t]*\(|\$syslogfacility/ { if (low ~ /auth|sshd/) print "filter\t" $1 ":" $2; next }
+    {
+      sel = low; sub(/[ \t].*$/, "", sel); act = substr(low, length(sel) + 1); sub(/^[ \t]+/, "", act)
+      n = split(sel, part, ";"); ap = 0; au = 0
+      for (i = 1; i <= n; i++) {
+        if (part[i] !~ /^[a-z0-9*,]+\.(!=|!|=)?[a-z*]+$/) next
+        fl = part[i]; sub(/\..*$/, "", fl); pr = part[i]; sub(/^[^.]*\./, "", pr)
+        neg = (pr !~ /^(\*|debug|info|=info)$/)
+        m = split(fl, fa, ",")
+        for (j = 1; j <= m; j++) {
+          if (fa[j] == "authpriv" || fa[j] == "*") ap = !neg
+          if (fa[j] == "auth" || (fa[j] == "*" && neg)) au = !neg
+        }
+      }
+      if (act == "" || act == "~" || act == "stop" || act ~ /omdiscard/) next
+      if (ap || au) print "log\t" $1 ":" $2
+    }'
+}
+
+# ng_files - /etc/syslog-ng/syslog-ng.conf, then the files that its @include lines name (relative to
+# /etc/syslog-ng, globs in sorted order, a directory as all files in it)
+ng_files() {
+  local f=/etc/syslog-ng/syslog-ng.conf p g h
+  [ -f "$f" ] && [ -r "$f" ] || return 0
+  printf '%s\n' "$f"
+  for p in $(conf "$f" | sed -nE 's/^[[:space:]]*@include[[:space:]]+"([^"]+)".*/\1/p'); do
+    case "$p" in /*) ;; *) p="/etc/syslog-ng/$p" ;; esac
+    for g in $p; do
+      if [ -d "$g" ]; then for h in "$g"/*; do [ -f "$h" ] && printf '%s\n' "$h"; done; elif [ -f "$g" ]; then printf '%s\n' "$g"; fi
+    done
+  done
+}
+
+# ng_auth - reads syslog-ng configuration text; prints "log" when a log path selects facility auth or authpriv: a
+# log statement that uses a filter whose facility() names one of them (not after "not"), an inline filter of that
+# kind, or a log statement without any filter (it takes every message)
+ng_auth() {
+  awk '
+    { gsub(/\t/, " "); txt = txt " " $0 }
+    function posfac(b,   r) {
+      while (match(b, /facility[ ]*\([^)]*\)/)) {
+        r = substr(b, 1, RSTART - 1)
+        if (substr(b, RSTART, RLENGTH) ~ /auth/ && r !~ /not[ ]*$/ && r !~ /not[ ]*\([ ]*$/) return 1
+        b = substr(b, RSTART + RLENGTH)
+      }
+      return 0
+    }
+    END {
+      s = txt
+      while (match(s, /filter[ ]+[A-Za-z0-9_]+[ ]*\{[^}]*\}/)) {
+        f = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
+        nm = f; sub(/^filter[ ]+/, "", nm); sub(/[ {].*$/, "", nm)
+        if (posfac(f)) pos[nm] = 1
+      }
+      s = txt
+      while (match(s, /(^|[^A-Za-z0-9_])log[ ]*\{/)) {
+        s = substr(s, RSTART + RLENGTH); dep = 1; body = ""
+        for (i = 1; i <= length(s) && dep > 0; i++) { c = substr(s, i, 1); if (c == "{") dep++; else if (c == "}") dep--; if (dep > 0) body = body c }
+        s = substr(s, i)
+        if (body !~ /filter/) { print "log"; exit }
+        if (posfac(body)) { print "log"; exit }
+        b = body
+        while (match(b, /filter[ ]*\([ ]*[A-Za-z0-9_]+[ ]*\)/)) {
+          nm = substr(b, RSTART, RLENGTH); b = substr(b, RSTART + RLENGTH); sub(/^filter[ ]*\([ ]*/, "", nm); sub(/[ )].*$/, "", nm)
+          if (nm in pos) { print "log"; exit }
+        }
+      }
+    }'
+}
+# U-66: syslog processes and units; rsyslog and syslog-ng rules (redacted) of the files that the main file includes
+# (rs_files, ng_files) and whether a rule logs authentication messages (rs_auth, ng_auth); journald Storage=
 c_U-66() {
   local active="" rules
   proc_running rsyslogd && active=rsyslog; proc_running syslog-ng && active="${active:+$active }syslog-ng"
   [ -n "$active" ] || { [ -n "$(unit_state rsyslog.service)" ] && active="rsyslog(enabled)"; }
   # statements continued over several lines are joined first, so that their parameters are filtered and redacted whole
-  rules="$( { conf /etc/rsyslog.conf; for f in /etc/rsyslog.d/*.conf; do conf "$f"; done; } 2>/dev/null | join_stmts | grep -Ev '^[[:space:]]*(\$|module|input|global|template|include)' )"
+  # only the files that rsyslog.conf includes are read; a file under /etc/rsyslog.d that no include names is not
+  local rsf="" f lines; rsf="$(rs_files /etc/rsyslog.conf)"
+  [ -n "$rsf" ] && ev "rsyslog files read: $(printf '%s\n' "$rsf" | tr '\n' ' ')"
+  for f in /etc/rsyslog.d/*.conf; do [ -f "$f" ] && ! printf '%s\n' "$rsf" | grep -qxF -- "$f" && ev "$f: not included by rsyslog.conf, not counted"; done
+  lines="$(printf '%s\n' "$rsf" | while IFS= read -r f; do [ -n "$f" ] && rs_lines "$f"; done)"
+  rules="$(printf '%s\n' "$lines" | cut -f3- | grep -Ev '^[[:space:]]*(\$|module|input|global|template|include)' )"
   printf '%s\n' "$rules" | sed '/^$/d' | head -n 30 | redact | ev_lines
-  local ng=""
+  local ng="" ngf=""
   if [ -r /etc/syslog-ng/syslog-ng.conf ]; then
-    ng="$( { conf /etc/syslog-ng/syslog-ng.conf; for f in /etc/syslog-ng/conf.d/*.conf; do conf "$f"; done; } 2>/dev/null )"
+    ngf="$(ng_files)"
+    ng="$(printf '%s\n' "$ngf" | while IFS= read -r f; do [ -n "$f" ] && conf "$f"; done 2>/dev/null)"
     printf '%s\n' "$ng" | grep -E 'facility\(|filter|log[[:space:]]*\{' | head -n 20 | redact | ev_lines
   fi
-  # journald Storage= from journald.conf and its drop-ins (the last one wins); auto keeps logs when /var/log/journal exists
-  local jp="" js; js="$( { conf /etc/systemd/journald.conf; for f in /usr/lib/systemd/journald.conf.d/*.conf /etc/systemd/journald.conf.d/*.conf; do conf "$f"; done; } 2>/dev/null | sed -n 's/^[[:space:]]*Storage[[:space:]]*=[[:space:]]*//p' | tail -n1)"
+  # journald Storage= from journald.conf, then the drop-ins in file name order over /etc, /run and /usr/lib (a name in
+  # an earlier directory hides the same name in a later one), as systemd reads them; the last value wins. auto keeps
+  # logs when /var/log/journal exists
+  local jp="" js d g jn="" jl=""
+  for d in /etc/systemd/journald.conf.d /run/systemd/journald.conf.d /usr/local/lib/systemd/journald.conf.d /usr/lib/systemd/journald.conf.d /lib/systemd/journald.conf.d; do
+    for g in "$d"/*.conf; do
+      [ -f "$g" ] || continue
+      case " $jn " in *" ${g##*/} "*) continue ;; esac
+      jn="$jn ${g##*/}"; jl="$jl${g##*/}"$'\t'"$g"$'\n'
+    done
+  done
+  js="$( { conf /etc/systemd/journald.conf; printf '%s' "$jl" | sort -t "$(printf '\t')" -k1,1 | cut -f2 | while IFS= read -r f; do conf "$f"; done; } 2>/dev/null | sed -n 's/^[[:space:]]*Storage[[:space:]]*=[[:space:]]*//p' | tail -n1)"
   case "$js" in persistent) jp=1 ;; ''|auto) [ -d /var/log/journal ] && jp=1 ;; esac
   ev "journald Storage=${js:-auto (default)}, persistent: ${jp:-no}"
   if [ -n "$active" ]; then
-    local authlog=""
-    printf '%s\n' "$rules" | grep -Eq '(auth|authpriv)[.,]' && authlog=1
-    case "$active" in *syslog-ng*) printf '%s\n' "$ng" | grep -Eq 'facility\([^)]*auth' && authlog=1 ;; esac
-    [ -n "$authlog" ] || { res FAIL "syslog runs but authentication events are not logged"; return; }
+    local authlog="" au fl
+    au="$(printf '%s\n' "$lines" | rs_auth)"
+    case "$active" in *rsyslog*) printf '%s\n' "$au" | grep -q '^log' && { authlog=1; ev "rule that logs authentication messages: $(printf '%s\n' "$au" | sed -n 's/^log\t//p' | head -n1)"; } ;; esac
+    case "$active" in *syslog-ng*) [ "$(printf '%s\n' "$ng" | ng_auth)" = log ] && authlog=1 ;; esac
+    if [ -z "$authlog" ]; then
+      fl="$(printf '%s\n' "$au" | sed -n 's/^filter\t//p' | head -n1)"
+      case "$active" in *rsyslog*) [ -n "$fl" ] && { res MANUAL "Authentication logging depends on a script filter at $fl; review it"; return; } ;; esac
+      res FAIL "syslog runs but no rule logs authentication messages (authpriv, or auth by name)"; return
+    fi
     res PASS "System logging is active ($active) with authentication logging; confirm the logging policy"; return
   fi
   [ -n "$jp" ] && { res PASS "journald keeps persistent logs; confirm the logging policy"; return; }

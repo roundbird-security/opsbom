@@ -7,6 +7,8 @@ U-49 MANUAL debian
 U-66 MANUAL
 X-02 FAIL
 X-03 MANUAL
+# journald (after services): a vendor journald drop-in later in file name order sets Storage=volatile
+U-66 MANUAL   # a later journald drop-in sets Storage=volatile
 # exim: exim without exiqgrep, a private key whose mode cannot be read
 U-46 MANUAL
 X-04 MANUAL
