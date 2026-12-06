@@ -15,7 +15,7 @@
 #                   (expect/harden-user.expect: MANUAL where the root run gives PASS)
 #   effective       per step of fixtures/effective.sh (order, forms, cond, pwq-dir, pwq-root, pwq-unknown, pwq-abort,
 #                   pwq-junk, pwq-enforcing, crack, crack-root, crack-args, utmp-member, utmp-dup, home-links,
-#                   ssh-lport, ssh-idle; upg on debian; pwq-mixed and crack-mixed on rhel), in a fresh container after
+#                   home-dir-link, ssh-lport, ssh-idle; upg on debian; pwq-mixed and crack-mixed on rhel), in a fresh container after
 #                   fixtures/harden.sh: a value written in one place and overridden in another, or in a place that the
 #                   installed library may not read, gives the status of expect/effective.expect for the items of the
 #                   step (effective_ids), and the run changes nothing outside its output directory. pwq-dir, pwq-root,
@@ -89,7 +89,8 @@ effective_ids() {
     upg:debian) echo U-12,U-30 ;;
     pwq-dir:*|pwq-root:*|pwq-unknown:*|pwq-abort:*|pwq-junk:*|pwq-enforcing:*|pwq-mixed:rhel|crack:*|crack-root:*|crack-args:*|crack-mixed:rhel) echo U-02 ;;
     utmp-member:*|utmp-dup:*) echo U-67 ;;
-    home-links:*) echo X-04 ;;
+    home-links:*) echo U-24,X-04 ;;
+    home-dir-link:*) echo X-04 ;;
     ssh-lport:*|ssh-idle:*) echo X-03 ;;
   esac
 }
@@ -416,7 +417,7 @@ if r['U-16']['status'] not in ('PASS', 'FAIL'): print(' U-16 is %s, want a resul
 
   # effective: fixtures/harden.sh, then one step of fixtures/effective.sh, each step in a fresh container
   for step in order forms cond upg pwq-dir pwq-root pwq-unknown pwq-abort pwq-junk pwq-enforcing pwq-mixed crack crack-root crack-args crack-mixed \
-           utmp-member utmp-dup home-links ssh-lport ssh-idle; do
+           utmp-member utmp-dup home-links home-dir-link ssh-lport ssh-idle; do
     ids="$(effective_ids "$step" "$fam")"; [ -n "$ids" ] || continue
     c="$(new_ctr "$img")"; rc=0; v=""; tags="$fam,$step"
     if docker exec "$c" bash /opt/fixtures/harden.sh >"$WORK/fixture.log" 2>&1 && docker exec "$c" bash /opt/fixtures/effective.sh "$step" >>"$WORK/fixture.log" 2>&1; then
@@ -428,7 +429,9 @@ if r['U-16']['status'] not in ('PASS', 'FAIL'): print(' U-16 is %s, want a resul
       outside="$(diff_outside "$c" "$WORK/snap" /posture-eff)"
       [ -z "$outside" ] || { rc=1; v="changed outside output: $outside"; }
       fetch "$c" /posture-eff
-      v="$v$(python3 -I "$HERE/validate_results.py" "$WORK/out" --catalog "$CATALOG" --only "$ids" --family "$tags" --expect "$HERE/expect/effective.expect")" || rc=1
+      # home-links: the owner and mode of a file behind a link (owned by root) are not recorded
+      fb=(); [ "$step" = home-links ] && fb=(--forbid 'owner=root')
+      v="$v$(python3 -I "$HERE/validate_results.py" "$WORK/out" --catalog "$CATALOG" --only "$ids" --family "$tags" --expect "$HERE/expect/effective.expect" ${fb[@]+"${fb[@]}"})" || rc=1
     else rc=1; v="fixture failed: $(tail -5 "$WORK/fixture.log")"; fi
     record "$base effective $step" "$rc" "$v"; finish "$c" "$rc"
   done

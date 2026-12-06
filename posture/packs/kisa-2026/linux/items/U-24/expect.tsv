@@ -1,3 +1,4 @@
 scenario	status	family	note
 harden-user	MANUAL	-	-
 weak	FAIL	-	-
+effective/home-links	MANUAL	home-links	a link in a home directory is not followed and not judged

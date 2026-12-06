@@ -3,4 +3,5 @@ guards/exim	MANUAL	-	-
 harden-user	MANUAL	-	-
 harden	PASS	-	-
 weak	FAIL	-	-
-effective/home-links	FAIL	home-links	a link to a certificate file that only root can reach is not read and stays counted
+effective/home-links	MANUAL	home-links	a link in a home directory is not followed and not judged
+effective/home-dir-link	MANUAL	home-dir-link	the files under a linked directory are not read and not judged

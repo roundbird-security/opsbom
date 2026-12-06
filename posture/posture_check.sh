@@ -163,8 +163,8 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|918ac6c329585b9dbf6560a53afaf9350702fcf25e97eaac878ee5b0f4a50423
-opsbom-x|1.0.0|baseline|Apache-2.0|5|201cbfec0292c97082820ec63e0f8a314409bfe799aee86817356ca6d8a65653'
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|5611bb2a9560ae900db566c04df31c4ba9e0a6a8ddbcf8f7efd44d6588925cbd
+opsbom-x|1.0.0|baseline|Apache-2.0|5|c9ec26153a2f93b30d443cfba7207b957fe663fbe17976a3b0175cb3bb24c561'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
 MAPPINGS=''
@@ -438,6 +438,11 @@ need_file() { [ -r "$1" ] && return 0; res MANUAL "$1 is not readable"; return 1
 mode_of() { stat -Lc '%a' "$1" 2>/dev/null; }
 owner_of() { stat -Lc '%U' "$1" 2>/dev/null; }
 group_of() { stat -Lc '%G' "$1" 2>/dev/null; }
+# lmode_of / lowner_of / lmeta PATH - as mode_of, owner_of and meta for the path itself (a symbolic link is not
+# followed). For paths that another account controls: following its link would report a file that it cannot read
+lmode_of() { stat -c '%a' -- "$1" 2>/dev/null; }
+lowner_of() { stat -c '%U' -- "$1" 2>/dev/null; }
+lmeta() { local s; s="$(stat -c 'mode=%a owner=%U group=%G' -- "$1" 2>/dev/null)" && [ -n "$s" ] || return 1; printf '%s %s\n' "$(esc_name "$1")" "$s"; }
 # mode_within FILE MAX: no permission bit outside octal MAX (special bits count)
 mode_within() { local m; m="$(mode_of "$1")" || return 2; [ -n "$m" ] || return 2; [ $(( 8#$m & ~8#$2 & 8#7777 )) -eq 0 ]; }
 # other_writable / group_writable PATH - the write bit for others / for the group is set (false when unreadable)
@@ -1921,20 +1926,24 @@ c_U-23() {
 }
 
 # U-24: owner and mode of environment files (.profile, .bashrc, .netrc and others) in each home directory of
-# /etc/passwd
+# /etc/passwd. A symbolic link is not followed and not judged: root would report a file that the account cannot read
 c_U-24() {
   need_file /etc/passwd || return
-  local bad="" n uid g h s f
+  local bad="" links="" n uid g h s f o m
   while IFS=: read -r n uid g h s; do
     [ -d "$h" ] && [ "$h" != / ] || continue
     for f in .profile .bashrc .bash_profile .bash_login .bash_logout .kshrc .cshrc .login .exrc .netrc .zshrc .zprofile; do
+      [ -L "$h/$f" ] && { links="$links
+$(esc_name "$h/$f"): symbolic link, not followed"; continue; }
       [ -f "$h/$f" ] || continue
-      o="$(owner_of "$h/$f")"
-      if { [ "$o" != root ] && [ "$o" != "$n" ]; } || other_writable "$h/$f" || group_writable "$h/$f"; then bad="$bad
-$(meta "$h/$f")"; fi
+      o="$(lowner_of "$h/$f")"; m="$(lmode_of "$h/$f")"
+      if { [ "$o" != root ] && [ "$o" != "$n" ]; } || { [ -n "$m" ] && [ $(( 8#$m & 8#022 )) -ne 0 ]; }; then bad="$bad
+$(lmeta "$h/$f")"; fi
     done
   done < <(passwd_rows)
-  if [ -n "$bad" ]; then printf '%s\n' "$bad" | sed '/^$/d' | ev_lines; res FAIL "Environment files writable by others or owned by another account"; return; fi
+  printf '%s\n%s\n' "$bad" "$links" | sed '/^$/d' | ev_lines
+  [ -n "$bad" ] && { res FAIL "Environment files writable by others or owned by another account"; return; }
+  [ -n "$links" ] && { res MANUAL "Some environment files are symbolic links, which are not followed"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the readable home directories; other accounts' files need root to check"; return; }
   res PASS "Environment files are owned by root or the account and not writable by others"
 }
@@ -3331,30 +3340,39 @@ pem_certs_only() {
 }
 # X-04: mode of private keys and credential files in the home directories of /etc/passwd; a .pem file readable by
 # others that holds certificates only (pem_certs_only, read as the account's own file) is public and not counted.
-# Evidence: the files counted first, then the files whose mode was not read, then one line for the certificate files
+# A symbolic link in a home directory (the file or one of the directories .ssh, .aws, .docker, .kube) is not followed
+# and not judged: root would report a file that the account cannot read.
+# Evidence: the files counted first, then the files whose mode was not read and the links, then one line for the
+# certificate files
 c_X-04() {
   need_file /etc/passwd || return
-  local bad="" n uid g h s f m unread="" certs="" nc=0
+  local bad="" n uid g h s d f m unread="" links="" certs="" nc=0
   while IFS=: read -r n uid g h s; do
     [ -d "$h" ] && [ "$h" != / ] || continue
+    for d in .ssh .aws .docker .kube; do [ -L "$h/$d" ] && links="$links
+$(esc_name "$h/$d"): symbolic link, not followed"; done
     for f in "$h"/.ssh/id_* "$h"/.ssh/*.pem "$h"/.aws/credentials "$h"/.docker/config.json "$h"/.netrc "$h"/.git-credentials "$h"/.pgpass "$h"/.kube/config; do
-      [ -f "$f" ] || continue
       case "$f" in *.pub) continue ;; esac
-      m="$(mode_of "$f")"; [ -n "$m" ] || { unread="$unread
+      d="${f#"$h"/}"; case "$d" in */*) [ -L "$h/${d%%/*}" ] && continue ;; esac
+      [ -L "$f" ] && { links="$links
+$(esc_name "$f"): symbolic link, not followed"; continue; }
+      [ -f "$f" ] || continue
+      m="$(lmode_of "$f")"; [ -n "$m" ] || { unread="$unread
 $(esc_name "$f"): mode not readable"; continue; }
       [ $(( 8#$m & 8#044 )) -ne 0 ] || continue
       case "$f" in *.pem) if pem_certs_only "$f" "$uid"; then nc=$((nc + 1)); [ "$nc" -le 3 ] && certs="$certs, $(esc_name "$f")"; continue; fi ;; esac
       bad="$bad
-$(meta "$f")"
+$(lmeta "$f")"
     done
   done < <(passwd_rows)
   printf '%s\n' "$bad" | sed '/^$/d' | ev_lines
-  printf '%s\n' "$unread" | sed '/^$/d' | head -n 20 | ev_lines
+  printf '%s\n%s\n' "$unread" "$links" | sed '/^$/d' | head -n 20 | ev_lines
   [ "$nc" -gt 0 ] && ev "certificate-only .pem files readable by others, not counted: $nc (${certs#, }$([ "$nc" -gt 3 ] && echo ', ...'))"
   [ "$IS_ROOT" = 1 ] || ev "only readable home directories were checked (run as root for all)"
   [ -n "$bad" ] && { res FAIL "Private keys or credential files are readable by group or others"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the readable home directories; other accounts' files need root to check"; return; }
   [ -n "$unread" ] && { res MANUAL "The mode of some private key or credential files could not be read"; return; }
+  [ -n "$links" ] && { res MANUAL "Some private key or credential paths are symbolic links, which are not followed"; return; }
   res PASS "Private keys and credential files are private to their owner"
 }
 # X-05: sockets listening on all interfaces and their owning processes (port snapshot)

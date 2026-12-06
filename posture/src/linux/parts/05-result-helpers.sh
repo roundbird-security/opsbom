@@ -84,6 +84,11 @@ need_file() { [ -r "$1" ] && return 0; res MANUAL "$1 is not readable"; return 1
 mode_of() { stat -Lc '%a' "$1" 2>/dev/null; }
 owner_of() { stat -Lc '%U' "$1" 2>/dev/null; }
 group_of() { stat -Lc '%G' "$1" 2>/dev/null; }
+# lmode_of / lowner_of / lmeta PATH - as mode_of, owner_of and meta for the path itself (a symbolic link is not
+# followed). For paths that another account controls: following its link would report a file that it cannot read
+lmode_of() { stat -c '%a' -- "$1" 2>/dev/null; }
+lowner_of() { stat -c '%U' -- "$1" 2>/dev/null; }
+lmeta() { local s; s="$(stat -c 'mode=%a owner=%U group=%G' -- "$1" 2>/dev/null)" && [ -n "$s" ] || return 1; printf '%s %s\n' "$(esc_name "$1")" "$s"; }
 # mode_within FILE MAX: no permission bit outside octal MAX (special bits count)
 mode_within() { local m; m="$(mode_of "$1")" || return 2; [ -n "$m" ] || return 2; [ $(( 8#$m & ~8#$2 & 8#7777 )) -eq 0 ]; }
 # other_writable / group_writable PATH - the write bit for others / for the group is set (false when unreadable)

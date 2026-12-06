@@ -48,7 +48,9 @@
 -- utmp-dup
 # utmp-dup: a second group named utmp with a member, and wtmp given its gid
 -- home-links
-# home-links: a link in a home directory to a certificate file that only root can reach
+# home-links: links in a home directory to files that only root can reach
+-- home-dir-link
+# home-dir-link: a credential directory in a home is a link to a directory that only root can reach
 -- ssh-lport
 # ssh-lport: Match LocalPort 2222 (a listening port) turns PasswordAuthentication on
 -- ssh-idle

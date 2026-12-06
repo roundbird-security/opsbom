@@ -6,7 +6,7 @@
 # place the checker used to read still does (expect/effective.expect). Runs only inside a test container (refuses to
 # run elsewhere: /.dockerenv missing).
 # Usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|
-#   utmp-member|utmp-dup|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|home-links|ssh-lport|ssh-idle
+#   utmp-member|utmp-dup|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|home-links|home-dir-link|ssh-lport|ssh-idle
 #   (run as root by tests/run-tests.sh with docker exec, in a fresh container after fixtures/harden.sh;
 #   tests/run-tests.sh selects the items of each step per family)
 #   order  a file read later wins: TMOUT=0 after TMOUT=600 (U-12); umask 002 for uid > 199 in an && list (U-30);
@@ -43,8 +43,11 @@
 #                FAIL, rhel: each stack is judged, and the pam_cracklib stack has no values)
 #   utmp-member  the account tester becomes a member of the group utmp (U-67: FAIL, wtmp and btmp stay 664 and 660)
 #   utmp-dup     a second group named utmp with the member tester, and wtmp given its gid (U-67: FAIL)
-#   home-links   a link in tester's ~/.ssh to a certificate file that only root can reach (a directory of mode 700):
-#                the checker does not read it as root, so the file stays counted (X-04: FAIL)
+#   home-links   links in tester's home to files that only root can reach (a directory of mode 700): ~/.ssh/probe.pem
+#                to a certificate file of mode 644, ~/.bashrc to a file of mode 644 owned by root; the checker does
+#                not follow them (X-04 and U-24: MANUAL, and no owner or mode of a target in the output)
+#   home-dir-link  tester's ~/.kube as a link to a directory that only root can reach, with a config of mode 600
+#                (X-04: MANUAL, not PASS)
 #   ssh-lport    sshd listens on 22 and 2222, and Match LocalPort 2222 turns PasswordAuthentication on; plain sshd -T
 #                fails on such a block (X-03: FAIL)
 #   ssh-idle     the same block for port 2223, where sshd does not listen (X-03 stays PASS)
@@ -130,7 +133,13 @@ case "${1:-}" in
     mkdir -p /root/posture-private && chmod 700 /root/posture-private
     printf -- '-----%s CERTIFICATE-----\nQUJD\n-----%s CERTIFICATE-----\n' BEGIN END > /root/posture-private/only.pem
     chmod 644 /root/posture-private/only.pem
-    ln -sfn /root/posture-private/only.pem /home/tester/.ssh/probe.pem && chown -h tester:tester /home/tester/.ssh/probe.pem ;;
-  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|utmp-member|utmp-dup|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|home-links|ssh-lport|ssh-idle" >&2; exit 2 ;;
+    ln -sfn /root/posture-private/only.pem /home/tester/.ssh/probe.pem && chown -h tester:tester /home/tester/.ssh/probe.pem
+    echo 'umask 027' > /root/posture-private/env.sh && chmod 644 /root/posture-private/env.sh
+    rm -f /home/tester/.bashrc && ln -s /root/posture-private/env.sh /home/tester/.bashrc && chown -h tester:tester /home/tester/.bashrc ;;
+  home-dir-link)
+    mkdir -p /root/posture-private/kube && chmod 700 /root/posture-private /root/posture-private/kube
+    echo 'apiVersion: v1' > /root/posture-private/kube/config && chmod 600 /root/posture-private/kube/config
+    rm -rf /home/tester/.kube && ln -s /root/posture-private/kube /home/tester/.kube && chown -h tester:tester /home/tester/.kube ;;
+  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|utmp-member|utmp-dup|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed|home-links|home-dir-link|ssh-lport|ssh-idle" >&2; exit 2 ;;
 esac
 exit 0
