@@ -662,7 +662,7 @@ def main():
             write_cdx(out, runs, rows, items, controls)
     except OSError as e:
         sys.exit(f"cannot write the report to {out}: {e}")
-    print(f"{len(runs)} hosts, {len(rows)} items -> {out}")
+    print(f"{len(runs)} host{'' if len(runs) == 1 else 's'}, {len(rows)} item{'' if len(rows) == 1 else 's'} -> {out}")
 
 
 if __name__ == "__main__":
