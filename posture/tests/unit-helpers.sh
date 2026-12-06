@@ -8,7 +8,7 @@
 # negation, repeated sourcing, bounds on hostile input), rsyslog includes and selector lists and syslog-ng log paths
 # (U-66), the evidence limit of results.json, the reading of pwquality files and the libpwquality versions that apply
 # them (U-02), the modes of /var/log files with the group utmp (U-67), PEM files with certificates only (X-04), the
-# single checked open of files in home directories (read_own).
+# single checked open of files in home directories (read_own), a .rhosts replaced by a link after its check (U-27).
 # Usage: bash tests/unit-helpers.sh   (POSTURE_CHECK_SH=FILE tests another copy of the checker; needs bash, awk,
 # mkfifo and timeout, no docker). Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
 # shellcheck disable=SC2034  # variables are read by the functions taken from the checker
@@ -497,6 +497,18 @@ User alice LocalPort 2223|no
 User alice LocalPort 22|some
 Foo bar|unknown
 CASES
+fi
+
+# U-27: a .rhosts that passes the regular-file check and is then replaced by a link (home_file answers yes, as if the
+# swap came right after it). The evidence holds the owner and mode of the link, not of its target (here a file of mode
+# 600 owned by the account that runs this test), and the link's mode gives FAIL
+if have c_U-27 home_file meta owner_of mode_of mode_within esc_name conf read_own need_file; then
+  for f in lmeta lowner_of lmode_of; do d="$(fn "$f")"; [ -n "$d" ] && eval "$d"; done
+  mkdir -p "$T/u27home" && echo '+ +' > "$T/u27target" && chmod 600 "$T/u27target" && ln -s "$T/u27target" "$T/u27home/.rhosts"
+  u27() ( : > "$EV_FILE"; home_file() { return 0; }; rservices_on() { return 0; }; svc_unsure() { return 1; }
+          passwd_rows() { printf '%s:%s:%s:%s:/bin/bash\n' "$(id -un)" "$(id -u)" "$(id -g)" "$T/u27home"; }
+          R_STATUS=""; IS_ROOT=1; WORK_DIR="$T"; c_U-27 >/dev/null; echo "$R_STATUS $(grep -c 'mode=600' "$EV_FILE")" )
+  ok "U-27 .rhosts swapped for a link (status, evidence lines with the target's mode)" "$(u27)" "FAIL 0"
 fi
 
 [ "$fail" = 0 ] && echo "helper unit cases ok"

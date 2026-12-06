@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|5611bb2a9560ae900db566c04df31c4ba9e0a6a8ddbcf8f7efd44d6588925cbd
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|5db2ca4da6e020423cd4f9bed913d1cb5a095799edeeb76f634623d37bdf5044
 opsbom-x|1.0.0|baseline|Apache-2.0|5|c9ec26153a2f93b30d443cfba7207b957fe663fbe17976a3b0175cb3bb24c561'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -1976,20 +1976,21 @@ c_U-26() {
 rservices_on() { svc_on "rlogin.socket rsh.socket rexec.socket" "in.rlogind in.rshd in.rexecd rlogind rshd rexecd" "tcp/512 tcp/513 tcp/514" || inetd_on login shell exec rlogin rsh rexec; }
 
 # U-27: owner, mode and '+' entries of /etc/hosts.equiv and each account's .rhosts (read with read_own: a file of root
-# or the account only, no link followed); r-service state
+# or the account only, no link followed; owner and mode of a .rhosts are read from the path itself, so that a link
+# swapped in after the check reports the link, not its target); r-service state
 c_U-27() {
   need_file /etc/passwd || return
-  local files="" bad="" unread="" f n uid g h s p who
+  local files="" bad="" unread="" f n uid g h s p who o m
   [ -e /etc/hosts.equiv ] && files="/etc/hosts.equiv:0:root"
   while IFS=: read -r n uid g h s; do { [ -e "$h/.rhosts" ] || [ -L "$h/.rhosts" ]; } && files="$files $h/.rhosts:$uid:$n"; done < <(passwd_rows)
   for f in $files; do
     who="${f##*:}"; p="${f%:*}"; uid="${p##*:}"; p="${p%:*}"
     # .rhosts in a home: a regular file only, a symbolic link is not followed
     if [ "$p" != /etc/hosts.equiv ] && ! home_file "$p"; then ev "$p: not a regular file, not read"; unread="$unread $p"; continue; fi
-    ev "$(meta "$p")"
-    o="$(owner_of "$p")"
+    if [ "$p" = /etc/hosts.equiv ]; then ev "$(meta "$p")"; o="$(owner_of "$p")"; m="$(mode_of "$p")"
+    else ev "$(lmeta "$p")"; o="$(lowner_of "$p")"; m="$(lmode_of "$p")"; fi
     { [ "$o" = root ] || [ "$o" = "$who" ]; } || bad="$bad $p(owner)"
-    mode_within "$p" 600 || bad="$bad $p(mode)"
+    { [ -n "$m" ] && [ $(( 8#$m & ~8#600 & 8#7777 )) -eq 0 ]; } || bad="$bad $p(mode)"
     [ -r "$p" ] || { unread="$unread $p"; continue; }
     if [ "$p" = /etc/hosts.equiv ]; then conf "$p" > "$WORK_DIR/u27.tmp"
     else read_own "$p" 1048576 "0 $uid" "$WORK_DIR/u27.tmp" || { ev "$p: not read (changed, or not a file of root or the account)"; unread="$unread $p"; continue; }; fi
