@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-W-35	M	service	1	SVC-CONFIG	M	Remove unneeded ODBC/OLE-DB data sources	불필요한 ODBC/OLE-DB 데이터 소스와 드라이브 제거	시스템 DSN에 쓰지 않는 데이터 원본이 남아 있지 않음	DSN 목록으로 담당자 확인	그 데이터 소스를 쓰는 응용프로그램의 DB 연결이 끊김	win-server
+W-35	M	service	1	SVC-CONFIG	M	Remove unneeded ODBC/OLE-DB data sources	불필요한 ODBC/OLE-DB 데이터 소스와 드라이브 제거	시스템 DSN에 사용하지 않는 데이터 원본이 남아 있지 않음	DSN 목록으로 담당자 확인	삭제한 데이터 원본을 사용하던 응용프로그램의 DB 연결이 실패	win-server

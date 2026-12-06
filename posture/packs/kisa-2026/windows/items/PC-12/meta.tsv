@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-PC-12	M	security	0	CRED-PROTECT	M	Windows automatic logon	Windows 자동 로그인 점검	자동 로그인 값(AutoAdminLogon)이 꺼져 있음	AutoAdminLogon이 꺼져 있어도 저장된 비밀번호 값(DefaultPassword)이 남아 있으면 삭제가 필요해 수동 확인. 값 자체는 결과에 기록하지 않으며 적용 도구도 이 값을 지우지 않음	자동 로그온에 기대는 전용 단말·키오스크가 멈춤	win-pc
+PC-12	M	security	0	CRED-PROTECT	M	Windows automatic logon	Windows 자동 로그인 점검	자동 로그인 값(AutoAdminLogon)이 비활성화되어 있음	AutoAdminLogon이 비활성화되어 있어도 저장된 비밀번호 값(DefaultPassword)이 남아 있으면 삭제가 필요해 수동 확인. 값 자체는 결과에 기록하지 않음	자동 로그온에 의존하는 전용 단말과 키오스크가 동작하지 않음	win-pc

@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-39	H	service	1	SVC-SHARED-INFRA	H	Unnecessary NFS services disabled	불필요한 NFS 서비스 비활성화	업무에 필요하지 않은 NFS 서버 비활성	NAS(NFS 서버)는 업무 필요 여부를 확인해 판단	NFS 공유를 쓰는 클라이언트 전체에 영향	-
+U-39	H	service	1	SVC-SHARED-INFRA	H	Unnecessary NFS services disabled	불필요한 NFS 서비스 비활성화	업무에 필요하지 않은 NFS 서버 비활성	NAS(NFS 서버)는 업무 필요 여부를 확인해 판단	NFS 공유를 사용하는 클라이언트 전체에 영향	-

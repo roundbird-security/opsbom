@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-27	H	file	0	CRED-PROTECT	M	.rhosts and hosts.equiv	$HOME/.rhosts, hosts.equiv 사용 금지	r 계열 서비스 미사용, 사용 시 hosts.equiv·.rhosts 권한 600 이하이고 + 설정(줄 시작 또는 필드)이 없음		hosts.equiv·.rhosts의 + 설정을 제거하면 rsh·rlogin·lpd가 신뢰하는 호스트와 사용자가 바뀌어, 지정하지 않은 호스트·사용자의 접속이 거부됨(U-36과 함께 판단)	-
+U-27	H	file	0	CRED-PROTECT	M	.rhosts and hosts.equiv	$HOME/.rhosts, hosts.equiv 사용 금지	r 계열 서비스 미사용, 사용 시 hosts.equiv·.rhosts 권한 600 이하이고 + 설정(줄 시작 또는 필드)이 없음		hosts.equiv·.rhosts의 + 설정을 제거하면 rsh, rlogin, lpd가 신뢰하는 호스트와 사용자가 변경되어, 지정하지 않은 호스트와 사용자의 접속이 거부됨(U-36과 함께 판단)	-

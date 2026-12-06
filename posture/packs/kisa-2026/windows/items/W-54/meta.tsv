@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-W-54	M	security	0	SVC-CONFIG	H	DoS protection registry settings	Dos 공격 방어 레지스트리 설정	TCP/IP 보호 값 4개: SynAttackProtect≥1, EnableDeadGWDetect=0, KeepAliveTime=300000, NoNameReleaseOnDemand=1	SynAttackProtect는 Windows 2008 이후 OS가 무시하는 값으로 기록만 함	TCP/IP 동작이 바뀌고 반영에 재부팅이 필요	win-server
+W-54	M	security	0	SVC-CONFIG	H	DoS protection registry settings	Dos 공격 방어 레지스트리 설정	TCP/IP 보호 값 4개: SynAttackProtect≥1, EnableDeadGWDetect=0, KeepAliveTime=300000, NoNameReleaseOnDemand=1	SynAttackProtect는 Windows 2008 이후 OS가 무시하는 값으로 기록만 함	TCP/IP 동작이 변경되고 반영에 재부팅이 필요	win-server

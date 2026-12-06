@@ -27,7 +27,7 @@ the hosts, pack and reference columns in findings.csv, a line per item and a lis
 tool.build.official false in report.html, and hexamind:posture: properties and std:pack: standards in
 posture.cdx.json. For results of release 1.0.0, matrix.csv, findings.csv and posture.cdx.json (apart from its
 serial number and time stamp) are identical to those of the report tool of release 1.0.0; report.html differs
-from it in one sentence, the description of the apply bundles.
+from it in wording only.
 The output directory is created with mode 700 and the files are owner-only (umask 077): they hold
 host evidence. Text from result files is HTML-escaped, and CSV cells that a spreadsheet would read
 as a formula are prefixed with an apostrophe.
@@ -57,9 +57,9 @@ SEVERITY_KO = {"H": "상", "M": "중", "L": "하"}
 RISK_KO = {"L": "낮음", "M": "중간", "H": "높음"}
 # suggested procedure shown above each apply-risk group of FAIL items
 RISK_PROCEDURE = {
-    "L": "묶음 단위로 사전 승인하고, 설정 파일을 백업한 뒤 일괄 적용하고 재점검합니다.",
-    "M": "대상별 사용 여부를 확인하고 대표 서버에 먼저 적용해 확인한 뒤 확대합니다. 원복 절차를 준비합니다.",
-    "H": "영향 분석과 시험(시험 환경 또는 대표 1대)을 거쳐 작업 시간대·공지·롤백 계획·담당자 입회 아래 단계적으로 적용합니다.",
+    "L": "묶음 단위로 사전 승인합니다. 설정 파일을 백업한 뒤 일괄 적용하고 다시 점검합니다.",
+    "M": "대상별 사용 여부를 확인하고 원복 절차를 준비합니다. 대표 서버에 먼저 적용해 확인한 뒤 확대합니다.",
+    "H": "영향을 분석하고 시험 환경이나 대표 서버 1대에서 시험합니다. 작업 시간대, 사전 공지, 원복 계획, 담당자 입회를 정한 뒤 단계적으로 적용합니다.",
 }
 # check sets: written by RoundBird; the KISA guide is the reference, cited as an external reference
 GUIDE_REF = {"type": "documentation", "url": "https://www.kisa.or.kr/2060204/form?postSeq=22",
@@ -90,12 +90,12 @@ BASELINES = {
 # the pack whose items refer to the KISA guide: the KISA notice is shown only when a result belongs to it
 KISA_PACK = "kisa-2026"
 NOTICE_KO = ("이 보고서는 KISA 상세가이드를 참고한 자동 점검 스크립트(opsbom-posture)의 실행 결과입니다. "
-             "KISA 등 어느 기관이 발행·검토·보증한 것이 아니며, 법령·제도상의 취약점 분석·평가나 심사 결과가 아닙니다. "
-             "양호·취약은 자동 점검 결과를 뜻하고, 최종 판단은 운영 정책과 환경을 아는 담당자가 내립니다.")
+             "KISA를 비롯한 어느 기관도 이 보고서를 발행하거나 검토하거나 보증하지 않았으며, 법령이나 제도에 따른 취약점 분석·평가 또는 심사의 결과가 아닙니다. "
+             "양호와 취약은 자동 점검의 판정이며, 최종 판단은 운영 정책과 환경을 아는 담당자가 내립니다.")
 # notice of a report without a result of the KISA pack
 NOTICE_PLAIN_KO = ("이 보고서는 자동 점검 스크립트(opsbom-posture)의 실행 결과입니다. "
-                   "어느 기관이 발행·검토·보증한 것이 아니며, 법령·제도상의 취약점 분석·평가나 심사 결과가 아닙니다. "
-                   "양호·취약은 자동 점검 결과를 뜻하고, 최종 판단은 운영 정책과 환경을 아는 담당자가 내립니다.")
+                   "어느 기관도 이 보고서를 발행하거나 검토하거나 보증하지 않았으며, 법령이나 제도에 따른 취약점 분석·평가 또는 심사의 결과가 아닙니다. "
+                   "양호와 취약은 자동 점검의 판정이며, 최종 판단은 운영 정책과 환경을 아는 담당자가 내립니다.")
 CONFORMANCE_NOTE = "automated check result, not a determination under any law, regulation or evaluation scheme"
 # item id prefixes in report order
 ID_ORDER = ["U-", "X-", "W-", "PC-"]
@@ -423,8 +423,8 @@ def write_html(out, runs, rows, items, cats, title):
         p.append('<h2>점검 스크립트 빌드 정보</h2><p>다음 서버의 결과 파일에는 <code>tool.build.official</code> 값이 false로 기록되어 있습니다. '
                  '점검 스크립트 생성 도구(<code>tools/build_posture.py</code>)는 <code>packs/official.txt</code>의 점검 묶음 목록으로 '
                  'posture 디렉터리에 생성한 점검 스크립트에만 이 값을 true로 기록합니다. '
-                 '이 서버의 항목에는 <code>catalog/</code>의 한국어 항목 이름과 판단 기준을 표시하지 않고, 결과 파일에 기록된 항목 이름을 표시합니다. '
-                 '아래 표는 결과 파일에 기록된 점검 묶음의 ID, 버전, SHA-256입니다.</p>'
+                 '해당 서버의 항목은 <code>catalog/</code>의 한국어 항목 이름과 판단 기준 대신 결과 파일에 기록된 항목 이름으로 표시합니다. '
+                 '다음 표는 결과 파일에 기록된 점검 묶음의 ID, 버전, SHA-256입니다.</p>'
                  '<div class="scroll"><table><tr><th>서버</th><th>점검 묶음</th><th>버전</th><th>SHA-256</th></tr>')
         for r in custom:
             for b in build_of(r)["packs"] or [{"id": "-", "version": "-", "sha256": "-"}]:
@@ -442,16 +442,16 @@ def write_html(out, runs, rows, items, cats, title):
         if n:
             worst.append((-{"H": 3, "M": 2, "L": 1}.get(m["severity"], 0), -n, m["_anchor"], m, n))
     if worst:
-        p.append('<h3>취약 판정 항목 (중요도, 해당 서버 수 순)</h3><table><tr><th>항목</th><th>중요도</th><th>적용 위험</th><th>점검 항목</th><th class="num">취약 서버</th></tr>')
+        p.append('<h3>취약 판정 항목(중요도, 취약 서버 수 순)</h3><table><tr><th>항목</th><th>중요도</th><th>적용 위험</th><th>점검 항목</th><th class="num">취약 서버</th></tr>')
         for _, _, a, m, n in sorted(worst):
             t = catalog_text(items, m).get("title") or m["title"]
             p.append(f'<tr><td><a href="#{e(a)}">{e(m["_label"])}</a></td><td>{SEVERITY_KO.get(m["severity"], "")}</td><td>{RISK_KO.get(m["risk"], "")}</td><td>{e(t)}</td><td class="num">{n} / {len(hosts)}</td></tr>')
         p.append('</table>')
 
     # apply bundles: failing items grouped by the operational risk of their fix
-    p.append('<h2>적용 묶음</h2><p class="muted">취약 항목을 조치 적용 시 기존 앱·서비스에 미칠 영향(적용 위험)으로 나눈 묶음입니다. '
-             '적용 위험은 가이드의 중요도와 별개의 축이며, 설정 강화 항목을 운영 영향에 따라 단계로 나누는 일반적인 관행과 NIST SP 800-128 §3.2.2, '
-             'NIST SP 800-53 Rev.5 CM-3(2)·CM-4·SI-2를 참고해 정의한 자체 분류입니다.</p>')
+    p.append('<h2>적용 묶음</h2><p class="muted">취약 항목을 조치할 때 기존 응용프로그램과 서비스에 미치는 영향(적용 위험)에 따라 나눈 묶음입니다. '
+             '적용 위험은 가이드의 중요도와 별개인 자체 분류입니다. 설정 강화 항목을 운영 영향에 따라 단계별로 적용하는 일반적인 관행과 '
+             'NIST SP 800-128 §3.2.2, NIST SP 800-53 Rev.5의 CM-3(2), CM-4, SI-2를 참고해 정의했습니다.</p>')
     for rk in ("L", "M", "H"):
         tier = [(-{"H": 3, "M": 2, "L": 1}.get(m["severity"], 0), m["_anchor"], m, n) for (_, _, _, m, n) in worst if m["risk"] == rk]
         p.append(f'<h3>적용 위험 {RISK_KO[rk]} ({len(tier)}개 항목)</h3><p>{RISK_PROCEDURE[rk]}</p>')
@@ -478,9 +478,9 @@ def write_html(out, runs, rows, items, cats, title):
                  + "".join(f'<td class="num">{r["summary"].get(s, 0)}</td>' for s in STATUS_ORDER) + '</tr>')
     p.append('</table></div>')
     if any(not r["host"]["root"] for r in runs):
-        p.append('<p class="muted">일반 사용자 권한으로 점검한 서버는 root(Windows는 관리자) 권한이 필요한 항목이 수동 확인으로 표시됩니다.</p>')
+        p.append('<p class="muted">일반 사용자 권한으로 점검한 서버에서는 root(Windows는 관리자) 권한이 필요한 항목을 수동 확인으로 표시합니다.</p>')
     if any(r["host"].get("domainJoined") for r in runs):
-        p.append('<p class="muted">도메인에 가입된 Windows 서버는 그룹 정책이 로컬 설정보다 우선하므로, 조치는 그룹 정책에서 해야 합니다.</p>')
+        p.append('<p class="muted">도메인에 가입된 Windows 서버에서는 그룹 정책이 로컬 설정보다 우선하므로 조치를 그룹 정책에 적용해야 합니다.</p>')
 
     # matrix
     p.append('<h2>서버별 판정</h2><div class="scroll"><table><tr><th>항목</th><th>중요도</th><th>적용 위험</th><th>점검 항목</th>'
@@ -512,7 +512,7 @@ def write_html(out, runs, rows, items, cats, title):
         if c.get("risk_reason"):
             p.append(f'<div class="muted">적용 시 영향: {e(c["risk_reason"])}</div>')
         if m.get("policy"):
-            p.append('<div class="muted">기술 점검 결과와 함께 운영 정책 확인(인터뷰)이 필요한 항목입니다.</div>')
+            p.append('<div class="muted">기술 점검 결과와 함께 운영 정책을 면담으로 확인해야 하는 항목입니다.</div>')
         if m.get("pack") or m.get("refs"):
             p.append('<div class="muted">' + " · ".join(([f'점검 묶음 {e(m["pack"])}'] if m.get("pack") else [])
                                                         + ([f'참조 {e(refs_text(m))}'] if m.get("refs") else [])) + '</div>')
@@ -525,10 +525,10 @@ def write_html(out, runs, rows, items, cats, title):
                      + (f'<pre>{e(ev)}</pre>' if ev else '') + '</details>')
         p.append('</div>')
     p.append('<p class="muted">표시 기준: 양호=점검 기준에 맞는 설정을 확인함, 취약=점검 기준과 다른 설정을 확인함, '
-             '수동 확인=자동으로 정하지 못했거나 담당자 확인이 필요함, 해당 없음=해당 서비스를 쓰지 않음. '
-             + ('항목 U-01~U-67, W-01~W-64, PC-01~PC-18의 코드·항목 이름·중요도는 「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」'
-                '(과학기술정보통신부·한국인터넷진흥원)를 따르고, 판단 기준과 유의 사항 문구는 RoundBird가 작성했습니다. ' if kisa_guide else '')
-             + '적용 위험(낮음·중간·높음)은 조치 적용 시 운영 영향에 대한 자체 분류입니다.</p>')
+             '수동 확인=자동으로 판정하지 못했거나 담당자 확인이 필요함, 해당 없음=해당 서비스를 사용하지 않음. '
+             + ('항목 U-01~U-67, W-01~W-64, PC-01~PC-18의 코드, 항목 이름, 중요도는 「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」'
+                '(과학기술정보통신부, 한국인터넷진흥원)를 따릅니다. 판단 기준과 적용 시 유의 문구는 RoundBird가 작성했습니다. ' if kisa_guide else '')
+             + '적용 위험(낮음, 중간, 높음)은 조치를 적용할 때의 운영 영향을 나눈 자체 분류입니다.</p>')
     p.append(f'<p class="muted">{e(notice)}</p>')
     p.append('</main></body></html>')
     (out / "report.html").write_text("\n".join(p), encoding="utf-8", errors="replace")
@@ -642,10 +642,10 @@ def write_cdx(out, runs, rows, items, controls):
 def main():
     """Parse the arguments, read every result, then create the output directory and write the files."""
     ap = argparse.ArgumentParser(description="Combine opsbom-posture results into one report")
-    ap.add_argument("results", nargs="+")
-    ap.add_argument("-o", "--out")
-    ap.add_argument("--title", default="서버 보안 점검 결과")
-    ap.add_argument("--cdx", action="store_true")
+    ap.add_argument("results", nargs="+", help="results.json files, or directories searched for results.json")
+    ap.add_argument("-o", "--out", help="output directory, must not exist (default: ./posture-report-<UTC time>)")
+    ap.add_argument("--title", default="서버 보안 점검 결과", help="report title (default: %(default)s)")
+    ap.add_argument("--cdx", action="store_true", help="also write posture.cdx.json (CycloneDX 1.7)")
     a = ap.parse_args()
     os.umask(0o077)  # report files hold host evidence: owner only
     out = pathlib.Path(a.out or f"posture-report-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')}")

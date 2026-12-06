@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-PC-17	H	security	1	MEDIA	L	Removable media autorun protection	CD, DVD, USB 메모리 등과 같은 미디어의 자동 실행 방지 등 이동식 미디어에 대한 보안대책 수립	모든 드라이브의 자동 실행이 꺼져 있고 이동식 매체 관리 절차가 있음	제어판의 자동 실행 해제(사용자별 DisableAutoplay)만 된 경우 다른 사용자를 읽을 수 없어 수동 확인. 이동식 매체 관리 절차는 면담으로 확인	매체를 넣을 때 자동 실행만 되지 않음	win-pc
+PC-17	H	security	1	MEDIA	L	Removable media autorun protection	CD, DVD, USB 메모리 등과 같은 미디어의 자동 실행 방지 등 이동식 미디어에 대한 보안대책 수립	모든 드라이브의 자동 실행이 비활성화되어 있고 이동식 매체 관리 절차가 있음	제어판의 자동 실행 해제(사용자별 DisableAutoplay)만 된 경우 다른 사용자의 설정을 읽을 수 없어 수동 확인. 이동식 매체 관리 절차는 면담으로 확인	매체를 연결할 때 자동 실행만 되지 않음	win-pc

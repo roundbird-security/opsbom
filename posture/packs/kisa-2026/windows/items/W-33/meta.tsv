@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-W-33	L	service	0	SVC-CONFIG	L	Hide HTTP/FTP/SMTP banners	HTTP/FTP/SMTP 배너 차단	웹·FTP·SMTP 접속 응답에 제품 이름과 버전이 드러나지 않음	HTTP는 Server 헤더 제거(removeServerHeader)와 X-Powered-By 헤더를 판정. URL Rewrite 아웃바운드 규칙으로 Server 헤더를 바꾼 경우는 수동 확인	배너 문구만 바뀜	win-server
+W-33	L	service	0	SVC-CONFIG	L	Hide HTTP/FTP/SMTP banners	HTTP/FTP/SMTP 배너 차단	웹, FTP, SMTP 접속 응답에 제품 이름과 버전이 드러나지 않음	HTTP는 Server 헤더 제거(removeServerHeader)와 X-Powered-By 헤더를 판정. URL Rewrite 아웃바운드 규칙으로 Server 헤더를 변경한 경우는 수동 확인	배너 문구만 변경됨	win-server

@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-PC-01	H	account	0	AUTH-PW	L	Periodic password change	비밀번호의 주기적 변경	비밀번호를 90일 이내에 바꾸도록 설정		다음 비밀번호 변경부터 적용	win-pc
+PC-01	H	account	0	AUTH-PW	L	Periodic password change	비밀번호의 주기적 변경	비밀번호를 90일 이내에 변경하도록 설정		다음 비밀번호 변경부터 적용	win-pc

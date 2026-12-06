@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-W-47	L	security	0	AUTH-SESSION	L	Screen saver	화면 보호기 설정	화면 보호기를 쓰고 10분 이내에 시작하며 해제할 때 비밀번호를 요구	컴퓨터 비활성 한도(InactivityTimeoutSecs) 600초 이하면 양호. 아니면 로그온 중인 사용자의 화면 보호기 설정(정책 값 우선)으로 판정	입력 대기 중인 유휴 화면에만 적용	win-server
+W-47	L	security	0	AUTH-SESSION	L	Screen saver	화면 보호기 설정	화면 보호기를 사용하고 10분 이내에 시작하며 해제할 때 비밀번호를 요구	컴퓨터 비활성 한도(InactivityTimeoutSecs) 600초 이하면 양호. 아니면 로그온 중인 사용자의 화면 보호기 설정(정책 값 우선)으로 판정	입력 대기 중인 유휴 화면에만 적용	win-server

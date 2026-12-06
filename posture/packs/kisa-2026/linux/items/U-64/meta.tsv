@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-64	H	patch	1	PATCH	H	Security patches and supported OS	주기적 보안 패치 및 벤더 권고사항 적용	지원 중인 OS이며 보안 업데이트 대기 없음, 패치 정책에 따라 적용	지원 종료 기준은 유료 구독 없이 보안 업데이트를 받을 수 있는 마지막 날(Ubuntu 표준 지원, Debian LTS, RHEL 계열 유지보수 지원). 지원 종료 OS는 업그레이드 계획이 필요. 커널 갱신은 재부팅 후 반영	커널 갱신·재부팅·OS 업그레이드 포함(일반 보안 패키지만이면 중간)	-
+U-64	H	patch	1	PATCH	H	Security patches and supported OS	주기적 보안 패치 및 벤더 권고사항 적용	지원 중인 OS이며 보안 업데이트 대기 없음, 패치 정책에 따라 적용	지원 종료 기준은 유료 구독 없이 보안 업데이트를 받을 수 있는 마지막 날(Ubuntu 표준 지원, Debian LTS, RHEL 계열 유지보수 지원). 지원 종료 OS는 업그레이드 계획이 필요. 커널 갱신은 재부팅 후 반영	커널 갱신, 재부팅, OS 업그레이드 포함(일반 보안 패키지만 갱신하면 중간)	-

@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-60	M	service	0	SVC-SHARED-INFRA	M	SNMP community string strength	SNMP Community String 복잡성 설정	SNMP 커뮤니티 문자열이 기본값이 아니고 영문·숫자 10자 이상이거나 특수문자를 넣어 8자 이상	SNMP v3만 쓰면 비밀번호를 수집하지 않으므로 복잡도는 수동 확인	모니터링 시스템의 커뮤니티 값을 함께 변경	-
+U-60	M	service	0	SVC-SHARED-INFRA	M	SNMP community string strength	SNMP Community String 복잡성 설정	SNMP 커뮤니티 문자열이 기본값이 아니고 영문·숫자 10자 이상이거나 특수문자를 넣어 8자 이상	SNMP v3만 사용하면 비밀번호를 수집하지 않으므로 복잡도는 수동 확인	모니터링 시스템의 커뮤니티 값을 함께 변경	-

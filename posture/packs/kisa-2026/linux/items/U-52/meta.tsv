@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-52	M	service	0	SVC-LEGACY	M	Telnet disabled	Telnet 서비스 비활성화	Telnet을 쓰지 않음		Telnet으로 접속하던 장비·관리자 경로 전환 필요	-
+U-52	M	service	0	SVC-LEGACY	M	Telnet disabled	Telnet 서비스 비활성화	Telnet을 사용하지 않음		Telnet으로 접속하던 장비와 관리자의 접속 경로 전환 필요	-

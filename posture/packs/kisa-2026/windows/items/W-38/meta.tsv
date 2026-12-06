@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-W-38	H	patch	1	PATCH	H	Apply security patches and vendor advisories	주기적 보안 패치 및 벤더 권고사항 적용	패치 절차를 정해 두고 보안 업데이트를 정기적으로 확인·설치	최근 업데이트 설치일을 근거로 기록하고 절차는 면담으로 확인	Windows 누적 업데이트는 대부분 재부팅이 필요	win-server
+W-38	H	patch	1	PATCH	H	Apply security patches and vendor advisories	주기적 보안 패치 및 벤더 권고사항 적용	패치 절차를 정해 두고 보안 업데이트를 정기적으로 확인·설치	최근 업데이트 설치일을 증적으로 기록하고 절차는 면담으로 확인	Windows 누적 업데이트는 대부분 재부팅이 필요	win-server

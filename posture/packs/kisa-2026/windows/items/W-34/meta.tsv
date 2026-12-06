@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-W-34	M	service	0	SVC-LEGACY	M	Disable Telnet service	Telnet 서비스 비활성화	Telnet 서버를 쓰지 않음. 쓰는 경우 NTLM 방식만 허용	가이드 대상은 Windows 2012 이하이며 이후 OS에는 Telnet 서버가 없음	Telnet으로 접속하던 사용자가 다른 방식으로 전환해야 함	win-server
+W-34	M	service	0	SVC-LEGACY	M	Disable Telnet service	Telnet 서비스 비활성화	Telnet 서버를 사용하지 않음. 사용하는 경우 NTLM 방식만 허용	가이드 대상은 Windows 2012 이하이며 이후 OS에는 Telnet 서버가 없음	Telnet으로 접속하던 사용자가 다른 방식으로 전환해야 함	win-server

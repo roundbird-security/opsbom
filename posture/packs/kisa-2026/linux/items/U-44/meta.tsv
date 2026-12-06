@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-44	H	service	0	SVC-LEGACY	M	tftp and talk disabled	tftp, talk 서비스 비활성화	tftp, talk, ntalk 비활성		tftp는 네트워크 장비 설정 백업·PXE 부팅에 쓰일 수 있음	-
+U-44	H	service	0	SVC-LEGACY	M	tftp and talk disabled	tftp, talk 서비스 비활성화	tftp, talk, ntalk 비활성		tftp는 네트워크 장비 설정 백업이나 PXE 부팅에 사용될 수 있음	-

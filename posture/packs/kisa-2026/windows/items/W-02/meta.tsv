@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-W-02	H	account	0	ACCT-LIFECYCLE	M	Disable the Guest account	Guest 계정 비활성화	RID 501 계정이 사용 중지 상태		Guest로 익명 접근하던 공유·연동이 막힘	win-server
+W-02	H	account	0	ACCT-LIFECYCLE	M	Disable the Guest account	Guest 계정 비활성화	RID 501 계정이 사용 중지 상태		Guest로 익명 접근하던 공유와 연동이 차단됨	win-server

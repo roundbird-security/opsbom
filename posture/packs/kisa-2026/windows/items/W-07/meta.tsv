@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-W-07	M	account	0	ANON-ACCESS	M	Do not let Everyone permissions apply to anonymous users	Everyone 사용 권한을 익명 사용자에 적용	레지스트리 EveryoneIncludesAnonymous 값이 0		익명 접근에 기대던 구형 시스템 연동이 끊길 수 있음	win-server
+W-07	M	account	0	ANON-ACCESS	M	Do not let Everyone permissions apply to anonymous users	Everyone 사용 권한을 익명 사용자에 적용	레지스트리 EveryoneIncludesAnonymous 값이 0		익명 접근에 의존하던 구형 시스템 연동이 실패할 수 있음	win-server

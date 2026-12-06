@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-10	M	account	0	ACCT-UNIQUE	M	No duplicate UIDs	동일한 UID 금지	같은 UID를 쓰는 계정이 없음		UID 변경 시 파일 소유권 재정리 필요	-
+U-10	M	account	0	ACCT-UNIQUE	M	No duplicate UIDs	동일한 UID 금지	UID가 같은 계정이 없음		UID 변경 시 파일 소유권 재정리 필요	-

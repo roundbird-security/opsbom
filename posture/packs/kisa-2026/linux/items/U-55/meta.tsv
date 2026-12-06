@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-55	M	service	0	ACCT-LIFECYCLE	M	FTP account shell	FTP 계정 shell 제한	FTP 계정에 nologin 또는 false 셸 부여		FTP 계정의 로그인 셸을 바꾸면, PAM에서 pam_shells로 셸을 확인하는 FTP 서비스(vsftpd 등)가 해당 계정의 FTP 로그인을 거부함	-
+U-55	M	service	0	ACCT-LIFECYCLE	M	FTP account shell	FTP 계정 shell 제한	FTP 계정에 nologin 또는 false 셸 부여		FTP 계정의 로그인 셸을 변경하면, PAM에서 pam_shells로 셸을 확인하는 FTP 서비스(vsftpd 등)가 해당 계정의 FTP 로그인을 거부함	-

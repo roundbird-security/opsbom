@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-W-10	M	account	0	NOTICE	L	Do not display the last user name	마지막 사용자 이름 표시 안 함	로그인 화면에 직전 사용자 이름을 남기지 않도록 설정		로그온 화면 표시만 바뀜	win-server
+W-10	M	account	0	NOTICE	L	Do not display the last user name	마지막 사용자 이름 표시 안 함	로그인 화면에 직전 사용자 이름을 남기지 않도록 설정		로그온 화면 표시만 변경됨	win-server

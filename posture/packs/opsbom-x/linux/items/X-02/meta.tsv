@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-X-02	H	ext	0	NET-ACCESS	H	Container runtime API not exposed without TLS	컨테이너 API 원격 노출	Docker API를 TLS 검증 없이 TCP(2375 등)로 열지 않음		원격으로 Docker API를 쓰던 CI·도구 연결이 끊김	-
+X-02	H	ext	0	NET-ACCESS	H	Container runtime API not exposed without TLS	컨테이너 API 원격 노출	Docker API를 TLS 검증 없이 TCP(2375 등)로 열지 않음		원격으로 Docker API를 사용하던 CI와 도구의 연결이 실패	-

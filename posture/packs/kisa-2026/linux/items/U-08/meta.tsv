@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-08	M	account	1	PRIV-ADMIN	M	Minimal members in administrator groups	관리자 그룹에 최소한의 계정 포함	관리자 그룹(root, sudo, wheel 등)에 필요한 계정만 포함	docker 그룹도 사실상 관리자 권한이므로 함께 검토	관리자 그룹에서 뺀 계정의 운영 작업이 막힘	-
+U-08	M	account	1	PRIV-ADMIN	M	Minimal members in administrator groups	관리자 그룹에 최소한의 계정 포함	관리자 그룹(root, sudo, wheel 등)에 필요한 계정만 포함	docker 그룹도 사실상 관리자 권한이므로 함께 검토	관리자 그룹에서 제외한 계정은 운영 작업을 수행할 수 없음	-

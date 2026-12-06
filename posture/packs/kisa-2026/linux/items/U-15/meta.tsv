@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-15	H	file	0	FILE-HYGIENE	M	No files without an owner	파일 및 디렉터리 소유자 설정	소유자나 그룹이 없는 파일이 없음	기본은 시스템 디렉터리만 탐색하고 --full이면 전체 로컬 파일시스템. 컨테이너·NAS 데이터는 UID 매핑 차이로 다수 검출될 수 있어 범위를 구분해 판단	소유자 없는 파일 삭제·소유자 변경이 데이터(컨테이너·공유 볼륨)에 영향	fs-scan
+U-15	H	file	0	FILE-HYGIENE	M	No files without an owner	파일 및 디렉터리 소유자 설정	소유자나 그룹이 없는 파일이 없음	기본은 시스템 디렉터리만 탐색하고 --full이면 전체 로컬 파일시스템. 컨테이너·NAS 데이터는 UID 매핑 차이로 다수 검출될 수 있어 범위를 구분해 판단	소유자 없는 파일을 삭제하거나 소유자를 변경하면 컨테이너와 공유 볼륨의 데이터에 영향	fs-scan

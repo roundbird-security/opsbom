@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-28	H	file	0	NET-ACCESS	H	Host access restriction by address and port	접속 IP 및 포트 제한	호스트 방화벽 또는 TCP Wrapper로 접속을 허용할 출발지 IP 주소와 포트를 제한	방화벽이 있어도 출발지 주소 제한이 없으면 수동 확인. TCP Wrapper는 libwrap을 쓰는 서비스에만 적용(최근 OpenSSH 미지원). EC2는 보안 그룹 점검 결과와 함께 판단	접속 허용 범위가 바뀌어 누락된 경로가 즉시 차단됨	-
+U-28	H	file	0	NET-ACCESS	H	Host access restriction by address and port	접속 IP 및 포트 제한	호스트 방화벽 또는 TCP Wrapper로 접속을 허용할 출발지 IP 주소와 포트를 제한	방화벽이 있어도 출발지 주소 제한이 없으면 수동 확인. TCP Wrapper는 libwrap을 사용하는 서비스에만 적용(최근 OpenSSH 미지원). EC2는 보안 그룹 점검 결과와 함께 판단	접속 허용 범위가 변경되어 누락된 경로가 즉시 차단됨	-
