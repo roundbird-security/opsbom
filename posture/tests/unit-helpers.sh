@@ -274,14 +274,23 @@ seq 1 3 > "$T/evid"; ok "ev_json short" "$(ev_json "$T/evid")" '"1", "2", "3"'
 # functions of items and pack libraries below: a missing one fails its cases and the other cases still run
 have() { local f d r=0; for f in "$@"; do d="$(fn "$f")"; if [ -n "$d" ]; then eval "$d"; else echo "FAIL function $f not found in the checker"; fail=1; r=1; fi; done; return "$r"; }
 
-# U-67 (c_U-67 with find and stat answered from a table "path mode owner group"): wtmp, btmp and lastlog of /var/log
-# and the rotated copies of wtmp and btmp may be writable by the group utmp (664 at most); another file, group, owner
-# or mode bit still counts
+# U-67 (c_U-67 with find and stat answered from a table "path mode owner group [gid]" and getent from GRP and PWDS):
+# wtmp, btmp and lastlog of /var/log and the rotated copies of wtmp and btmp may be writable by the group utmp (664
+# at most) when its gid is the file's, it is the only entry of that gid, without members and nobody's primary group;
+# another file, group, owner or mode bit still counts
+GRP_STD='root:x:0:
+adm:x:4:syslog
+utmp:x:43:'
+PWDS_STD='root:x:0:0:root:/root:/bin/bash
+tester:x:1500:1500::/home/tester:/bin/bash'
 u67() {
   local rows; rows="$(cat)"
   ( find() { printf '%s\n' "$rows" | awk '{ printf "%s%c", $1, 0 }'; }
-    stat() { local fmt="$2" r p m o g; r="$(printf '%s\n' "$rows" | awk -v p="$3" '$1 == p')"; [ -n "$r" ] || return 1
-             read -r p m o g <<< "$r"; fmt="${fmt//%a/$m}"; fmt="${fmt//%U/$o}"; printf '%s\n' "${fmt//%G/$g}"; }
+    stat() { local fmt="$2" r p m o g i; r="$(printf '%s\n' "$rows" | awk -v p="$3" '$1 == p')"; [ -n "$r" ] || return 1
+             read -r p m o g i <<< "$r"; [ -n "$i" ] || { i=4; [ "$g" = utmp ] && i=43; }
+             fmt="${fmt//%a/$m}"; fmt="${fmt//%U/$o}"; fmt="${fmt//%g/$i}"; printf '%s\n' "${fmt//%G/$g}"; }
+    getent() { case "$1:${2-}" in group:) printf '%s\n' "${GRP-$GRP_STD}" ;; passwd:) printf '%s\n' "${PWDS-$PWDS_STD}" ;;
+               group:*) printf '%s\n' "${GRP-$GRP_STD}" | awk -F: -v n="$2" '$1 == n' | head -n1 ;; esac; }
     scan_unusable() { return 1; }
     R_STATUS=""; IS_ROOT=1; WORK_DIR="$T"; c_U-67; echo "$R_STATUS" )
 }
@@ -323,6 +332,17 @@ rotated xwtmp.1|/var/log/xwtmp.1 664 root utmp|FAIL
 rotated wtmp.1 one level down|/var/log/sub/wtmp.1 664 root utmp|FAIL
 wtmp one level down|/var/log/sub/wtmp 664 root utmp|FAIL
 CASES
+  W='/var/log/wtmp 664 root utmp'
+  ok "U-67 utmp with a member" "$(printf '%s\n%s\n' "$LOGS" "$W" | GRP="${GRP_STD/utmp:x:43:/utmp:x:43:tester}" u67)" FAIL
+  ok "U-67 utmp gid shared with another group" "$(printf '%s\n%s\n' "$LOGS" "$W" | GRP="$GRP_STD
+games:x:43:" u67)" FAIL
+  ok "U-67 utmp the primary group of an account" "$(printf '%s\n%s\n' "$LOGS" "$W" | PWDS="$PWDS_STD
+logger:x:1600:43::/:/bin/sh" u67)" FAIL
+  ok "U-67 file gid of a second group named utmp" "$(printf '%s\n%s\n' "$LOGS" '/var/log/wtmp 664 root utmp 4243' | GRP="$GRP_STD
+utmp:x:4243:tester" u67)" FAIL
+  ok "U-67 no group utmp" "$(printf '%s\n%s\n' "$LOGS" "$W" | GRP='root:x:0:' u67)" FAIL
+  ok "U-67 another group utmp entry later, file of the first" "$(printf '%s\n%s\n' "$LOGS" "$W" | GRP="$GRP_STD
+utmp:x:4243:tester" u67)" PASS
 fi
 
 # read_own: a regular file of one of the given owners, opened once without following a link and without blocking (0),

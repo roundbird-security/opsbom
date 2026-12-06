@@ -2,3 +2,5 @@ scenario	status	family	note
 guards/find	MANUAL	-	-
 harden-user	MANUAL	-	-
 harden	PASS	-	-
+effective/utmp-member	FAIL	utmp-member	a member of the group utmp can write wtmp, btmp and lastlog
+effective/utmp-dup	FAIL	utmp-dup	wtmp belongs to a second group named utmp that has a member

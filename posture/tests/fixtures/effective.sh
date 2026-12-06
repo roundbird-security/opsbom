@@ -5,7 +5,8 @@
 # place that the installed library may not read, so that the effective setting no longer matches the item while the
 # place the checker used to read still does (expect/effective.expect). Runs only inside a test container (refuses to
 # run elsewhere: /.dockerenv missing).
-# Usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed
+# Usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|
+#   utmp-member|utmp-dup
 #   (run as root by tests/run-tests.sh with docker exec, in a fresh container after fixtures/harden.sh;
 #   tests/run-tests.sh selects the items of each step per family)
 #   order  a file read later wins: TMOUT=0 after TMOUT=600 (U-12); umask 002 for uid > 199 in an && list (U-30);
@@ -34,6 +35,8 @@
 #   crack-args   pam_cracklib with the values and enforce_for_root as arguments (U-02: PASS)
 #   crack-mixed  pam_cracklib in place of pam_pwquality in password-auth only, the values in pwquality.conf (U-02:
 #                MANUAL, rhel)
+#   utmp-member  the account tester becomes a member of the group utmp (U-67: FAIL, wtmp and btmp stay 664 and 660)
+#   utmp-dup     a second group named utmp with the member tester, and wtmp given its gid (U-67: FAIL)
 # The PAM files name pam_cracklib.so whether or not the image has the module: the checker reads the configuration.
 # Exit: 0 applied, 1 refused or the sshd configuration is invalid, 2 unknown step.
 set -u
@@ -100,6 +103,8 @@ case "${1:-}" in
   crack-root) crack_args 'retry=3 minlen=8 dcredit=-1 ucredit=-1 lcredit=-1 ocredit=-1' ;;
   crack-args) crack_args 'retry=3 minlen=8 dcredit=-1 ucredit=-1 lcredit=-1 ocredit=-1 enforce_for_root' ;;
   crack-mixed) [ "$FAM" = rhel ] || exit 2; sed -i 's/pam_pwquality\.so/pam_cracklib.so/' "$(readlink -f /etc/pam.d/password-auth)" ;;
-  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed" >&2; exit 2 ;;
+  utmp-member) sed -i -E 's/^(utmp:[^:]*:[0-9]+:)$/\1tester/' /etc/group; grep -q '^utmp:.*:tester$' /etc/group || exit 1 ;;
+  utmp-dup) echo 'utmp:x:4243:tester' >> /etc/group; chgrp 4243 /var/log/wtmp ;;
+  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|utmp-member|utmp-dup" >&2; exit 2 ;;
 esac
 exit 0

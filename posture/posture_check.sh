@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|41674676f04069a41f2817ff752f1085cd71394d4a2eadc638ad93a966a9afc9
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|17e3d7cf1323b574f07e8c7c43a531ddbf08cc566a45d3a58497173b2350cdd2
 opsbom-x|1.0.0|baseline|Apache-2.0|5|6b09958741b433a9cec4c5c9e16e4e000135dc5b77f35ba9b854eafb73d8f0b1'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -3079,21 +3079,34 @@ c_U-66() {
 
 # U-67: owner and mode of the files in /var/log, two levels deep. /var/log/wtmp, btmp and lastlog, and the rotated
 # copies of wtmp and btmp there (.N or -YYYYMMDD, optionally .gz, .xz, .bz2 or .zst), may also be writable by the
-# group when that group is utmp (login programs write them through that group); 664 at most
+# group when that group is utmp (login programs write them through that group); 664 at most. The group counts only
+# when the gid of the file is the gid of the name utmp (getent), no other group entry has that gid, and the group has
+# no members and is no account's primary group: else nobody but those programs could write through it
 c_U-67() {
-  local bad n=0 total rc u rot='^/var/log/(wtmp|btmp)(\.[0-9]+|-[0-9]{8})(\.(gz|xz|bz2|zst))?$'
+  local bad n=0 total rc u m ug="" uw="" gl gm pa rot='^/var/log/(wtmp|btmp)(\.[0-9]+|-[0-9]{8})(\.(gz|xz|bz2|zst))?$'
   scan_unusable && return
+  gl="$(getent group utmp 2>/dev/null | head -n1)"; ug="$(printf '%s' "$gl" | cut -d: -f3)"
+  case "$ug" in
+    ''|*[!0-9]*) ug=""; uw="the group utmp was not found" ;;
+    *) gm="$(getent group 2>/dev/null | awk -F: -v g="$ug" '$3 == g { n++; if ($4 != "") m = m (m == "" ? "" : ",") $4 } END { print n + 0 ":" m }')"
+       pa="$(getent passwd 2>/dev/null | awk -F: -v g="$ug" '$4 == g { print $1 }' | head -n 5 | paste -sd, -)"
+       if [ "${gm%%:*}" != 1 ]; then uw="gid $ug of utmp has ${gm%%:*} group entries"
+       elif [ -n "${gm#*:}" ]; then uw="the group utmp has members (${gm#*:})"
+       elif [ -n "$pa" ]; then uw="the group utmp is the primary group of $pa"; fi
+       [ -z "$uw" ] || ug="" ;;
+  esac
   find /var/log -maxdepth 2 -type f -print0 2>/dev/null | nl_safe > "$WORK_DIR/u67.list"; rc="${PIPESTATUS[0]}"
   total="$(wc -l < "$WORK_DIR/u67.list")"
   bad="$(while IFS= read -r f; do f="${f//$'\037'/$'\n'}"
       o="$(owner_of "$f")"; [ "$o" = root ] && mode_within "$f" 644 && continue
       case "$f" in /var/log/wtmp|/var/log/btmp|/var/log/lastlog) u=1 ;; *) u=""; [[ "$f" =~ $rot ]] && u=1 ;; esac
-      [ -n "$u" ] && [ "$o" = root ] && [ "$(group_of "$f")" = utmp ] && mode_within "$f" 664 && continue
-      meta "$f"; done < "$WORK_DIR/u67.list")"
+      [ -n "$u" ] && [ -n "$ug" ] && [ "$o" = root ] && [ "$(stat -Lc %g "$f" 2>/dev/null)" = "$ug" ] && [ "$(group_of "$f")" = utmp ] && mode_within "$f" 664 && continue
+      if [ -n "$u" ]; then m="$(meta "$f")" && printf '%s gid=%s\n' "$m" "$(stat -Lc %g "$f" 2>/dev/null)"; else meta "$f"; fi; done < "$WORK_DIR/u67.list")"
   rm -f "$WORK_DIR/u67.list"
   n="$(printf '%s\n' "$bad" | sed '/^$/d' | wc -l)"
   ev "log files checked: $total, not root-owned or above 644: $n (wtmp, btmp, their rotated copies and lastlog: 664 at most with group utmp)"
   printf '%s\n' "$bad" | sed '/^$/d' | head -n 80 | ev_lines
+  if [ -n "$uw" ]; then ev "write by the group utmp not accepted for wtmp, btmp and lastlog: $uw"; else ev "group utmp: gid $ug, no members, no account's primary group"; fi
   [ "$n" -gt 0 ] && { res FAIL "Log files not root-owned or above 644 (keep the logging daemon able to write)"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the log files readable without root; run as root to check every log directory"; return; }
   { [ "$rc" = 0 ] || [ "$total" -gt 0 ]; } || { res MANUAL "The walk of /var/log ended with an error and found nothing; check manually"; return; }

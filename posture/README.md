@@ -411,7 +411,9 @@ repository; a test fails when it or a pack directory that is not official is com
 - **Log files** (Linux U-67): `/var/log/wtmp`, `btmp` and `lastlog` may also be writable by their group when that
   group is `utmp` (up to 664), as Ubuntu and RHEL ship them. The same holds for the rotated copies of `wtmp` and
   `btmp` in `/var/log` that logrotate leaves with that mode: `.N` or `-YYYYMMDD`, optionally with `.gz`, `.xz`,
-  `.bz2` or `.zst`. Other rotated files are judged like any other log file.
+  `.bz2` or `.zst`. Other rotated files are judged like any other log file. The group counts only when the gid of
+  the file is the gid that `getent group utmp` gives, no other group entry has that gid, and the group has no members
+  and is no account's primary group (as `getent` lists them); otherwise the evidence names the reason.
 - **Credential files** (Linux X-04): a `.pem` file in `~/.ssh` readable by others that holds only `CERTIFICATE` or
   `TRUSTED CERTIFICATE` blocks and blank lines is not counted. Any other text outside the blocks (for example a
   PuTTY or RFC 4716 key) keeps the file counted. The file is read (at most 1 MiB, the content is not recorded) only

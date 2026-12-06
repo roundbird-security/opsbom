@@ -35,6 +35,10 @@
 # crack-args: pam_cracklib with the values and enforce_for_root as arguments
 -- crack-mixed
 # crack-mixed (rhel): pam_cracklib in password-auth only, the values in pwquality.conf
+-- utmp-member
+# utmp-member: the account tester is a member of the group utmp
+-- utmp-dup
+# utmp-dup: a second group named utmp with a member, and wtmp given its gid
 == guards.expect
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
