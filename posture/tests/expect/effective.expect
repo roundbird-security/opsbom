@@ -4,14 +4,17 @@
 # container; the third field is the step (tests/run-tests.sh passes --family <family>,<step>), and tests/run-tests.sh
 # selects the items of a step per family. The fixture writes a value in one place that another place overrides.
 # order: a later file, line or Match block overrides the value read before
+U-01 FAIL order   # Match User root sets PermitRootLogin yes
 U-12 FAIL order   # TMOUT=0 in the file read after /etc/profile.d
 U-30 FAIL order   # umask 002 for uid above 199 in an && list
 U-66 FAIL order   # the remaining rules only exclude authpriv
 # forms: read-only, symbolic, included-file and master.cf forms
+U-01 FAIL forms   # Match Address block in an included file sets PermitRootLogin yes
 U-12 FAIL forms   # readonly TMOUT=3600 at the top of /etc/profile
 U-30 FAIL forms   # symbolic umask u=rwx,g=rwx,o=rx
 U-66 FAIL forms   # the authentication rule is in a file that rsyslog.conf does not include
 # cond: conditions that are not decided (MANUAL) and a Match block that does not apply to root
+U-01 PASS cond   # a Match block for another user does not apply to root
 U-12 MANUAL cond   # TMOUT=0 under a condition that is not decided
 U-30 MANUAL cond   # umask 007 under a condition that is not decided
 U-66 MANUAL cond   # an rsyslog script filter on authpriv in place of the selector rules

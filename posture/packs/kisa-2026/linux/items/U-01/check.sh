@@ -1,6 +1,7 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
-# U-01: sshd PermitRootLogin (sshd_opt); Telnet state, /etc/securetty and pam_securetty in /etc/pam.d/login
+# U-01: sshd PermitRootLogin (sshd_opt) and in Match blocks that can apply to root (sshd_match_lines,
+# sshd_match_root); Telnet state, /etc/securetty and pam_securetty in /etc/pam.d/login
 c_U-01() {
   local remote=0
   if ssh_in_use; then
@@ -11,6 +12,22 @@ c_U-01() {
       no) ;;
       *) res FAIL "SSH allows root login (PermitRootLogin $v)"; return ;;
     esac
+    # Match blocks: for a connection, the first matching block that sets the keyword wins over the global value
+    local file ln crit txt pv m seen="" unsure=""
+    while IFS=$'\t' read -r file ln crit txt; do
+      case "${txt%%[[:space:]=]*}" in [Pp][Ee][Rr][Mm][Ii][Tt][Rr][Oo][Oo][Tt][Ll][Oo][Gg][Ii][Nn]) ;; *) continue ;; esac
+      case " $seen " in *" $file:$crit "*) continue ;; esac; seen="$seen $file:$crit"
+      pv="$(printf '%s' "${txt#*[[:space:]=]}" | tr -d ' =' | tr 'A-Z' 'a-z')"
+      m="$(sshd_match_root "$crit")"
+      ev "$file:$ln: Match $crit: PermitRootLogin $pv (applies to root: $m)"
+      case "$m" in
+        no) continue ;;
+        unknown) [ "$pv" = no ] || unsure="${unsure:-$file:$ln (Match $crit)}"; continue ;;
+      esac
+      [ "$pv" = no ] || { res FAIL "SSH allows root login in a Match block ($file:$ln, Match $crit: PermitRootLogin $pv)"; return; }
+      [ "$m" = yes ] && break
+    done < <(sshd_match_lines /etc/ssh/sshd_config)
+    [ -n "$unsure" ] && { res MANUAL "PermitRootLogin is set in a Match block whose condition is not decided here: $unsure"; return; }
   fi
   if svc_on "telnet.socket" "in.telnetd telnetd" "tcp/23" || inetd_on telnet; then
     remote=1

@@ -1,3 +1,6 @@
 scenario	status	family	note
 harden	PASS	-	-
 weak	FAIL	-	-
+effective/order	FAIL	order	Match User root sets PermitRootLogin yes
+effective/forms	FAIL	forms	Match Address block in an included file sets PermitRootLogin yes
+effective/cond	PASS	cond	a Match block for another user does not apply to root

@@ -2,9 +2,10 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
 # Unit cases for helper functions of posture_check.sh, taken from the checker and run here on sample input:
-# container cgroups, port owners and unlisted owners, sshd Include order, redaction of logging rules, conf() on
-# FIFOs and large files, firewall rule parsing (U-28), the reading of bash start-up statements (U-12, U-30),
-# rsyslog and syslog-ng authentication rules (U-66), the evidence limit of results.json.
+# container cgroups, port owners and unlisted owners, sshd Include order, sshd Match blocks and their criteria for
+# root, redaction of logging rules, conf() on FIFOs and large files, firewall rule parsing (U-28), the reading of
+# bash start-up statements (U-12, U-30), rsyslog and syslog-ng authentication rules (U-66), the evidence limit of
+# results.json.
 # Usage: bash tests/unit-helpers.sh   (POSTURE_CHECK_SH=FILE tests another copy of the checker; needs bash, awk,
 # mkfifo and timeout, no docker). Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
 # shellcheck disable=SC2034  # variables are read by the functions taken from the checker
@@ -16,7 +17,7 @@ T="$(mktemp -d -t posture-unit.XXXXXX)"; trap 'rm -rf "$T"' EXIT
 fn() { awk -v n="$1() {" 'index($0, n) == 1 { print; if ($0 ~ /}[[:space:]]*$/) exit; p = 1; next } p { print; if ($0 ~ /^}/) exit }' "$SRC"; }
 for f in container_cgroup port_owner listen_ports port_open procs proc_running unit_state benign_owner svc_on svc_unsure \
          none_found none_na res redact join_stmts conf sshd_conf_lines sshd_conf_value ipt_input_eval nft_input_eval \
-         fw_zone_accept_src jstr ev_json sh_stmts rs_auth ng_auth; do
+         fw_zone_accept_src jstr ev_json sshd_match_lines sshd_plist sshd_match_root sh_stmts rs_auth ng_auth; do
   d="$(fn "$f")"; [ -n "$d" ] || { echo "FAIL function $f not found in the checker"; exit 1; }
   eval "$d"
 done
@@ -71,6 +72,31 @@ printf 'PasswordAuthentication no\nInclude %s/ssh/d/*.conf\n' "$T" > "$T/ssh/ssh
 ok "sshd Include after the value" "$(sshd_conf_value "$T/ssh/sshd_config2" passwordauthentication)" no
 printf 'Include %s/ssh/loop.conf\nUseDNS no\n' "$T" > "$T/ssh/loop.conf"
 ok "sshd Include loop is bounded" "$(timeout 20 bash -c "$(fn conf); $(fn sshd_conf_lines); $(fn sshd_conf_value); sshd_conf_value '$T/ssh/loop.conf' usedns")" no
+
+# sshd Match blocks: lines inside a Match block with its criteria, also from a file included inside the block; a Match
+# block of an included file ends with that file
+printf 'PermitRootLogin no\nMatch Address 192.0.2.0/24\nInclude %s/ssh/m1.conf\n' "$T" > "$T/ssh/match_config"
+printf 'PermitRootLogin yes\nMatch User alice\nBanner none\n' > "$T/ssh/m1.conf"
+ok "sshd Match lines" "$(sshd_match_lines "$T/ssh/match_config" | cut -f2-4 | tr '\t\n' '|;')" "1|Address 192.0.2.0/24|PermitRootLogin yes;3|User alice|Banner none;"
+printf 'Include %s/ssh/m2.conf\nBanner /etc/issue.net\n' "$T" > "$T/ssh/match_config2"
+printf 'Match User bob\nBanner none\n' > "$T/ssh/m2.conf"
+ok "sshd Match block ends with its included file" "$(sshd_match_lines "$T/ssh/match_config2" | cut -f3,4 | tr '\t\n' '|;')" "User bob|Banner none;"
+while IFS='|' read -r crit want; do ok "sshd Match for root: $crit" "$(sshd_match_root "$crit")" "$want"; done <<'CASES'
+User root|yes
+User alice|no
+User *|yes
+User !root,*|no
+User r?ot|yes
+all|yes
+Address 192.0.2.0/24|some
+Address !192.0.2.1|no
+User root Address 192.0.2.1|some
+User alice Address 192.0.2.1|no
+LocalPort 2222|some
+Exec /bin/true|unknown
+CASES
+ok "sshd Match for root: Group of gid 0" "$(sshd_match_root "Group $(awk -F: '$3 == 0 { print $1; exit }' /etc/group)")" yes
+ok "sshd Match for root: Group without root" "$(sshd_match_root "Group posture-none-xyz")" no
 
 # sh_stmts: statements of bash start-up files with the condition under which they run
 while IFS='@' read -r name src want; do

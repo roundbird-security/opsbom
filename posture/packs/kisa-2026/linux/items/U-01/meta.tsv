@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-01	H	account	0	AUTH-REMOTE-ADMIN	M	Restrict direct root login over remote terminals	root 계정 원격 접속 제한	원격 터미널(SSH, Telnet)로 root가 직접 로그인할 수 없음	PermitRootLogin no 적용 전 관리자 일반 계정과 sudo 권한을 먼저 확인	root 원격 로그인을 쓰는 자동화·스크립트가 멈춤. 관리자 일반 계정과 sudo 준비 필요	-
+U-01	H	account	0	AUTH-REMOTE-ADMIN	M	Restrict direct root login over remote terminals	root 계정 원격 접속 제한	원격 터미널(SSH, Telnet)로 root가 직접 로그인할 수 없음	PermitRootLogin no 적용 전 관리자 일반 계정과 sudo 권한을 먼저 확인. root에 적용될 수 있는 Match 블록의 PermitRootLogin도 점검(조건을 판단할 수 없으면 수동 확인)	root 원격 로그인을 쓰는 자동화·스크립트가 멈춤. 관리자 일반 계정과 sudo 준비 필요	-

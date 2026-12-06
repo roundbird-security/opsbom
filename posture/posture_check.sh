@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|a9cf535572456f03a3e73d442392acf7ce234992fb049594d222efdf9ee9d9a8
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|935d98fa8a120c0f4c1f2a9d665edccfbb77c20708e07a4db0184e46a2792c70
 opsbom-x|1.0.0|baseline|Apache-2.0|5|0eaa00113444d1c0bbf2c90254f54bc47e3d150e75efe59947a40901477ea1a8'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -664,6 +664,63 @@ sshd_conf_lines() {
     esac
   done
 }
+# sshd_match_lines FILE [DEPTH] [CRITERIA] - FILE<TAB>LINE<TAB>CRITERIA<TAB>TEXT for each line of FILE and its Include
+# files (in sshd order, as sshd_conf_lines) that stands in a Match block; CRITERIA are the arguments of that Match line.
+# A Match block in an included file ends with that file; lines of a file included inside a Match block belong to it.
+sshd_match_lines() {
+  local f="$1" d="${2:-0}" crit="${3:-}" n l w inc g
+  [ "$d" -le 8 ] && [ -f "$f" ] && [ -r "$f" ] || return 0
+  while IFS=$'\t' read -r n l; do
+    w="${l%%[[:space:]=]*}"
+    case "${w,,}" in
+      match) crit="${l#*[[:space:]]}"; [ "$crit" = "$l" ] && crit="" ;;
+      include) set -f; set -- ${l#*[Ii][Nn][Cc][Ll][Uu][Dd][Ee]}; set +f
+        for inc in "$@"; do
+          case "$inc" in /*) ;; *) inc="/etc/ssh/$inc" ;; esac
+          for g in $inc; do sshd_match_lines "$g" $((d+1)) "$crit"; done
+        done ;;
+      *) [ -n "$crit" ] && printf '%s\t%s\t%s\t%s\n' "$f" "$n" "$crit" "$l" ;;
+    esac
+  done < <(head -c 1048576 "$f" 2>/dev/null | awk '{ gsub(/\t/, " "); sub(/^ +/, ""); sub(/ *#.*$/, "") } $0 != "" { print NR "\t" $0 }')
+}
+# sshd_plist NAME LIST - sshd pattern-list match of NAME against the comma separated LIST (* and ? wildcards, !
+# negates): prints 1 (a pattern matches), -1 (a negated pattern matches) or 0
+# shellcheck disable=SC2053  # the right-hand side is the sshd pattern, matched as a glob on purpose
+sshd_plist() {
+  local p r=0 IFS=,
+  set -f
+  for p in $2; do
+    case "$p" in
+      '!'*) [[ "$1" == ${p#!} ]] && { set +f; echo -1; return; } ;;
+      *) [[ "$1" == $p ]] && r=1 ;;
+    esac
+  done
+  set +f
+  echo "$r"
+}
+# sshd_match_root CRITERIA - whether a Match line applies to a login as root: yes (always), some (for some
+# connections: a criterion on the address, host, port or routing domain), no, or unknown (a criterion that is not
+# read here, or root's groups cannot be read)
+sshd_match_root() {
+  local k v r=yes gr g m
+  set -f; set -- $1; set +f
+  while [ $# -gt 0 ]; do
+    k="${1,,}"; v="${2:-}"
+    case "$k" in
+      all) shift; continue ;;
+      user) [ "$(sshd_plist root "$v")" = 1 ] || { echo no; return; } ;;
+      group) [ -r /etc/group ] || { echo unknown; return; }
+        gr="$(awk -F: '$3 == 0 { print $1 } { n = split($4, a, ","); for (i = 1; i <= n; i++) if (a[i] == "root") print $1 }' /etc/group)"
+        m=0; for g in $gr; do case "$(sshd_plist "$g" "$v")" in -1) m=0; break ;; 1) m=1 ;; esac; done
+        [ "$m" = 1 ] || { echo no; return; } ;;
+      address|host|localaddress|localport|rdomain)
+        case ",$v" in *,[!!]*) r=some ;; *) echo no; return ;; esac ;;
+      *) echo unknown; return ;;
+    esac
+    shift 2 || { echo unknown; return; }
+  done
+  echo "$r"
+}
 
 # ---------------------------------------------------------------- package helpers
 # apt_sim runs once per run: each item runs in its own child, so the output is kept in the work directory
@@ -748,7 +805,8 @@ scan_scope() { if [ "$FULL" = 1 ]; then echo "scope: all local filesystems"; els
 # One function c_<ID> per catalog item, in the item fragments of the packs (tools/build_posture.py checks that each
 # exists). It runs in a child, reads with read-only commands, adds evidence with ev and records its result with
 # res. The comment above each function names what it reads; the check criterion is in the item's meta.tsv.
-# U-01: sshd PermitRootLogin (sshd_opt); Telnet state, /etc/securetty and pam_securetty in /etc/pam.d/login
+# U-01: sshd PermitRootLogin (sshd_opt) and in Match blocks that can apply to root (sshd_match_lines,
+# sshd_match_root); Telnet state, /etc/securetty and pam_securetty in /etc/pam.d/login
 c_U-01() {
   local remote=0
   if ssh_in_use; then
@@ -759,6 +817,22 @@ c_U-01() {
       no) ;;
       *) res FAIL "SSH allows root login (PermitRootLogin $v)"; return ;;
     esac
+    # Match blocks: for a connection, the first matching block that sets the keyword wins over the global value
+    local file ln crit txt pv m seen="" unsure=""
+    while IFS=$'\t' read -r file ln crit txt; do
+      case "${txt%%[[:space:]=]*}" in [Pp][Ee][Rr][Mm][Ii][Tt][Rr][Oo][Oo][Tt][Ll][Oo][Gg][Ii][Nn]) ;; *) continue ;; esac
+      case " $seen " in *" $file:$crit "*) continue ;; esac; seen="$seen $file:$crit"
+      pv="$(printf '%s' "${txt#*[[:space:]=]}" | tr -d ' =' | tr 'A-Z' 'a-z')"
+      m="$(sshd_match_root "$crit")"
+      ev "$file:$ln: Match $crit: PermitRootLogin $pv (applies to root: $m)"
+      case "$m" in
+        no) continue ;;
+        unknown) [ "$pv" = no ] || unsure="${unsure:-$file:$ln (Match $crit)}"; continue ;;
+      esac
+      [ "$pv" = no ] || { res FAIL "SSH allows root login in a Match block ($file:$ln, Match $crit: PermitRootLogin $pv)"; return; }
+      [ "$m" = yes ] && break
+    done < <(sshd_match_lines /etc/ssh/sshd_config)
+    [ -n "$unsure" ] && { res MANUAL "PermitRootLogin is set in a Match block whose condition is not decided here: $unsure"; return; }
   fi
   if svc_on "telnet.socket" "in.telnetd telnetd" "tcp/23" || inetd_on telnet; then
     remote=1
