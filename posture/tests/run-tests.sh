@@ -13,6 +13,10 @@
 #   harden          fixtures/harden.sh then expect/harden.expect; then a non-root run of the items that need root
 #                   to read other accounts' files, spools, the whole filesystem or a service configuration
 #                   (expect/harden-user.expect: MANUAL where the root run gives PASS)
+#   effective       per step of fixtures/effective.sh (order, forms, cond; upg on debian), in a fresh container after
+#                   fixtures/harden.sh: a value written in one place and overridden in another gives the status of
+#                   expect/effective.expect for the items of the step (effective_ids), and the run changes nothing
+#                   outside its output directory
 #   selection       --severity H --risk low runs exactly the 16 matching items and records the selection
 #   no-time-limit   the script piped to bash (no file to re-execute, so no time limit): U-15 U-23 U-25 are MANUAL
 #   guards          fixtures/guards.sh breaks an input or a tool (package lists, journald, dockerd -H, PAM keyboard-interactive,
@@ -67,6 +71,18 @@ pinned_ref() {
     amazonlinux:2) echo "amazonlinux@sha256:293be9f3ba723747bc49dcc2b499b6ae5185400ca4bb150530ba1d821dca4b9f" ;;
     amazonlinux:2023) echo "amazonlinux@sha256:3ccfbe800f864982b0a4e124a614b2382518cbd04b3c1cd35202bd46f392675b" ;;
     *) echo "$1" ;;
+  esac
+}
+
+# effective_ids STEP FAMILY - items that a step of fixtures/effective.sh changes on that family (postfix runs on debian)
+effective_ids() {
+  case "$1:$2" in
+    order:debian) echo U-01,U-12,U-30,U-48,U-62,U-66 ;;
+    order:*) echo U-01,U-12,U-30,U-62,U-66 ;;
+    forms:debian) echo U-01,U-12,U-30,U-62,U-66 ;;
+    forms:*) echo U-01,U-12,U-30,U-66 ;;
+    cond:*) echo U-01,U-12,U-30,U-53,U-62,U-66 ;;
+    upg:debian) echo U-12,U-30 ;;
   esac
 }
 
@@ -375,6 +391,21 @@ if r['U-16']['status'] not in ('PASS', 'FAIL'): print(' U-16 is %s, want a resul
   fetch "$c" /home/tester/pout-h
   v="$(python3 -I "$HERE/validate_results.py" "$WORK/out" --catalog "$CATALOG" --only "$HARDEN_USER_IDS" --family "$fam" --expect "$HERE/expect/harden-user.expect")"; rc2=$?
   record "$base harden non-root" "$rc2" "$v"; finish "$c" $(( rc | rc2 ))
+
+  # effective: fixtures/harden.sh, then one step of fixtures/effective.sh, each step in a fresh container
+  for step in order forms cond upg; do
+    ids="$(effective_ids "$step" "$fam")"; [ -n "$ids" ] || continue
+    c="$(new_ctr "$img")"; rc=0; v=""
+    if docker exec "$c" bash /opt/fixtures/harden.sh >"$WORK/fixture.log" 2>&1 && docker exec "$c" bash /opt/fixtures/effective.sh "$step" >>"$WORK/fixture.log" 2>&1; then
+      docker diff "$c" | sort > "$WORK/snap"
+      docker exec "$c" bash /opt/posture_check.sh -o /posture-eff --only "$ids" >/dev/null 2>"$WORK/log"
+      outside="$(diff_outside "$c" "$WORK/snap" /posture-eff)"
+      [ -z "$outside" ] || { rc=1; v="changed outside output: $outside"; }
+      fetch "$c" /posture-eff
+      v="$v$(python3 -I "$HERE/validate_results.py" "$WORK/out" --catalog "$CATALOG" --only "$ids" --family "$fam,$step" --expect "$HERE/expect/effective.expect")" || rc=1
+    else rc=1; v="fixture failed: $(tail -5 "$WORK/fixture.log")"; fi
+    record "$base effective $step" "$rc" "$v"; finish "$c" "$rc"
+  done
 
   # guards: an input that cannot be read or a tool that is missing gives MANUAL, never PASS
   c="$(new_ctr "$img")"; rc=0; v=""

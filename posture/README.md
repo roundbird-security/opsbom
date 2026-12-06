@@ -410,7 +410,9 @@ sweep), then per image in fresh containers: read-only as root (quick and `--full
 user, an insecure fixture against `tests/expect/weak.expect` (planted secrets, a planted database
 password in a logging rule and a planted address never reach the output; a multi-byte path cut at the
 evidence limit still gives valid JSON), `--keep-addresses`, a `--severity H --risk low` run, a run
-without an enforceable time limit, a hardened fixture against `tests/expect/harden.expect`, broken
+without an enforceable time limit, a hardened fixture against `tests/expect/harden.expect`, values written in
+one place and overridden in another after the hardened fixture (`tests/fixtures/effective.sh` against
+`tests/expect/effective.expect`, one fresh container per step, nothing changed outside the output directory), broken
 inputs and tools (`tests/fixtures/guards.sh` against `tests/expect/guards.expect`: none of them may give
 `PASS`), the output directory rules (a refused parent, a directory replaced by a symbolic link during the
 run) and `--mask-hostname` without a name lookup. Then, unless `SKIP_HOST=1` is set, the checker runs on the test

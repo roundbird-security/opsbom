@@ -1,0 +1,9 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: Apache-2.0
+# id status step - status after fixtures/harden.sh and then one step of fixtures/effective.sh, each step in a fresh
+# container; the third field is the step (tests/run-tests.sh passes --family <family>,<step>), and tests/run-tests.sh
+# selects the items of a step per family. The fixture writes a value in one place that another place overrides.
+# order: a later file, line or Match block overrides the value read before
+# forms: read-only, symbolic, included-file and master.cf forms
+# cond: conditions that are not decided (MANUAL) and a Match block that does not apply to root
+# upg (debian): pam_umask with USERGROUPS_ENAB yes; a file that /etc/profile reads before /etc/profile.d
