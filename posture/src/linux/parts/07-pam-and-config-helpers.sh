@@ -171,4 +171,34 @@ sshd_match_root() {
   done
   echo "$r"
 }
+# sshd_ports FILE - the ports sshd listens on, one per line: the Port lines and the ports of ListenAddress host:port
+# lines outside Match blocks (sshd_conf_lines); 22 when no Port line is set
+sshd_ports() {
+  sshd_conf_lines "$1" | awk '{ k = tolower($1) }
+    k == "port" { for (i = 2; i <= NF; i++) if ($i ~ /^[0-9]+$/) p[$i + 0] = 1; n = 1 }
+    k == "listenaddress" && $2 ~ /(^\[.*\]|^[^:]*):[0-9]+$/ { a = $2; sub(/.*:/, "", a); p[a + 0] = 1 }
+    END { if (!n) p[22] = 1; for (x in p) print x }'
+}
+# sshd_match_any CRITERIA PORTS - whether a Match line applies to some connection: yes (All), some (each criterion can
+# match: a pattern list with a pattern that is not negated, LocalPort one of PORTS, separated by spaces), no (a list of
+# negated patterns only, or LocalPort not among PORTS), or unknown (a criterion that is not read here)
+sshd_match_any() {
+  local k v r=yes ports=" $2 "
+  set -f; set -- $1; set +f
+  while [ $# -gt 0 ]; do
+    k="${1,,}"; v="${2:-}"
+    case "$k" in
+      all) shift; continue ;;
+      user|group|address|host|localaddress|rdomain)
+        case ",$v" in *,[!!]*) r=some ;; *) echo no; return ;; esac ;;
+      localport)
+        case "$v" in ''|*[!0-9]*) echo unknown; return ;; esac
+        [ "${#v}" -le 5 ] || { echo no; return; }
+        case "$ports" in *" $((10#$v)) "*) r=some ;; *) echo no; return ;; esac ;;
+      *) echo unknown; return ;;
+    esac
+    shift 2 || { echo unknown; return; }
+  done
+  echo "$r"
+}
 

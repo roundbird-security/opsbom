@@ -477,5 +477,27 @@ if have sys_path pam_cx_line pam_cx_args; then
   ok "pam_cx_args cracklib: exact names" "$(ca cracklib '' 'MINLEN=9 minlen=8 enforce_for_root')" "enforce_for_root=1 minlen=8"
 fi
 
+# X-03: sshd_ports - the listening ports of the configuration outside Match blocks; sshd_match_any - whether a Match
+# line applies to some connection (LocalPort only for a listening port)
+if have sshd_ports sshd_match_any; then
+  mkdir -p "$T/sshp"
+  printf 'Port 22\nPort 2222\nListenAddress 192.0.2.1:2200\nListenAddress [2001:db8::1]:2201\nListenAddress 192.0.2.2\nMatch User x\n    Port 9\n' > "$T/sshp/a"
+  ok "sshd_ports Port and ListenAddress lines" "$(sshd_ports "$T/sshp/a" | sort -n | paste -sd' ' -)" "22 2200 2201 2222"
+  printf 'PasswordAuthentication no\n' > "$T/sshp/b"; ok "sshd_ports default" "$(sshd_ports "$T/sshp/b")" 22
+  while IFS='|' read -r crit want; do ok "sshd_match_any $crit" "$(sshd_match_any "$crit" "22 2222")" "$want"; done <<'CASES'
+All|yes
+LocalPort 2222|some
+LocalPort 02222|some
+LocalPort 2223|no
+LocalPort x|unknown
+Address 192.0.2.0/24|some
+LocalAddress 127.0.0.1|some
+User !root|no
+User alice LocalPort 2223|no
+User alice LocalPort 22|some
+Foo bar|unknown
+CASES
+fi
+
 [ "$fail" = 0 ] && echo "helper unit cases ok"
 exit "$fail"

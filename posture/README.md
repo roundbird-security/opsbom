@@ -425,6 +425,11 @@ repository; a test fails when it or a pack directory that is not official is com
   symbolic link and without waiting on a FIFO, and read only when the object opened is the file checked before; a
   file that was replaced in between is not read (U-14 and U-27: `MANUAL`, X-04: counted). This needs `dd` and
   `/proc`.
+- **SSH Match blocks** (Linux U-01, U-62, X-03): `sshd -T` without a connection reads no `Match` block and fails
+  on a `Match LocalPort` block (then the global values are read from the files). The items read the `Match` blocks
+  of the files themselves: a block that can apply to some connection and weakens the setting is `FAIL` (a
+  `LocalPort` only for a port that a `Port` or `ListenAddress` line names); a block whose criteria are not read here
+  is `MANUAL`.
 - **Time synchronization** (Linux U-65): the kernel's synchronized flag is not read. chrony or ntpd
   without readable server lines is `MANUAL`.
 - **Linux families**: Debian/Ubuntu and RHEL-like systems. Others run, with more `MANUAL` results (for example

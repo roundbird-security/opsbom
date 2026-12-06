@@ -62,3 +62,7 @@ U-67 FAIL utmp-member   # a member of the group utmp can write wtmp, btmp and la
 U-67 FAIL utmp-dup   # wtmp belongs to a second group named utmp that has a member
 # home-links: a link in a home directory to a certificate file that only root can reach
 X-04 FAIL home-links   # a link to a certificate file that only root can reach is not read and stays counted
+# ssh-lport: Match LocalPort 2222 (a listening port) turns PasswordAuthentication on
+X-03 FAIL ssh-lport   # Match LocalPort 2222 turns password login on for a listening port
+# ssh-idle: the same Match block for port 2223, where sshd does not listen
+X-03 PASS ssh-idle   # the Match block names a port where sshd does not listen

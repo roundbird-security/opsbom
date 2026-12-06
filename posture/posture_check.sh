@@ -164,7 +164,7 @@ X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password auth
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
 PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|918ac6c329585b9dbf6560a53afaf9350702fcf25e97eaac878ee5b0f4a50423
-opsbom-x|1.0.0|baseline|Apache-2.0|5|8dd8bd06dbb245267e38efb6e044c2c6c5b2b32d4c9e8bc45510e4b3ed6bacc9'
+opsbom-x|1.0.0|baseline|Apache-2.0|5|201cbfec0292c97082820ec63e0f8a314409bfe799aee86817356ca6d8a65653'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
 MAPPINGS=''
@@ -805,6 +805,36 @@ sshd_match_root() {
         [ "$m" = 1 ] || { echo no; return; } ;;
       address|host|localaddress|localport|rdomain)
         case ",$v" in *,[!!]*) r=some ;; *) echo no; return ;; esac ;;
+      *) echo unknown; return ;;
+    esac
+    shift 2 || { echo unknown; return; }
+  done
+  echo "$r"
+}
+# sshd_ports FILE - the ports sshd listens on, one per line: the Port lines and the ports of ListenAddress host:port
+# lines outside Match blocks (sshd_conf_lines); 22 when no Port line is set
+sshd_ports() {
+  sshd_conf_lines "$1" | awk '{ k = tolower($1) }
+    k == "port" { for (i = 2; i <= NF; i++) if ($i ~ /^[0-9]+$/) p[$i + 0] = 1; n = 1 }
+    k == "listenaddress" && $2 ~ /(^\[.*\]|^[^:]*):[0-9]+$/ { a = $2; sub(/.*:/, "", a); p[a + 0] = 1 }
+    END { if (!n) p[22] = 1; for (x in p) print x }'
+}
+# sshd_match_any CRITERIA PORTS - whether a Match line applies to some connection: yes (All), some (each criterion can
+# match: a pattern list with a pattern that is not negated, LocalPort one of PORTS, separated by spaces), no (a list of
+# negated patterns only, or LocalPort not among PORTS), or unknown (a criterion that is not read here)
+sshd_match_any() {
+  local k v r=yes ports=" $2 "
+  set -f; set -- $1; set +f
+  while [ $# -gt 0 ]; do
+    k="${1,,}"; v="${2:-}"
+    case "$k" in
+      all) shift; continue ;;
+      user|group|address|host|localaddress|rdomain)
+        case ",$v" in *,[!!]*) r=some ;; *) echo no; return ;; esac ;;
+      localport)
+        case "$v" in ''|*[!0-9]*) echo unknown; return ;; esac
+        [ "${#v}" -le 5 ] || { echo no; return; }
+        case "$ports" in *" $((10#$v)) "*) r=some ;; *) echo no; return ;; esac ;;
       *) echo unknown; return ;;
     esac
     shift 2 || { echo unknown; return; }
@@ -3239,18 +3269,44 @@ c_X-02() {
 }
 
 # X-03: sshd PasswordAuthentication, PermitEmptyPasswords, KbdInteractiveAuthentication (or
-# ChallengeResponseAuthentication) and UsePAM (sshd_opt)
+# ChallengeResponseAuthentication) and UsePAM (sshd_opt), and the Match blocks that set the first three for some
+# connection (sshd_match_lines, sshd_match_any): sshd -T without a connection reads no Match block, and fails on a
+# Match LocalPort block, where the global values are read from the files
 c_X-03() {
   ssh_in_use || { none_na "SSH is not in use"; return; }
   local pa pe; pa="$(sshd_opt PasswordAuthentication)"; pe="$(sshd_opt PermitEmptyPasswords)"
   ev "PasswordAuthentication=${pa:-yes (default)} PermitEmptyPasswords=${pe:-no (default)}"
   [ "$(printf '%s' "$pe" | tr A-Z a-z)" = yes ] && { res FAIL "SSH permits empty passwords"; return; }
   case "$(printf '%s' "${pa:-yes}" | tr A-Z a-z)" in yes) res FAIL "SSH accepts password authentication (key-based login recommended)"; return ;; esac
+  # Match blocks: the first value a block sets for a keyword; a block that turns password login on for some
+  # connection is FAIL, one whose criteria are not read here is MANUAL
+  local file ln crit txt key val m seen="" unsure="" kbm="" ports
+  ports="$(sshd_ports /etc/ssh/sshd_config | tr '\n' ' ')"
+  while IFS=$'\t' read -r file ln crit txt; do
+    [ "$crit" = "!" ] && { ev "$file:$ln: $txt"; unsure="${unsure:-$file:$ln ($txt)}"; continue; }
+    key="$(printf '%s' "${txt%%[[:space:]=]*}" | tr 'A-Z' 'a-z')"
+    case "$key" in passwordauthentication|permitemptypasswords|kbdinteractiveauthentication|challengeresponseauthentication) ;; *) continue ;; esac
+    case " $seen " in *" $file:$crit:$key "*) continue ;; esac; seen="$seen $file:$crit:$key"
+    val="$(printf '%s' "${txt#*[[:space:]=]}" | tr -d ' ="'"'"'\t' | tr 'A-Z' 'a-z')"
+    [ "$val" = yes ] || continue
+    m="$(sshd_match_any "$crit" "$ports")"
+    ev "$file:$ln: Match $crit: $key $val (applies to some connection: $m)"
+    case "$m" in no) continue ;; unknown) unsure="${unsure:-$file:$ln (Match $crit)}"; continue ;; esac
+    case "$key" in
+      passwordauthentication) res FAIL "SSH accepts password authentication in a Match block ($file:$ln, Match $crit)"; return ;;
+      permitemptypasswords) res FAIL "SSH permits empty passwords in a Match block ($file:$ln, Match $crit)"; return ;;
+      *) kbm="${kbm:-$file:$ln (Match $crit)}" ;;
+    esac
+  done < <(sshd_match_lines /etc/ssh/sshd_config)
   local kb up; kb="$(sshd_opt KbdInteractiveAuthentication)"; [ -n "$kb" ] || kb="$(sshd_opt ChallengeResponseAuthentication)"; up="$(sshd_opt UsePAM)"
   ev "KbdInteractiveAuthentication=${kb:-yes (default)} UsePAM=${up:-no (default)}"
   if [ "$(printf '%s' "${kb:-yes}" | tr A-Z a-z)" = yes ] && [ "$(printf '%s' "$up" | tr A-Z a-z)" = yes ]; then
     res MANUAL "SSH keyboard-interactive login through PAM is enabled; it accepts passwords unless the PAM stack asks for something else"; return
   fi
+  if [ -n "$kbm" ] && [ "$(printf '%s' "$up" | tr A-Z a-z)" = yes ]; then
+    res MANUAL "SSH keyboard-interactive login through PAM is enabled in a Match block ($kbm); it accepts passwords unless the PAM stack asks for something else"; return
+  fi
+  [ -n "$unsure" ] && { res MANUAL "Password login may be enabled in a Match block that is not decided here: $unsure"; return; }
   res PASS "SSH requires key-based authentication"
 }
 
