@@ -164,7 +164,7 @@ X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password auth
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
 PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|1cf37f999d4df6d54ddcbb680bd3979bcc434eff8e8bb3b002d69a37305918f4
-opsbom-x|1.0.0|baseline|Apache-2.0|5|0eaa00113444d1c0bbf2c90254f54bc47e3d150e75efe59947a40901477ea1a8'
+opsbom-x|1.0.0|baseline|Apache-2.0|5|b23a051d2c9573dc9dfe5bf7f61cd6368fd4bfca12f6734666c666b59f78ad50'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
 MAPPINGS=''
@@ -3038,7 +3038,24 @@ c_X-03() {
   res PASS "SSH requires key-based authentication"
 }
 
-# X-04: mode of private keys and credential files in the home directories of /etc/passwd
+# pem_certs_only FILE - status 0 when FILE holds PEM blocks and every block is a CERTIFICATE or TRUSTED CERTIFICATE
+# (public data); 1 when it holds another block (a private key), no block, a NUL byte or a "-----BEGIN" that is not
+# a complete block header; 2 when FILE is not read: not a readable regular file, a path under /proc, /sys or /dev
+# (sys_path), or larger than 1 MiB, where a read can block, never end or leave blocks unread
+pem_certs_only() {
+  [ -f "$1" ] && [ -r "$1" ] && ! sys_path "$1" || return 2
+  [ "$(head -c 1048577 "$1" 2>/dev/null | wc -c)" -le 1048576 ] || return 2
+  [ "$(head -c 1048576 "$1" 2>/dev/null | tr -dc '\000' | head -c 1 | wc -c)" -eq 0 ] || return 1
+  head -c 1048576 "$1" 2>/dev/null | awk '{ s = $0
+      while ((i = index(s, "-----BEGIN")) > 0) {
+        s = substr(s, i + 10)
+        if (match(s, /^ [A-Z0-9][A-Z0-9 ]*-----/)) { l = substr(s, 2, RLENGTH - 6); n++; if (l != "CERTIFICATE" && l != "TRUSTED CERTIFICATE") bad = 1 }
+        else bad = 1
+      } }
+    END { exit !(n > 0 && !bad) }'
+}
+# X-04: mode of private keys and credential files in the home directories of /etc/passwd; a .pem file that holds
+# certificates only (pem_certs_only) is public and not counted
 c_X-04() {
   need_file /etc/passwd || return
   local bad="" n uid g h s f m unread=""
@@ -3047,6 +3064,7 @@ c_X-04() {
     for f in "$h"/.ssh/id_* "$h"/.ssh/*.pem "$h"/.aws/credentials "$h"/.docker/config.json "$h"/.netrc "$h"/.git-credentials "$h"/.pgpass "$h"/.kube/config; do
       [ -f "$f" ] || continue
       case "$f" in *.pub) continue ;; esac
+      case "$f" in *.pem) pem_certs_only "$f" && { ev "$(esc_name "$f"): certificates only, not counted"; continue; } ;; esac
       m="$(mode_of "$f")"; [ -n "$m" ] || { ev "$(esc_name "$f"): mode not readable"; unread=1; continue; }
       [ $(( 8#$m & 8#044 )) -ne 0 ] && bad="$bad
 $(meta "$f")"

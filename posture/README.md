@@ -403,6 +403,9 @@ repository; a test fails when it or a pack directory that is not official is com
 - **Log files** (Linux U-67): `/var/log/wtmp`, `btmp` and `lastlog` may also be writable by their group when that
   group is `utmp` (up to 664), as Ubuntu and RHEL ship them. Rotated copies such as `wtmp.1` are judged like any
   other log file.
+- **Credential files** (Linux X-04): a `.pem` file in `~/.ssh` that holds only `CERTIFICATE` or
+  `TRUSTED CERTIFICATE` blocks is not counted. Its first 1 MiB is read to find the block headers; the content is not
+  recorded. A `.pem` that is larger, is not a regular file or cannot be read is counted as before.
 - **Time synchronization** (Linux U-65): the kernel's synchronized flag is not read. chrony or ntpd
   without readable server lines is `MANUAL`.
 - **Linux families**: Debian/Ubuntu and RHEL-like systems. Others run, with more `MANUAL` results (for example

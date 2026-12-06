@@ -105,4 +105,7 @@ sleep 2
 find /var/log -maxdepth 2 -type f -exec chown root {} \; -exec chmod u-x,go-wx {} \;
 # wtmp, btmp and lastlog as Ubuntu and RHEL ship them: writable by the group utmp (U-67)
 for f in wtmp:664 btmp:660 lastlog:664; do touch "/var/log/${f%:*}" && chgrp utmp "/var/log/${f%:*}" && chmod "${f#*:}" "/var/log/${f%:*}"; done
+# a certificate file in a home directory, readable by others: public, not a private key (X-04)
+mkdir -p /home/tester/.ssh && printf -- '-----%s CERTIFICATE-----\nQUJD\n-----%s CERTIFICATE-----\n' BEGIN END > /home/tester/.ssh/ca.pem
+chmod 700 /home/tester/.ssh && chmod 644 /home/tester/.ssh/ca.pem && chown -R tester:tester /home/tester/.ssh
 exit 0

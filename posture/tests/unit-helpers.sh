@@ -6,7 +6,8 @@
 # Match blocks and their criteria for root (sshd patterns), redaction of logging rules, conf() on FIFOs and large
 # files, firewall rule parsing (U-28), the reading of bash start-up statements and files (U-12, U-30: conditions,
 # negation, repeated sourcing, bounds on hostile input), rsyslog includes and selector lists and syslog-ng log paths
-# (U-66), the evidence limit of results.json, the modes of /var/log files with the group utmp (U-67).
+# (U-66), the evidence limit of results.json, the modes of /var/log files with the group utmp (U-67), PEM files
+# with certificates only (X-04).
 # Usage: bash tests/unit-helpers.sh   (POSTURE_CHECK_SH=FILE tests another copy of the checker; needs bash, awk,
 # mkfifo and timeout, no docker). Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
 # shellcheck disable=SC2034  # variables are read by the functions taken from the checker
@@ -302,6 +303,35 @@ another file 664 group utmp|/var/log/auth.log 664 root utmp|FAIL
 rotated wtmp.1 664 group utmp|/var/log/wtmp.1 664 root utmp|FAIL
 wtmp one level down|/var/log/sub/wtmp 664 root utmp|FAIL
 CASES
+fi
+
+# X-04: pem_certs_only - a .pem that holds certificate blocks only (0); a private key or another block, no block, a NUL
+# byte or a broken header (1); a file that is not read: FIFO, /proc, over 1 MiB (2)
+if have sys_path pem_certs_only; then
+  hdr() { printf -- '-----%s %s-----\n' "$1" "$2"; }   # a header line, written so that no key header is in this file
+  cert() { hdr BEGIN CERTIFICATE; echo QUJD; hdr END CERTIFICATE; }
+  pc() { timeout 5 bash -c "$(fn sys_path); $(fn pem_certs_only); pem_certs_only \"\$1\"; echo \$?" _ "$1"; }
+  mkdir -p "$T/pem"
+  cert > "$T/pem/one.pem"; ok "pem one certificate" "$(pc "$T/pem/one.pem")" 0
+  { cert; echo; cert; } > "$T/pem/chain.pem"; ok "pem certificate chain" "$(pc "$T/pem/chain.pem")" 0
+  { echo 'subject=CN = posture.test'; hdr BEGIN 'TRUSTED CERTIFICATE'; echo QUJD; hdr END 'TRUSTED CERTIFICATE'; } > "$T/pem/trusted.pem"
+  ok "pem trusted certificate with text before it" "$(pc "$T/pem/trusted.pem")" 0
+  cert | sed 's/$/\r/' > "$T/pem/crlf.pem"; ok "pem certificate with CRLF" "$(pc "$T/pem/crlf.pem")" 0
+  { cert; hdr BEGIN 'PRIVATE KEY'; echo QUJD; hdr END 'PRIVATE KEY'; } > "$T/pem/key.pem"; ok "pem certificate and private key" "$(pc "$T/pem/key.pem")" 1
+  { hdr BEGIN 'RSA PRIVATE KEY'; echo QUJD; } > "$T/pem/rsa.pem"; ok "pem private key only" "$(pc "$T/pem/rsa.pem")" 1
+  { hdr BEGIN 'OPENSSH PRIVATE KEY'; cert; } > "$T/pem/ossh.pem"; ok "pem OpenSSH key before a certificate" "$(pc "$T/pem/ossh.pem")" 1
+  printf 'x %s y %s\n' "$(hdr BEGIN CERTIFICATE)" "$(hdr BEGIN 'EC PRIVATE KEY')" > "$T/pem/oneline.pem"; ok "pem two headers on one line" "$(pc "$T/pem/oneline.pem")" 1
+  { hdr BEGIN 'CERTIFICATE REQUEST'; echo QUJD; } > "$T/pem/csr.pem"; ok "pem another block" "$(pc "$T/pem/csr.pem")" 1
+  { hdr BEGIN certificate; echo QUJD; } > "$T/pem/lower.pem"; ok "pem header in lower case" "$(pc "$T/pem/lower.pem")" 1
+  { cert; printf -- '-----BEGIN CERTIFICATE\n'; } > "$T/pem/broken.pem"; ok "pem broken header" "$(pc "$T/pem/broken.pem")" 1
+  printf 'QUJD\n' > "$T/pem/none.pem"; ok "pem without a block" "$(pc "$T/pem/none.pem")" 1
+  { cert; printf 'a\000b\n'; } > "$T/pem/nul.pem"; ok "pem with a NUL byte" "$(pc "$T/pem/nul.pem")" 1
+  : > "$T/pem/empty.pem"; ok "pem empty" "$(pc "$T/pem/empty.pem")" 1
+  mkfifo "$T/pem/fifo.pem"; ok "pem FIFO is not opened" "$(pc "$T/pem/fifo.pem")" 2
+  ok "pem under /proc" "$(pc /proc/self/status)" 2
+  ln -s /proc/self/status "$T/pem/proc.pem"; ok "pem link to /proc" "$(pc "$T/pem/proc.pem")" 2
+  { cert; head -c 1048576 /dev/zero | tr '\0' 'A'; } > "$T/pem/big.pem"; ok "pem over 1 MiB" "$(pc "$T/pem/big.pem")" 2
+  if [ "$(id -u)" != 0 ]; then cert > "$T/pem/closed.pem"; chmod 000 "$T/pem/closed.pem"; ok "pem not readable" "$(pc "$T/pem/closed.pem")" 2; fi
 fi
 
 [ "$fail" = 0 ] && echo "helper unit cases ok"
