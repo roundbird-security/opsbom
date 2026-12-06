@@ -452,7 +452,9 @@ repository; a test fails when it or a pack directory that is not official is com
 - **Links in home directories** (Linux U-24, X-04): the owner and mode are read from the path itself, and a
   symbolic link is not followed. A link at a checked path is recorded in the evidence and gives `MANUAL`, unless
   another file gives `FAIL`. For X-04 the same holds for a linked `.ssh`, `.aws`, `.docker` or `.kube` directory:
-  the files below it are not read.
+  the files below it are not read. X-04 enters each home directory and each of these directories once and reads the
+  files relative to the directory entered, so a directory swapped for a link during the check is not followed; a
+  directory that changed between its check and the entry is not read (`MANUAL`).
 - **SSH Match blocks** (Linux U-01, U-62, X-03): `sshd -T` without a connection reads no `Match` block and fails
   on a `Match LocalPort` block (then the global values are read from the files). The items read the `Match` blocks
   of the files themselves: a block that can apply to some connection and weakens the setting is `FAIL`; a block

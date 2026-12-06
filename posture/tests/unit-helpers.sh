@@ -9,8 +9,8 @@
 # (U-66), the evidence limit of results.json, PAM lines joined and split as Linux-PAM does and the controls that keep a
 # rejected password rejected (U-02), the reading of pwquality files and the libpwquality versions that apply them
 # (U-02), the modes of /var/log files with the group utmp, their ACLs and the NSS sources (U-67), PEM files with
-# certificates only (X-04), the single checked open of files in home directories (read_own), a .rhosts replaced by a
-# link after its check (U-27).
+# certificates only (X-04), the single checked open of files in home directories (read_own) and the kill of its own dd
+# only, credential directories entered once (pin_dir, X-04), a .rhosts replaced by a link after its check (U-27).
 # Usage: bash tests/unit-helpers.sh   (POSTURE_CHECK_SH=FILE tests another copy of the checker; needs bash, awk,
 # mkfifo and timeout, no docker). Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
 # shellcheck disable=SC2034  # variables are read by the functions taken from the checker
@@ -604,6 +604,35 @@ if have sshd_lports; then
   : > "$T/sockowners.txt"
   ok "sshd_lports owners not read (not root)" "$(sshd_lports | paste -sd' ' -)" "22 2222 2223 2225 8080 9000"
   rm -f "$T/ports.txt" "$T/sockowners.txt" "$T/procs.tsv"
+fi
+
+# pin_dir: a directory is entered (0); a link (3), a file or a missing path (1) are not; a working directory that is
+# not the directory of the lstat (here cd lands elsewhere) is 2
+if have pin_dir; then
+  mkdir -p "$T/pd/d" "$T/pd/o"; ln -s "$T/pd/d" "$T/pd/l"; : > "$T/pd/f"
+  pd() ( cd "$T/pd" || exit 9; [ -z "${2-}" ] || cd() { builtin cd "$T/pd/o" || return; }; pin_dir "$1"; r=$?; [ "$r" = 0 ] && r="$r ${PWD##*/}"; echo "$r" )
+  ok "pin_dir directory" "$(pd ./d)" "0 d"
+  ok "pin_dir link" "$(pd ./l)" 3
+  ok "pin_dir file" "$(pd ./f)" 1
+  ok "pin_dir missing" "$(pd ./none)" 1
+  ok "pin_dir changed between lstat and cd" "$(pd ./d swap)" 2
+fi
+
+# X-04: each credential directory is entered once (x04_home, pin_dir). Here ~/.ssh is swapped for a link to another
+# directory right after it is entered: the files are still read from the directory entered (id_a mode 600: PASS), and
+# the file of the link target (mode 640) is not reported. The work directory is a relative path of the starting
+# directory, reached through a descriptor after the home is entered (a certificate .pem is read with read_own)
+if have c_X-04 x04_home x04_file enter_home pin_dir pem_certs_only read_own proc_start esc_name need_file ev_lines; then
+  mkdir -p "$T/x4/h/.ssh" "$T/x4/v" "$T/x4/wk"
+  : > "$T/x4/h/.ssh/id_a"; chmod 600 "$T/x4/h/.ssh/id_a"; : > "$T/x4/v/id_a"; chmod 640 "$T/x4/v/id_a"
+  hdr() { printf -- '-----%s %s-----\n' "$1" "$2"; }
+  { hdr BEGIN CERTIFICATE; echo QUJD; hdr END CERTIFICATE; } > "$T/x4/h/.ssh/c.pem"; chmod 644 "$T/x4/h/.ssh/c.pem"
+  x4() ( cd "$T/x4" || exit 9; : > "$EV_FILE"; WORK_DIR=wk; IS_ROOT=1; R_STATUS=""
+         eval "$(fn pin_dir | sed 's/^pin_dir()/pin_real()/')"
+         pin_dir() { pin_real "$@" || return $?; [ "$1" = ./.ssh ] && command mv "$T/x4/h/.ssh" "$T/x4/h/.ssh.real" && ln -s "$T/x4/v" "$T/x4/h/.ssh"; return 0; }
+         passwd_rows() { printf 'u:%s:%s:%s:/bin/bash\n' "$(id -u)" "$(id -g)" "$T/x4/h"; }
+         c_X-04; echo "$R_STATUS $(grep -c 'mode=640' "$EV_FILE") $(grep -c 'certificate-only' "$EV_FILE")" )
+  ok "X-04 ~/.ssh swapped for a link after it is entered (status, lines with the target's mode, certificate line)" "$(x4)" "PASS 0 1"
 fi
 
 # U-27: a .rhosts that passes the regular-file check and is then replaced by a link (home_file answers yes, as if the

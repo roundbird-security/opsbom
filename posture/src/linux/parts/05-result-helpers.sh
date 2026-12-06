@@ -89,6 +89,30 @@ group_of() { stat -Lc '%G' "$1" 2>/dev/null; }
 lmode_of() { stat -c '%a' -- "$1" 2>/dev/null; }
 lowner_of() { stat -c '%U' -- "$1" 2>/dev/null; }
 lmeta() { local s; s="$(stat -c 'mode=%a owner=%U group=%G' -- "$1" 2>/dev/null)" && [ -n "$s" ] || return 1; printf '%s %s\n' "$(esc_name "$1")" "$s"; }
+# pin_dir PATH - enter the directory PATH without following PATH itself when it is a symbolic link: lstat of PATH gives
+# a directory, cd -P enters it, and the working directory must then have the device and inode of that lstat. Lookups
+# relative to the working directory do not resolve PATH again, so an account that swaps PATH for a link afterwards
+# cannot redirect them. Status 0 entered; 1 missing or not a directory; 3 a symbolic link (not entered); 4 a directory
+# that cannot be entered (no search permission); 2 changed between the lstat and the cd (the working directory is
+# then unspecified: callers run it in a subshell). A relative PATH is given as ./NAME, so that CDPATH is not searched
+pin_dir() {
+  local s c
+  s="$(stat -c '%d:%i:%F' -- "$1" 2>/dev/null)" || return 1
+  case "$s" in *:directory) ;; *:"symbolic link") return 3 ;; *) return 1 ;; esac
+  if ! cd -P -- "$1" 2>/dev/null; then [ "$(stat -c '%d:%i:%F' -- "$1" 2>/dev/null)" = "$s" ] && return 4; return 2; fi
+  c="$(stat -c '%d:%i:%F' . 2>/dev/null)"
+  [ "$c" = "$s" ] || return 2
+}
+# enter_home DIR - make DIR (a home directory of /etc/passwd, resolved once by cd -P, CDPATH not searched) the working
+# directory, for a caller that runs in a subshell and reads the files of the home relative to it (pin_dir). The work
+# directory is a path relative to the output directory, so it is first opened on a descriptor and WORK_DIR becomes
+# /proc/PID/fd/N of this shell. Status 1 when DIR is not entered
+enter_home() {
+  local w
+  exec {w}<"$WORK_DIR" 2>/dev/null || return 1
+  WORK_DIR="/proc/$BASHPID/fd/$w"
+  CDPATH="" cd -P -- "$1" 2>/dev/null || return 1
+}
 # mode_within FILE MAX: no permission bit outside octal MAX (special bits count)
 mode_within() { local m; m="$(mode_of "$1")" || return 2; [ -n "$m" ] || return 2; [ $(( 8#$m & ~8#$2 & 8#7777 )) -eq 0 ]; }
 # other_writable / group_writable PATH - the write bit for others / for the group is set (false when unreadable)

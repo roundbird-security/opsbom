@@ -5,5 +5,6 @@ items/X-01
 items/X-02
 items/X-03
 lib/01-pem-certificates.sh
+lib/02-home-credentials.sh
 items/X-04
 items/X-05

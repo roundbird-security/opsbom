@@ -164,7 +164,7 @@ X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password auth
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
 PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|2552449f8b8ee1fc0e0ca465211be735a3f394075be5d22a500907e656422d11
-opsbom-x|1.0.0|baseline|Apache-2.0|5|4b4994cc71b75dfd6b2f64871436856c282eb01e5127c1905dae823c0f9f87bf'
+opsbom-x|1.0.0|baseline|Apache-2.0|5|d9e47fd52588ba50290507f84464f0ff68e88063ecff0acae19dd5b4c8fd9f22'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
 MAPPINGS=''
@@ -443,6 +443,30 @@ group_of() { stat -Lc '%G' "$1" 2>/dev/null; }
 lmode_of() { stat -c '%a' -- "$1" 2>/dev/null; }
 lowner_of() { stat -c '%U' -- "$1" 2>/dev/null; }
 lmeta() { local s; s="$(stat -c 'mode=%a owner=%U group=%G' -- "$1" 2>/dev/null)" && [ -n "$s" ] || return 1; printf '%s %s\n' "$(esc_name "$1")" "$s"; }
+# pin_dir PATH - enter the directory PATH without following PATH itself when it is a symbolic link: lstat of PATH gives
+# a directory, cd -P enters it, and the working directory must then have the device and inode of that lstat. Lookups
+# relative to the working directory do not resolve PATH again, so an account that swaps PATH for a link afterwards
+# cannot redirect them. Status 0 entered; 1 missing or not a directory; 3 a symbolic link (not entered); 4 a directory
+# that cannot be entered (no search permission); 2 changed between the lstat and the cd (the working directory is
+# then unspecified: callers run it in a subshell). A relative PATH is given as ./NAME, so that CDPATH is not searched
+pin_dir() {
+  local s c
+  s="$(stat -c '%d:%i:%F' -- "$1" 2>/dev/null)" || return 1
+  case "$s" in *:directory) ;; *:"symbolic link") return 3 ;; *) return 1 ;; esac
+  if ! cd -P -- "$1" 2>/dev/null; then [ "$(stat -c '%d:%i:%F' -- "$1" 2>/dev/null)" = "$s" ] && return 4; return 2; fi
+  c="$(stat -c '%d:%i:%F' . 2>/dev/null)"
+  [ "$c" = "$s" ] || return 2
+}
+# enter_home DIR - make DIR (a home directory of /etc/passwd, resolved once by cd -P, CDPATH not searched) the working
+# directory, for a caller that runs in a subshell and reads the files of the home relative to it (pin_dir). The work
+# directory is a path relative to the output directory, so it is first opened on a descriptor and WORK_DIR becomes
+# /proc/PID/fd/N of this shell. Status 1 when DIR is not entered
+enter_home() {
+  local w
+  exec {w}<"$WORK_DIR" 2>/dev/null || return 1
+  WORK_DIR="/proc/$BASHPID/fd/$w"
+  CDPATH="" cd -P -- "$1" 2>/dev/null || return 1
+}
 # mode_within FILE MAX: no permission bit outside octal MAX (special bits count)
 mode_within() { local m; m="$(mode_of "$1")" || return 2; [ -n "$m" ] || return 2; [ $(( 8#$m & ~8#$2 & 8#7777 )) -eq 0 ]; }
 # other_writable / group_writable PATH - the write bit for others / for the group is set (false when unreadable)
@@ -3537,40 +3561,77 @@ pem_certs_only() {
   rm -f "$WORK_DIR/pem.tmp"
   return "$rc"
 }
-# X-04: mode of private keys and credential files in the home directories of /etc/passwd; a .pem file readable by
-# others that holds certificates only (pem_certs_only, read as the account's own file) is public and not counted.
-# A symbolic link in a home directory (the file or one of the directories .ssh, .aws, .docker, .kube) is not followed
-# and not judged: root would report a file that the account cannot read.
-# Evidence: the files counted first, then the files whose mode was not read and the links, then one line for the
-# certificate files
+# x04_file DIR NAME UID - one X-04 record for the file NAME of the working directory (DIR names it in the evidence),
+# from one lstat (stat without -L: a link is reported as a link, never followed): "B<TAB>EVIDENCE" readable by group or
+# others, "U<TAB>EVIDENCE" mode not read, "L<TAB>EVIDENCE" a symbolic link, "C<TAB>PATH" a .pem readable by others that
+# holds certificates only (pem_certs_only, read as a file of UID); nothing for a .pub file, a missing file, another
+# type or a private mode
+x04_file() {
+  local s t m o g
+  case "$2" in *.pub) return 0 ;; esac
+  s="$(stat -c '%F|%a|%U|%G' -- "./$2" 2>/dev/null)" || return 0
+  IFS='|' read -r t m o g <<< "$s"
+  case "$t" in
+    "symbolic link") printf 'L\t%s: symbolic link, not followed\n' "$(esc_name "$1/$2")"; return 0 ;;
+    "regular file"|"regular empty file") ;;
+    *) return 0 ;;
+  esac
+  case "$m" in ''|*[!0-7]*) printf 'U\t%s: mode not readable\n' "$(esc_name "$1/$2")"; return 0 ;; esac
+  [ $(( 8#$m & 8#044 )) -ne 0 ] || return 0
+  case "$2" in *.pem) if pem_certs_only "./$2" "$3"; then printf 'C\t%s\n' "$(esc_name "$1/$2")"; return 0; fi ;; esac
+  printf 'B\t%s mode=%s owner=%s group=%s\n' "$(esc_name "$1/$2")" "$m" "$o" "$g"
+}
+# x04_home HOME UID - the X-04 records (x04_file) of the home directory HOME of the account UID, entered once: the files
+# in it, then each of .ssh, .aws, .docker and .kube entered with pin_dir and its files read relative to it, so that a
+# directory swapped for a link during the check is not followed. A linked directory gives "L<TAB>EVIDENCE"; one that
+# changed between its lstat and the entry gives "M<TAB>EVIDENCE" (changed during the check). Runs in a subshell: the
+# home is entered with enter_home
+x04_home() {
+  local h="$1" uid="$2" d f rc
+  enter_home "$h" || return 0
+  for f in .netrc .git-credentials .pgpass; do x04_file "$h" "$f" "$uid"; done
+  for d in .ssh .aws .docker .kube; do
+    (
+      pin_dir "./$d"; rc=$?
+      case "$rc" in
+        0) ;;
+        3) printf 'L\t%s: symbolic link, not followed\n' "$(esc_name "$h/$d")"; exit 0 ;;
+        2) printf 'M\t%s: changed during the check, not read\n' "$(esc_name "$h/$d")"; exit 0 ;;
+        *) exit 0 ;;
+      esac
+      case "$d" in .ssh) set -- id_* *.pem ;; .aws) set -- credentials ;; .docker) set -- config.json ;; *) set -- config ;; esac
+      for f in "$@"; do x04_file "$h/$d" "$f" "$uid"; done
+    )
+  done
+}
+# X-04: mode of private keys and credential files in the home directories of /etc/passwd (x04_home: each home entered
+# once, each credential directory entered with pin_dir, one lstat per file); a .pem file readable by others that holds
+# certificates only (pem_certs_only, read as the account's own file) is public and not counted. A symbolic link in a
+# home directory (the file or one of the directories .ssh, .aws, .docker, .kube) is not followed and not judged: root
+# would report a file that the account cannot read; a directory that changed during the check is not read.
+# Evidence: the files counted first, then the files whose mode was not read, the directories that changed and the
+# links, then one line for the certificate files
 c_X-04() {
   need_file /etc/passwd || return
-  local bad="" n uid g h s d f m unread="" links="" certs="" nc=0
-  while IFS=: read -r n uid g h s; do
-    [ -d "$h" ] && [ "$h" != / ] || continue
-    for d in .ssh .aws .docker .kube; do [ -L "$h/$d" ] && links="$links
-$(esc_name "$h/$d"): symbolic link, not followed"; done
-    for f in "$h"/.ssh/id_* "$h"/.ssh/*.pem "$h"/.aws/credentials "$h"/.docker/config.json "$h"/.netrc "$h"/.git-credentials "$h"/.pgpass "$h"/.kube/config; do
-      case "$f" in *.pub) continue ;; esac
-      d="${f#"$h"/}"; case "$d" in */*) [ -L "$h/${d%%/*}" ] && continue ;; esac
-      [ -L "$f" ] && { links="$links
-$(esc_name "$f"): symbolic link, not followed"; continue; }
-      [ -f "$f" ] || continue
-      m="$(lmode_of "$f")"; [ -n "$m" ] || { unread="$unread
-$(esc_name "$f"): mode not readable"; continue; }
-      [ $(( 8#$m & 8#044 )) -ne 0 ] || continue
-      case "$f" in *.pem) if pem_certs_only "$f" "$uid"; then nc=$((nc + 1)); [ "$nc" -le 3 ] && certs="$certs, $(esc_name "$f")"; continue; fi ;; esac
-      bad="$bad
-$(lmeta "$f")"
-    done
-  done < <(passwd_rows)
+  local n uid g h s recs bad unread changed links certs nc
+  recs="$(while IFS=: read -r n uid g h s; do
+      [ -d "$h" ] && [ "$h" != / ] || continue
+      ( x04_home "$h" "$uid" )
+    done < <(passwd_rows))"
+  bad="$(printf '%s\n' "$recs" | sed -n 's/^B\t//p')"
+  unread="$(printf '%s\n' "$recs" | sed -n 's/^U\t//p')"
+  changed="$(printf '%s\n' "$recs" | sed -n 's/^M\t//p')"
+  links="$(printf '%s\n' "$recs" | sed -n 's/^L\t//p')"
+  certs="$(printf '%s\n' "$recs" | sed -n 's/^C\t//p')"
+  nc="$(printf '%s\n' "$certs" | sed '/^$/d' | wc -l)"
   printf '%s\n' "$bad" | sed '/^$/d' | ev_lines
-  printf '%s\n%s\n' "$unread" "$links" | sed '/^$/d' | head -n 20 | ev_lines
-  [ "$nc" -gt 0 ] && ev "certificate-only .pem files readable by others, not counted: $nc (${certs#, }$([ "$nc" -gt 3 ] && echo ', ...'))"
+  printf '%s\n%s\n%s\n' "$unread" "$changed" "$links" | sed '/^$/d' | head -n 20 | ev_lines
+  [ "$nc" -gt 0 ] && ev "certificate-only .pem files readable by others, not counted: $nc ($(printf '%s\n' "$certs" | head -n 3 | paste -sd, - | sed 's/,/, /g')$([ "$nc" -gt 3 ] && echo ', ...'))"
   [ "$IS_ROOT" = 1 ] || ev "only readable home directories were checked; run as root to check all"
   [ -n "$bad" ] && { res FAIL "Private keys or credential files are readable by group or others"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the readable home directories; other accounts' files need root to check"; return; }
   [ -n "$unread" ] && { res MANUAL "The mode of some private key or credential files is not readable"; return; }
+  [ -n "$changed" ] && { res MANUAL "Some credential directories changed during the check and were not read; run the check again"; return; }
   [ -n "$links" ] && { res MANUAL "Some private key or credential paths are symbolic links, which are not followed"; return; }
   res PASS "Private keys and credential files are private to their owner"
 }
