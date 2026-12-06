@@ -3,3 +3,4 @@ guards/exim	MANUAL	-	-
 harden-user	MANUAL	-	-
 harden	PASS	-	-
 weak	FAIL	-	-
+guards/home-links	FAIL	-	a link to a certificate file that only root can reach is not read and stays counted

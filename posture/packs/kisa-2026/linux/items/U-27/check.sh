@@ -1,13 +1,14 @@
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0
-# U-27: owner, mode and '+' entries of /etc/hosts.equiv and each account's .rhosts; r-service state
+# U-27: owner, mode and '+' entries of /etc/hosts.equiv and each account's .rhosts (read with read_own: a file of root
+# or the account only, no link followed); r-service state
 c_U-27() {
   need_file /etc/passwd || return
-  local files="" bad="" unread="" f n uid g h s
-  [ -e /etc/hosts.equiv ] && files="/etc/hosts.equiv:root"
-  while IFS=: read -r n uid g h s; do { [ -e "$h/.rhosts" ] || [ -L "$h/.rhosts" ]; } && files="$files $h/.rhosts:$n"; done < <(passwd_rows)
+  local files="" bad="" unread="" f n uid g h s p who
+  [ -e /etc/hosts.equiv ] && files="/etc/hosts.equiv:0:root"
+  while IFS=: read -r n uid g h s; do { [ -e "$h/.rhosts" ] || [ -L "$h/.rhosts" ]; } && files="$files $h/.rhosts:$uid:$n"; done < <(passwd_rows)
   for f in $files; do
-    p="${f%:*}"; who="${f##*:}"
+    who="${f##*:}"; p="${f%:*}"; uid="${p##*:}"; p="${p%:*}"
     # .rhosts in a home: a regular file only, a symbolic link is not followed
     if [ "$p" != /etc/hosts.equiv ] && ! home_file "$p"; then ev "$p: not a regular file, not read"; unread="$unread $p"; continue; fi
     ev "$(meta "$p")"
@@ -15,8 +16,11 @@ c_U-27() {
     { [ "$o" = root ] || [ "$o" = "$who" ]; } || bad="$bad $p(owner)"
     mode_within "$p" 600 || bad="$bad $p(mode)"
     [ -r "$p" ] || { unread="$unread $p"; continue; }
-    conf "$p" | awk '{ for (i=1;i<=NF;i++) if ($i=="+") f=1 } END{exit !f}' && bad="$bad $p(+ entry)"
+    if [ "$p" = /etc/hosts.equiv ]; then conf "$p" > "$WORK_DIR/u27.tmp"
+    else read_own "$p" 1048576 "0 $uid" "$WORK_DIR/u27.tmp" || { ev "$p: not read (changed, or not a file of root or the account)"; unread="$unread $p"; continue; }; fi
+    conf "$WORK_DIR/u27.tmp" | awk '{ for (i=1;i<=NF;i++) if ($i=="+") f=1 } END{exit !f}' && bad="$bad $p(+ entry)"
   done
+  rm -f "$WORK_DIR/u27.tmp"
   if ! rservices_on; then svc_unsure || res PASS "r-services are not enabled"; [ -n "$bad" ] && ev "unsafe trust files remain:$bad"; return; fi
   if [ -n "$bad" ]; then res FAIL "r-services enabled with unsafe trust files:$bad"; return; fi
   [ -n "$unread" ] && { res MANUAL "r-services enabled; trust files could not be read:$unread"; return; }

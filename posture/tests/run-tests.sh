@@ -22,7 +22,8 @@
 #   selection       --severity H --risk low runs exactly the 13 matching items and records the selection
 #   no-time-limit   the script piped to bash (no file to re-execute, so no time limit): U-15 U-23 U-25 are MANUAL
 #   guards          fixtures/guards.sh breaks an input or a tool (package lists, journald and its drop-in order, dockerd -H, PAM keyboard-interactive,
-#                   exiqgrep, stat, unreadable /etc/passwd and /etc/group, find without -nouser, no find, hostile
+#                   exiqgrep, stat, a home link to a root-only certificate, unreadable /etc/passwd and /etc/group,
+#                   find without -nouser, no find, hostile
 #                   start-up, sshd and rsyslog files that end MANUAL within the time limit): expect/guards.expect
 #   output-dir      as root a parent directory writable by another user is refused; an output directory renamed and
 #                   replaced by a symbolic link during the run still receives the results (nothing written through the link)
@@ -436,6 +437,7 @@ if r['U-16']['status'] not in ('PASS', 'FAIL'): print(' U-16 is %s, want a resul
   gx services; grun /g-services root U-45,U-49,U-66,X-02,X-03
   gx journald; grun /g-journald root U-66
   gx exim; grun /g-exim root U-46,X-04
+  gx home-links; grun /g-links root X-04
   gx passwd-unreadable; grun /tmp/g-passwd tester U-05,U-06,U-09,U-10,U-11,U-31,U-32,X-01; gx passwd-restore
   gx find-unsupported; grun /g-find1 root U-15,U-23,U-25,U-26,U-67
   gx find-missing; grun /g-find2 root U-15,U-23,U-25,U-26,U-67

@@ -7,7 +7,8 @@
 # files, firewall rule parsing (U-28), the reading of bash start-up statements and files (U-12, U-30: conditions,
 # negation, repeated sourcing, bounds on hostile input), rsyslog includes and selector lists and syslog-ng log paths
 # (U-66), the evidence limit of results.json, the reading of pwquality files and the libpwquality versions that apply
-# them (U-02), the modes of /var/log files with the group utmp (U-67), PEM files with certificates only (X-04).
+# them (U-02), the modes of /var/log files with the group utmp (U-67), PEM files with certificates only (X-04), the
+# single checked open of files in home directories (read_own).
 # Usage: bash tests/unit-helpers.sh   (POSTURE_CHECK_SH=FILE tests another copy of the checker; needs bash, awk,
 # mkfifo and timeout, no docker). Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
 # shellcheck disable=SC2034  # variables are read by the functions taken from the checker
@@ -324,29 +325,58 @@ wtmp one level down|/var/log/sub/wtmp 664 root utmp|FAIL
 CASES
 fi
 
+# read_own: a regular file of one of the given owners, opened once without following a link and without blocking (0),
+# larger than MAX (1), or not read (2): a link, a FIFO, another owner, a missing file, a directory
+if have read_own; then
+  ro() { local r; r="$(timeout 10 bash -c "$(fn read_own); WORK_DIR='$T'; read_own \"\$1\" \"\$2\" \"\$3\" '$T/ro.out'; echo \$?" _ "$@")"; printf '%s' "$r"; }
+  me="$(id -u)"; mkdir -p "$T/ro"; printf 'abc\n' > "$T/ro/f"; : > "$T/ro/e"; ln -s "$T/ro/f" "$T/ro/l"; mkfifo "$T/ro/p"
+  ok "read_own regular file" "$(ro "$T/ro/f" 100 "$me")/$(cat "$T/ro.out")" "0/abc"
+  ok "read_own empty file" "$(ro "$T/ro/e" 100 "$me")" 0
+  ok "read_own larger than MAX" "$(ro "$T/ro/f" 2 "$me")" 1
+  ok "read_own symbolic link" "$(ro "$T/ro/l" 100 "$me")" 2
+  ok "read_own FIFO does not block" "$(ro "$T/ro/p" 100 "$me")" 2
+  ok "read_own another owner" "$(ro "$T/ro/f" 100 "$((me + 1))")" 2
+  ok "read_own one of several owners" "$(ro "$T/ro/f" 100 "0 $me")" 0
+  ok "read_own directory" "$(ro "$T/ro" 100 "$me")" 2
+  ok "read_own missing file" "$(ro "$T/ro/none" 100 "$me")" 2
+  ok "read_own leaves no FIFO in the work directory" "$(ls "$T" | grep -c '^rd\.')" 0
+fi
+
 # X-04: pem_certs_only - a .pem that holds certificate blocks only (0); a private key or another block, no block, a NUL
-# byte or a broken header (1); a file that is not read: FIFO, /proc, over 1 MiB (2)
-if have sys_path pem_certs_only; then
+# byte, a broken header, a line outside the blocks (1); a file that is not read: FIFO, link, another owner, /proc,
+# over 1 MiB (2)
+if have read_own pem_certs_only; then
   hdr() { printf -- '-----%s %s-----\n' "$1" "$2"; }   # a header line, written so that no key header is in this file
   cert() { hdr BEGIN CERTIFICATE; echo QUJD; hdr END CERTIFICATE; }
-  pc() { timeout 5 bash -c "$(fn sys_path); $(fn pem_certs_only); pem_certs_only \"\$1\"; echo \$?" _ "$1"; }
+  pc() { timeout 10 bash -c "$(fn read_own); $(fn pem_certs_only); WORK_DIR='$T'; pem_certs_only \"\$1\" \"\${2:-$(id -u)}\"; echo \$?" _ "$@"; }
   mkdir -p "$T/pem"
   cert > "$T/pem/one.pem"; ok "pem one certificate" "$(pc "$T/pem/one.pem")" 0
   { cert; echo; cert; } > "$T/pem/chain.pem"; ok "pem certificate chain" "$(pc "$T/pem/chain.pem")" 0
-  { echo 'subject=CN = posture.test'; hdr BEGIN 'TRUSTED CERTIFICATE'; echo QUJD; hdr END 'TRUSTED CERTIFICATE'; } > "$T/pem/trusted.pem"
-  ok "pem trusted certificate with text before it" "$(pc "$T/pem/trusted.pem")" 0
+  { hdr BEGIN 'TRUSTED CERTIFICATE'; echo QUJD; hdr END 'TRUSTED CERTIFICATE'; } > "$T/pem/trusted.pem"
+  ok "pem trusted certificate" "$(pc "$T/pem/trusted.pem")" 0
+  { echo 'subject=CN = posture.test'; cert; } > "$T/pem/text.pem"; ok "pem text before a certificate" "$(pc "$T/pem/text.pem")" 1
   cert | sed 's/$/\r/' > "$T/pem/crlf.pem"; ok "pem certificate with CRLF" "$(pc "$T/pem/crlf.pem")" 0
   { cert; hdr BEGIN 'PRIVATE KEY'; echo QUJD; hdr END 'PRIVATE KEY'; } > "$T/pem/key.pem"; ok "pem certificate and private key" "$(pc "$T/pem/key.pem")" 1
   { hdr BEGIN 'RSA PRIVATE KEY'; echo QUJD; } > "$T/pem/rsa.pem"; ok "pem private key only" "$(pc "$T/pem/rsa.pem")" 1
   { hdr BEGIN 'OPENSSH PRIVATE KEY'; cert; } > "$T/pem/ossh.pem"; ok "pem OpenSSH key before a certificate" "$(pc "$T/pem/ossh.pem")" 1
   printf 'x %s y %s\n' "$(hdr BEGIN CERTIFICATE)" "$(hdr BEGIN 'EC PRIVATE KEY')" > "$T/pem/oneline.pem"; ok "pem two headers on one line" "$(pc "$T/pem/oneline.pem")" 1
-  { hdr BEGIN 'CERTIFICATE REQUEST'; echo QUJD; } > "$T/pem/csr.pem"; ok "pem another block" "$(pc "$T/pem/csr.pem")" 1
-  { hdr BEGIN certificate; echo QUJD; } > "$T/pem/lower.pem"; ok "pem header in lower case" "$(pc "$T/pem/lower.pem")" 1
+  { hdr BEGIN 'CERTIFICATE REQUEST'; echo QUJD; hdr END 'CERTIFICATE REQUEST'; } > "$T/pem/csr.pem"; ok "pem another block" "$(pc "$T/pem/csr.pem")" 1
+  { hdr BEGIN certificate; echo QUJD; hdr END certificate; } > "$T/pem/lower.pem"; ok "pem header in lower case" "$(pc "$T/pem/lower.pem")" 1
   { cert; printf -- '-----BEGIN CERTIFICATE\n'; } > "$T/pem/broken.pem"; ok "pem broken header" "$(pc "$T/pem/broken.pem")" 1
+  { hdr BEGIN CERTIFICATE; echo QUJD; } > "$T/pem/open.pem"; ok "pem block without its end" "$(pc "$T/pem/open.pem")" 1
+  { hdr BEGIN CERTIFICATE; hdr BEGIN 'PRIVATE KEY'; echo QUJD; hdr END CERTIFICATE; } > "$T/pem/nested.pem"; ok "pem header inside a block" "$(pc "$T/pem/nested.pem")" 1
+  { cert; printf '   \t'; hdr BEGIN 'PRIVATE KEY'; } > "$T/pem/indent.pem"; ok "pem indented key header" "$(pc "$T/pem/indent.pem")" 1
+  { cert | tr '\n' '\r'; hdr BEGIN 'EC PRIVATE KEY'; } > "$T/pem/cr.pem"; ok "pem CR line ends" "$(pc "$T/pem/cr.pem")" 1
+  { printf '\357\273\277'; cert; } > "$T/pem/bom.pem"; ok "pem byte order mark" "$(pc "$T/pem/bom.pem")" 1
+  { cert; echo MIIEvQIBADANBgkqhkiG9w0BAQEFAASC; } > "$T/pem/b64.pem"; ok "pem base64 outside a block" "$(pc "$T/pem/b64.pem")" 1
+  { cert; echo 'PuTTY-User-Key-File-3: ssh-ed25519'; } > "$T/pem/ppk.pem"; ok "pem PuTTY key text" "$(pc "$T/pem/ppk.pem")" 1
+  { cert; printf -- '---- %s SSH2 ENCRYPTED PRIVATE KEY ----\nQUJD\n' BEGIN; } > "$T/pem/ssh2.pem"; ok "pem RFC 4716 key" "$(pc "$T/pem/ssh2.pem")" 1
   printf 'QUJD\n' > "$T/pem/none.pem"; ok "pem without a block" "$(pc "$T/pem/none.pem")" 1
   { cert; printf 'a\000b\n'; } > "$T/pem/nul.pem"; ok "pem with a NUL byte" "$(pc "$T/pem/nul.pem")" 1
   : > "$T/pem/empty.pem"; ok "pem empty" "$(pc "$T/pem/empty.pem")" 1
   mkfifo "$T/pem/fifo.pem"; ok "pem FIFO is not opened" "$(pc "$T/pem/fifo.pem")" 2
+  ln -s "$T/pem/one.pem" "$T/pem/link.pem"; ok "pem link to a certificate" "$(pc "$T/pem/link.pem")" 2
+  ok "pem of another owner" "$(pc "$T/pem/one.pem" "$(( $(id -u) + 1 ))")" 2
   ok "pem under /proc" "$(pc /proc/self/status)" 2
   ln -s /proc/self/status "$T/pem/proc.pem"; ok "pem link to /proc" "$(pc "$T/pem/proc.pem")" 2
   { cert; head -c 1048576 /dev/zero | tr '\0' 'A'; } > "$T/pem/big.pem"; ok "pem over 1 MiB" "$(pc "$T/pem/big.pem")" 2

@@ -45,6 +45,8 @@
 # journald (after services): a vendor journald drop-in later in file name order sets Storage=volatile
 -- exim
 # exim: exim without exiqgrep, a private key whose mode cannot be read
+-- home-links
+# home-links (after exim): a link in a home directory to a certificate file that only root can reach
 -- passwd-unreadable
 # passwd-unreadable, non-root run: /etc/passwd and /etc/group not readable
 -- find

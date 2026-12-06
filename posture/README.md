@@ -412,9 +412,15 @@ repository; a test fails when it or a pack directory that is not official is com
   group is `utmp` (up to 664), as Ubuntu and RHEL ship them. The same holds for the rotated copies of `wtmp` and
   `btmp` in `/var/log` that logrotate leaves with that mode: `.N` or `-YYYYMMDD`, optionally with `.gz`, `.xz`,
   `.bz2` or `.zst`. Other rotated files are judged like any other log file.
-- **Credential files** (Linux X-04): a `.pem` file in `~/.ssh` that holds only `CERTIFICATE` or
-  `TRUSTED CERTIFICATE` blocks is not counted. Its first 1 MiB is read to find the block headers; the content is not
-  recorded. A `.pem` that is larger, is not a regular file or cannot be read is counted as before.
+- **Credential files** (Linux X-04): a `.pem` file in `~/.ssh` readable by others that holds only `CERTIFICATE` or
+  `TRUSTED CERTIFICATE` blocks and blank lines is not counted. Any other text outside the blocks (for example a
+  PuTTY or RFC 4716 key) keeps the file counted. The file is read (at most 1 MiB, the content is not recorded) only
+  when it is a regular file of the account itself; a larger file, a link or any other file is counted as before.
+- **Files in home directories** (Linux U-14, U-27, X-04): start-up files, `.rhosts` and `.pem` files are read only
+  when they are regular files of root or the account (X-04: the account). Each is opened once without following a
+  symbolic link and without waiting on a FIFO, and read only when the object opened is the file checked before; a
+  file that was replaced in between is not read (U-14 and U-27: `MANUAL`, X-04: counted). This needs `dd` and
+  `/proc`.
 - **Time synchronization** (Linux U-65): the kernel's synchronized flag is not read. chrony or ntpd
   without readable server lines is `MANUAL`.
 - **Linux families**: Debian/Ubuntu and RHEL-like systems. Others run, with more `MANUAL` results (for example

@@ -106,6 +106,30 @@ check_file() {
 conf() { [ -f "$1" ] && [ -r "$1" ] && head -c 1048576 "$1" 2>/dev/null | sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d'; }
 # home_file PATH - a regular file that is not a symbolic link (files under home directories)
 home_file() { [ -f "$1" ] && [ ! -L "$1" ]; }
+# read_own FILE MAX OWNERS OUT - copy FILE into OUT (at most MAX + 1 bytes) when FILE is a regular file owned by one
+# of the uids OWNERS (separated by spaces). The file is opened once, by dd with iflag=nofollow,nonblock: a symbolic
+# link is not followed and a FIFO does not block. Before any byte is copied, the opened object (/proc/PID/fd/0 of dd)
+# must have the device, inode, type and owner that the path had when it was checked. Status 0 read, 1 larger than
+# MAX, 2 not read (another type or owner, a link, replaced between the check and the open, no dd or /proc). Used for
+# files in directories that another account controls: that account can swap a checked path for a link or a FIFO
+read_own() {
+  local p="$1" max="$2" owners=" $3 " out="$4" pre post fifo pid i rc
+  : > "$out" || return 2
+  pre="$(stat -c '%d:%i:%F:%u' -- "$p" 2>/dev/null)" || return 2
+  case "$pre" in *":regular file:"*|*":regular empty file:"*) ;; *) return 2 ;; esac
+  case "$owners" in *" ${pre##*:} "*) ;; *) return 2 ;; esac
+  fifo="$WORK_DIR/rd.$BASHPID.$RANDOM"
+  mkfifo -m 600 "$fifo" 2>/dev/null || return 2
+  # dd opens its input on fd 0 (closed here), then blocks opening the FIFO until it is read below
+  dd if="$p" of="$fifo" iflag=nofollow,nonblock,fullblock bs="$((max + 1))" count=1 0<&- 1>&- 2>/dev/null &
+  pid=$!
+  for i in $(seq 1 250); do [ -e "/proc/$pid/fd/0" ] && break; kill -0 "$pid" 2>/dev/null || break; sleep 0.02; done
+  post="$(stat -L -c '%d:%i:%F:%u' "/proc/$pid/fd/0" 2>/dev/null)"
+  if [ -z "$post" ] || [ "$post" != "$pre" ]; then kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; rm -f "$fifo"; return 2; fi
+  cat "$fifo" > "$out" 2>/dev/null; wait "$pid"; rc=$?; rm -f "$fifo"
+  [ "$rc" = 0 ] || return 2
+  [ "$(wc -c < "$out")" -le "$max" ] || return 1
+}
 # conf_kv FILE KEY - value of "KEY value" or "KEY=value" (last one wins), case-insensitive key
 conf_kv() {
   [ -r "$1" ] || return 1

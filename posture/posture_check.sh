@@ -163,8 +163,8 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|00b6466f67a299e8aacaf7cff33a5a0e90769666c6a8d5628fd07c293fa6cbbb
-opsbom-x|1.0.0|baseline|Apache-2.0|5|b23a051d2c9573dc9dfe5bf7f61cd6368fd4bfca12f6734666c666b59f78ad50'
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|41674676f04069a41f2817ff752f1085cd71394d4a2eadc638ad93a966a9afc9
+opsbom-x|1.0.0|baseline|Apache-2.0|5|6b09958741b433a9cec4c5c9e16e4e000135dc5b77f35ba9b854eafb73d8f0b1'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
 MAPPINGS=''
@@ -460,6 +460,30 @@ check_file() {
 conf() { [ -f "$1" ] && [ -r "$1" ] && head -c 1048576 "$1" 2>/dev/null | sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d'; }
 # home_file PATH - a regular file that is not a symbolic link (files under home directories)
 home_file() { [ -f "$1" ] && [ ! -L "$1" ]; }
+# read_own FILE MAX OWNERS OUT - copy FILE into OUT (at most MAX + 1 bytes) when FILE is a regular file owned by one
+# of the uids OWNERS (separated by spaces). The file is opened once, by dd with iflag=nofollow,nonblock: a symbolic
+# link is not followed and a FIFO does not block. Before any byte is copied, the opened object (/proc/PID/fd/0 of dd)
+# must have the device, inode, type and owner that the path had when it was checked. Status 0 read, 1 larger than
+# MAX, 2 not read (another type or owner, a link, replaced between the check and the open, no dd or /proc). Used for
+# files in directories that another account controls: that account can swap a checked path for a link or a FIFO
+read_own() {
+  local p="$1" max="$2" owners=" $3 " out="$4" pre post fifo pid i rc
+  : > "$out" || return 2
+  pre="$(stat -c '%d:%i:%F:%u' -- "$p" 2>/dev/null)" || return 2
+  case "$pre" in *":regular file:"*|*":regular empty file:"*) ;; *) return 2 ;; esac
+  case "$owners" in *" ${pre##*:} "*) ;; *) return 2 ;; esac
+  fifo="$WORK_DIR/rd.$BASHPID.$RANDOM"
+  mkfifo -m 600 "$fifo" 2>/dev/null || return 2
+  # dd opens its input on fd 0 (closed here), then blocks opening the FIFO until it is read below
+  dd if="$p" of="$fifo" iflag=nofollow,nonblock,fullblock bs="$((max + 1))" count=1 0<&- 1>&- 2>/dev/null &
+  pid=$!
+  for i in $(seq 1 250); do [ -e "/proc/$pid/fd/0" ] && break; kill -0 "$pid" 2>/dev/null || break; sleep 0.02; done
+  post="$(stat -L -c '%d:%i:%F:%u' "/proc/$pid/fd/0" 2>/dev/null)"
+  if [ -z "$post" ] || [ "$post" != "$pre" ]; then kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; rm -f "$fifo"; return 2; fi
+  cat "$fifo" > "$out" 2>/dev/null; wait "$pid"; rc=$?; rm -f "$fifo"
+  [ "$rc" = 0 ] || return 2
+  [ "$(wc -c < "$out")" -le "$max" ] || return 1
+}
 # conf_kv FILE KEY - value of "KEY value" or "KEY=value" (last one wins), case-insensitive key
 conf_kv() {
   [ -r "$1" ] || return 1
@@ -1644,31 +1668,38 @@ c_U-13() {
 }
 
 # U-14: PATH, setenv PATH and set path in system-wide start-up files and in the start-up files of root and
-# regular login accounts
+# regular login accounts (read with read_own: a file of root or the account only, no link followed)
 c_U-14() {
   need_file /etc/passwd || return
-  local f bad="" home
+  local f bad="" home own src rc
   local files="/etc/profile /etc/bash.bashrc /etc/bashrc /etc/environment /etc/profile.d/*.sh /etc/csh.cshrc /etc/csh.login"
-  local hfiles="/root/.profile /root/.bashrc /root/.bash_profile /root/.cshrc /root/.login /root/.kshrc"
+  local hfiles="/root/.profile:0 /root/.bashrc:0 /root/.bash_profile:0 /root/.cshrc:0 /root/.login:0 /root/.kshrc:0"
   while IFS=: read -r n uid g home s; do
-    [ "$uid" -ge "$UID_MIN" ] && is_login_shell "$s" && hfiles="$hfiles $home/.profile $home/.bashrc $home/.bash_profile $home/.cshrc $home/.login $home/.kshrc"
+    [ "$uid" -ge "$UID_MIN" ] && is_login_shell "$s" && hfiles="$hfiles $home/.profile:$uid $home/.bashrc:$uid $home/.bash_profile:$uid $home/.cshrc:$uid $home/.login:$uid $home/.kshrc:$uid"
   done < <(passwd_rows)
   : > "$WORK_DIR/u14.unread"
   for f in $files $hfiles; do
-    # files under home directories: regular files only, a symbolic link is not followed
-    case " $hfiles " in *" $f "*) if [ -L "$f" ] || { [ -e "$f" ] && [ ! -f "$f" ]; }; then echo "$f: not a regular file, not read" >> "$WORK_DIR/u14.unread"; continue; fi ;; esac
+    # files under home directories (PATH:UID): regular files only, a symbolic link is not followed
+    own=""; case "$f" in *:*) case "${f##*:}" in ''|*[!0-9]*) ;; *) own="${f##*:}"; f="${f%:*}" ;; esac ;; esac
+    if [ -n "$own" ] && { [ -L "$f" ] || { [ -e "$f" ] && [ ! -f "$f" ]; }; }; then echo "$f: not a regular file, not read" >> "$WORK_DIR/u14.unread"; continue; fi
     [ -e "$f" ] || continue
     [ -r "$f" ] || { echo "$f: not readable" >> "$WORK_DIR/u14.unread"; continue; }
-    conf "$f" | grep -E '(^|[[:space:];])PATH=' | while IFS= read -r l; do
+    src="$f"
+    if [ -n "$own" ]; then
+      read_own "$f" 1048576 "0 $own" "$WORK_DIR/u14r.tmp"; rc=$?
+      [ "$rc" = 2 ] && { echo "$f: not read (changed, or not a file of root or the account)" >> "$WORK_DIR/u14.unread"; continue; }
+      src="$WORK_DIR/u14r.tmp"
+    fi
+    conf "$src" | grep -E '(^|[[:space:];])PATH=' | while IFS= read -r l; do
       v="${l#*PATH=}"; v="${v%%[;[:space:]]*}"; v="$(printf '%s' "$v" | tr -d '"'"'")"
       printf '%s' "$v" | awk -F: '{ for (i=1;i<NF;i++) if ($i=="." || $i=="") bad=1 } END{exit !bad}' && echo "$f: PATH=$v"
     done
     # csh: setenv PATH a:b and set path = ( a b ) - "." anywhere but the last entry
-    conf "$f" | grep -E '^[[:space:]]*setenv[[:space:]]+PATH[[:space:]]' | while IFS= read -r l; do
+    conf "$src" | grep -E '^[[:space:]]*setenv[[:space:]]+PATH[[:space:]]' | while IFS= read -r l; do
       v="$(printf '%s' "$l" | awk '{print $3}' | tr -d '"'"'")"
       printf '%s' "$v" | awk -F: '{ for (i=1;i<NF;i++) if ($i=="." || $i=="") bad=1 } END{exit !bad}' && echo "$f: setenv PATH $v"
     done
-    conf "$f" | grep -E '^[[:space:]]*set[[:space:]]+path[[:space:]]*=' | while IFS= read -r l; do
+    conf "$src" | grep -E '^[[:space:]]*set[[:space:]]+path[[:space:]]*=' | while IFS= read -r l; do
       v="$(printf '%s' "$l" | sed -E 's/.*\((.*)\).*/\1/')"
       printf '%s\n' "$v" | awk '{ for (i=1;i<NF;i++) if ($i==".") bad=1 } END{exit !bad}' && echo "$f: set path=($v)"
     done
@@ -1676,7 +1707,7 @@ c_U-14() {
   [ -r /root ] && ev "$(meta /root)"
   head -n 50 "$WORK_DIR/u14.unread" | ev_lines
   if [ -s "$WORK_DIR/u14.tmp" ]; then ev_lines < "$WORK_DIR/u14.tmp"; rm -f "$WORK_DIR/u14.tmp" "$WORK_DIR/u14.unread"; res FAIL "PATH puts the current directory before the end"; return; fi
-  rm -f "$WORK_DIR/u14.tmp"
+  rm -f "$WORK_DIR/u14.tmp" "$WORK_DIR/u14r.tmp"
   case ":$PATH:" in *:.:*|*::*) ev "current PATH=$PATH" ;; esac
   [ -s "$WORK_DIR/u14.unread" ] && { rm -f "$WORK_DIR/u14.unread"; res MANUAL "No PATH problem in the files read; some environment files could not be read"; return; }
   rm -f "$WORK_DIR/u14.unread"
@@ -1822,14 +1853,15 @@ c_U-26() {
 # rservices_on - rlogin, rsh or rexec enabled: units, processes, tcp/512-514 or inetd entries
 rservices_on() { svc_on "rlogin.socket rsh.socket rexec.socket" "in.rlogind in.rshd in.rexecd rlogind rshd rexecd" "tcp/512 tcp/513 tcp/514" || inetd_on login shell exec rlogin rsh rexec; }
 
-# U-27: owner, mode and '+' entries of /etc/hosts.equiv and each account's .rhosts; r-service state
+# U-27: owner, mode and '+' entries of /etc/hosts.equiv and each account's .rhosts (read with read_own: a file of root
+# or the account only, no link followed); r-service state
 c_U-27() {
   need_file /etc/passwd || return
-  local files="" bad="" unread="" f n uid g h s
-  [ -e /etc/hosts.equiv ] && files="/etc/hosts.equiv:root"
-  while IFS=: read -r n uid g h s; do { [ -e "$h/.rhosts" ] || [ -L "$h/.rhosts" ]; } && files="$files $h/.rhosts:$n"; done < <(passwd_rows)
+  local files="" bad="" unread="" f n uid g h s p who
+  [ -e /etc/hosts.equiv ] && files="/etc/hosts.equiv:0:root"
+  while IFS=: read -r n uid g h s; do { [ -e "$h/.rhosts" ] || [ -L "$h/.rhosts" ]; } && files="$files $h/.rhosts:$uid:$n"; done < <(passwd_rows)
   for f in $files; do
-    p="${f%:*}"; who="${f##*:}"
+    who="${f##*:}"; p="${f%:*}"; uid="${p##*:}"; p="${p%:*}"
     # .rhosts in a home: a regular file only, a symbolic link is not followed
     if [ "$p" != /etc/hosts.equiv ] && ! home_file "$p"; then ev "$p: not a regular file, not read"; unread="$unread $p"; continue; fi
     ev "$(meta "$p")"
@@ -1837,8 +1869,11 @@ c_U-27() {
     { [ "$o" = root ] || [ "$o" = "$who" ]; } || bad="$bad $p(owner)"
     mode_within "$p" 600 || bad="$bad $p(mode)"
     [ -r "$p" ] || { unread="$unread $p"; continue; }
-    conf "$p" | awk '{ for (i=1;i<=NF;i++) if ($i=="+") f=1 } END{exit !f}' && bad="$bad $p(+ entry)"
+    if [ "$p" = /etc/hosts.equiv ]; then conf "$p" > "$WORK_DIR/u27.tmp"
+    else read_own "$p" 1048576 "0 $uid" "$WORK_DIR/u27.tmp" || { ev "$p: not read (changed, or not a file of root or the account)"; unread="$unread $p"; continue; }; fi
+    conf "$WORK_DIR/u27.tmp" | awk '{ for (i=1;i<=NF;i++) if ($i=="+") f=1 } END{exit !f}' && bad="$bad $p(+ entry)"
   done
+  rm -f "$WORK_DIR/u27.tmp"
   if ! rservices_on; then svc_unsure || res PASS "r-services are not enabled"; [ -n "$bad" ] && ev "unsafe trust files remain:$bad"; return; fi
   if [ -n "$bad" ]; then res FAIL "r-services enabled with unsafe trust files:$bad"; return; fi
   [ -n "$unread" ] && { res MANUAL "r-services enabled; trust files could not be read:$unread"; return; }
@@ -3123,45 +3158,53 @@ c_X-03() {
   res PASS "SSH requires key-based authentication"
 }
 
-# pem_certs_only FILE - status 0 when FILE holds PEM blocks and every block is a CERTIFICATE or TRUSTED CERTIFICATE
-# (public data); 1 when it holds another block (a private key), no block, a NUL byte or a "-----BEGIN" that is not
-# a complete block header; 2 when FILE is not read: not a readable regular file, a path under /proc, /sys or /dev
-# (sys_path), or larger than 1 MiB, where a read can block, never end or leave blocks unread
+# pem_certs_only FILE UID - status 0 when FILE holds PEM blocks only and every block is a CERTIFICATE or TRUSTED
+# CERTIFICATE (public data); 1 when it holds another block (a private key), no block, a NUL byte, a broken or
+# unterminated block, or a line outside the blocks that is not blank (PuTTY, RFC 4716 and other key formats are not
+# classified); 2 when FILE is not read: read_own with the owner UID refuses it (not a regular file of that account,
+# a link, replaced while opened) or it is larger than 1 MiB. The file is read once, as read_own reads it
 pem_certs_only() {
-  [ -f "$1" ] && [ -r "$1" ] && ! sys_path "$1" || return 2
-  [ "$(head -c 1048577 "$1" 2>/dev/null | wc -c)" -le 1048576 ] || return 2
-  [ "$(head -c 1048576 "$1" 2>/dev/null | tr -dc '\000' | head -c 1 | wc -c)" -eq 0 ] || return 1
-  head -c 1048576 "$1" 2>/dev/null | awk '{ s = $0
-      while ((i = index(s, "-----BEGIN")) > 0) {
-        s = substr(s, i + 10)
-        if (match(s, /^ [A-Z0-9][A-Z0-9 ]*-----/)) { l = substr(s, 2, RLENGTH - 6); n++; if (l != "CERTIFICATE" && l != "TRUSTED CERTIFICATE") bad = 1 }
-        else bad = 1
-      } }
-    END { exit !(n > 0 && !bad) }'
+  local rc
+  read_own "$1" 1048576 "$2" "$WORK_DIR/pem.tmp"; rc=$?
+  [ "$rc" = 0 ] || { rm -f "$WORK_DIR/pem.tmp"; return 2; }
+  if [ "$(tr -dc '\000' < "$WORK_DIR/pem.tmp" | head -c 1 | wc -c)" -ne 0 ]; then rm -f "$WORK_DIR/pem.tmp"; return 1; fi
+  awk '{ sub(/\r$/, ""); sub(/[ \t]+$/, "") }
+    !inb { if ($0 == "") next
+           if ($0 == "-----BEGIN CERTIFICATE-----" || $0 == "-----BEGIN TRUSTED CERTIFICATE-----") { inb = 1; lab = substr($0, 12, length($0) - 16); n++; next }
+           bad = 1; exit }
+    { if ($0 == "-----END " lab "-----") { inb = 0; next }; if (index($0, "-----")) { bad = 1; exit } }
+    END { exit !(n > 0 && !bad && !inb) }' "$WORK_DIR/pem.tmp"; rc=$?
+  rm -f "$WORK_DIR/pem.tmp"
+  return "$rc"
 }
-# X-04: mode of private keys and credential files in the home directories of /etc/passwd; a .pem file that holds
-# certificates only (pem_certs_only) is public and not counted
+# X-04: mode of private keys and credential files in the home directories of /etc/passwd; a .pem file readable by
+# others that holds certificates only (pem_certs_only, read as the account's own file) is public and not counted.
+# Evidence: the files counted first, then the files whose mode was not read, then one line for the certificate files
 c_X-04() {
   need_file /etc/passwd || return
-  local bad="" n uid g h s f m unread=""
+  local bad="" n uid g h s f m unread="" certs="" nc=0
   while IFS=: read -r n uid g h s; do
     [ -d "$h" ] && [ "$h" != / ] || continue
     for f in "$h"/.ssh/id_* "$h"/.ssh/*.pem "$h"/.aws/credentials "$h"/.docker/config.json "$h"/.netrc "$h"/.git-credentials "$h"/.pgpass "$h"/.kube/config; do
       [ -f "$f" ] || continue
       case "$f" in *.pub) continue ;; esac
-      case "$f" in *.pem) pem_certs_only "$f" && { ev "$(esc_name "$f"): certificates only, not counted"; continue; } ;; esac
-      m="$(mode_of "$f")"; [ -n "$m" ] || { ev "$(esc_name "$f"): mode not readable"; unread=1; continue; }
-      [ $(( 8#$m & 8#044 )) -ne 0 ] && bad="$bad
+      m="$(mode_of "$f")"; [ -n "$m" ] || { unread="$unread
+$(esc_name "$f"): mode not readable"; continue; }
+      [ $(( 8#$m & 8#044 )) -ne 0 ] || continue
+      case "$f" in *.pem) if pem_certs_only "$f" "$uid"; then nc=$((nc + 1)); [ "$nc" -le 3 ] && certs="$certs, $(esc_name "$f")"; continue; fi ;; esac
+      bad="$bad
 $(meta "$f")"
     done
   done < <(passwd_rows)
+  printf '%s\n' "$bad" | sed '/^$/d' | ev_lines
+  printf '%s\n' "$unread" | sed '/^$/d' | head -n 20 | ev_lines
+  [ "$nc" -gt 0 ] && ev "certificate-only .pem files readable by others, not counted: $nc (${certs#, }$([ "$nc" -gt 3 ] && echo ', ...'))"
   [ "$IS_ROOT" = 1 ] || ev "only readable home directories were checked (run as root for all)"
-  [ -n "$bad" ] && { printf '%s\n' "$bad" | sed '/^$/d' | ev_lines; res FAIL "Private keys or credential files are readable by group or others"; return; }
+  [ -n "$bad" ] && { res FAIL "Private keys or credential files are readable by group or others"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the readable home directories; other accounts' files need root to check"; return; }
   [ -n "$unread" ] && { res MANUAL "The mode of some private key or credential files could not be read"; return; }
   res PASS "Private keys and credential files are private to their owner"
 }
-
 # X-05: sockets listening on all interfaces and their owning processes (port snapshot)
 c_X-05() {
   local inv=""
