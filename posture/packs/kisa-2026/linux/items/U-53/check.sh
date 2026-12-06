@@ -8,8 +8,9 @@ c_U-53() {
     ev "vsftpd ftpd_banner: ${b:-unset}"; ev "vsftpd banner_file: ${bf:-unset}"
     if [ -n "$bf" ]; then
       [ -n "$b" ] && ev "banner_file is set: vsftpd shows that file, not ftpd_banner"
-      if [ -f "$bf" ] && [ -r "$bf" ]; then txt="$(head -c 2000 "$bf")"
-      else res MANUAL "vsftpd banner_file $bf cannot be read; review the banner that vsftpd shows"; return; fi
+      # vsftpd refuses every connection (500 OOPS) when it cannot read banner_file: the same MANUAL as U-62
+      if [ -f "$bf" ] && [ -r "$bf" ] && ! sys_path "$bf"; then txt="$(head -c 2000 "$bf")"
+      else res MANUAL "vsftpd banner_file $bf cannot be read: vsftpd refuses each connection while it cannot read that file; review the configuration"; return; fi
     elif [ -n "$b" ]; then txt="$b"
     else res FAIL "vsftpd shows its default banner"; return; fi
     if printf '%s' "$txt" | grep -Eiq 'vsftpd|ftpd|version|[0-9]+\.[0-9]+'; then res FAIL "vsftpd banner shows a service name or version${bf:+ (banner_file $bf)}"

@@ -169,7 +169,7 @@ PC-17|H|security|1|MEDIA|L|kisa-2026|win-pc|Removable media autorun protection
 PC-18|M|security|0|AUTH-REMOTE-ADMIN|M|kisa-2026|win-pc|Disallow Remote Assistance
 '@
 $PACKS = @'
-kisa-2026|1.0.0|baseline|Apache-2.0|82|ee8e841ecb6702ffaeda75d3f3ea6f3a161a8cb251a2ca16ee96d02bca10560a
+kisa-2026|1.0.0|baseline|Apache-2.0|82|eca4506c7badfa5a064128e5bae0396366f94152b8ad4564a03885b410ccbe45
 '@
 $PROFILES = @'
 kisa-2026-pc|kisa-2026|PC-01,PC-02,PC-03,PC-04,PC-05,PC-06,PC-07,PC-08,PC-09,PC-10,PC-11,PC-12,PC-13,PC-14,PC-15,PC-16,PC-17,PC-18

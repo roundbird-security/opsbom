@@ -21,7 +21,7 @@ U-01 PASS cond   # Match blocks for another user, for [r]oot (literal) and with 
 U-12 MANUAL cond   # TMOUT=0 under a condition that is not decided
 U-30 MANUAL cond   # umask 007 under a condition that is not decided
 U-53 MANUAL cond   # vsftpd banner_file does not exist
-U-62 FAIL cond   # vsftpd banner_file does not exist
+U-62 MANUAL cond   # vsftpd banner_file does not exist (vsftpd refuses each connection)
 U-66 MANUAL cond   # an rsyslog script filter on authpriv in place of the selector rules
 # upg (debian): pam_umask with USERGROUPS_ENAB yes; a file that /etc/profile reads before /etc/profile.d
 U-12 PASS upg   # /etc/bash.bashrc is read before the read-only TMOUT of /etc/profile.d

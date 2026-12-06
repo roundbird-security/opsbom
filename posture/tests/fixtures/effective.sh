@@ -14,9 +14,9 @@
 #          sshd_config where sshd has no Include); master.cf
 #          -o smtpd_banner with $mail_name (U-62, debian)
 #   cond   TMOUT and umask under a condition that is not decided (U-12, U-30: MANUAL); an rsyslog script filter on
-#          authpriv in place of the selector rules (U-66: MANUAL); vsftpd banner_file that does not exist (U-53
-#          MANUAL, U-62 FAIL); Match User alice and Match User [r]oot with PermitRootLogin yes, Match User root
-#          with PermitRootLogin "no" (U-01 stays PASS)
+#          authpriv in place of the selector rules (U-66: MANUAL); vsftpd banner_file that does not exist (U-53 and
+#          U-62 MANUAL); Match User alice and Match User [r]oot with PermitRootLogin yes, Match User root with
+#          PermitRootLogin "no" (U-01 stays PASS)
 #   upg    USERGROUPS_ENAB yes with pam_umask (U-30, debian); TMOUT=0 in /etc/bash.bashrc, which /etc/profile reads
 #          before the read-only TMOUT=600 of /etc/profile.d (U-12 stays PASS, debian)
 # Exit: 0 applied, 1 refused or the sshd configuration is invalid, 2 unknown step.

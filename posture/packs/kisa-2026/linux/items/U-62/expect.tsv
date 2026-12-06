@@ -3,4 +3,4 @@ harden	PASS	-	-
 weak	FAIL	-	-
 effective/order	FAIL	order	a Match block sets Banner none
 effective/forms	FAIL	forms	master.cf -o smtpd_banner with $mail_name for submission
-effective/cond	FAIL	cond	vsftpd banner_file does not exist
+effective/cond	MANUAL	cond	vsftpd banner_file does not exist (vsftpd refuses each connection)
