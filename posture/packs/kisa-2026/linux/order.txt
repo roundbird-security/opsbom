@@ -12,7 +12,7 @@ items/U-08
 items/U-09
 items/U-10
 items/U-11
-lib/01-tmout-of.sh
+lib/01-shell-startup.sh
 items/U-12
 items/U-13
 items/U-14

@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|d3893bd4db30f5b8aac7d269aa5543d160addd673409280d11f34c32e5b8f1b9
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|95e8e36cfc67f5e22f1a38415ee4b3419fe51e563e5e1c535ce119178160f1f7
 opsbom-x|1.0.0|baseline|Apache-2.0|5|0eaa00113444d1c0bbf2c90254f54bc47e3d150e75efe59947a40901477ea1a8'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -961,20 +961,268 @@ c_U-11() {
   else res PASS "System accounts use a non-login shell"; fi
 }
 
-# tmout_of FILE - last TMOUT=N in FILE (plain, export, readonly, declare or typeset)
-tmout_of() { conf "$1" | sed -nE 's/^(export[[:space:]]+|readonly[[:space:]]+|declare[[:space:]]+-[a-zA-Z]+[[:space:]]+|typeset[[:space:]]+-[a-zA-Z]+[[:space:]]+)?TMOUT=([0-9]+).*/\2/p' | tail -n1; }
-# U-12: TMOUT in system-wide shell start-up files (root's own files as evidence); csh autologout in
-# /etc/csh.cshrc and /etc/csh.login, used when csh or tcsh is installed
+# Statements of the system-wide bash start-up files in the order an interactive login shell reads them
+# (U-12 TMOUT, U-30 umask). The files are read as text; nothing is sourced or run.
+#
+# sh_stmts BASE - reads standard input (one file) and prints the statements that U-12 and U-30 evaluate, one per
+# line: KIND<TAB>LINE<TAB>APPLY<TAB>TEXT. KIND is umask, tmout (a command that names TMOUT) or src (files that the
+# file sources: the argument of . or source, or the word list of a for loop over /etc/profile.d). APPLY says when the statement runs in an interactive bash login shell: all (always, also
+# under the usual start-up guards such as PS1, BASH, BASHRCSOURCED, login_shell or a test of a start-up file),
+# some (under a condition on the uid or on a user-private group, or in its else branch: it runs for some
+# accounts), maybe (under any other condition, in a loop, a case or a function body). A statement in a subshell or
+# a pipeline changes nothing and is not printed. BASE (the APPLY of the line that sources the file) is the least
+# APPLY of every statement. The reading is a simplified reading of bash: quotes, $( ), comments, here-documents,
+# line continuations, if/elif/else, loops, case, functions, braces, subshells and && || chains. An unconditional
+# return at the top level ends the file.
+sh_stmts() {
+  awk -v base="$1" -v sq="'" '
+  function rank(a) { return a == "all" ? 0 : (a == "some" ? 1 : (a == "maybe" ? 2 : 3)) }
+  function worse(a, b) { return rank(a) >= rank(b) ? a : b }
+  function trim(s) { sub(/^[ \t\n]+/, "", s); sub(/[ \t\n]+$/, "", s); return s }
+  # pcls - class of one test: k (depends on the account), g (true in an interactive bash login shell), u (other)
+  function pcls(p) {
+    p = trim(p); sub(/^!+[ \t]*/, "", p)
+    sub(/^(\[\[|\[|test)[ \t]+/, "", p); sub(/[ \t]*(\]\]|\])$/, "", p); p = trim(p)
+    if (p == "") return "g"
+    if (p ~ /\$\{?E?UID([}" \t]|$)/ || p ~ /id[ \t]+-r?u([`)" \t]|$)/) return "k"
+    if (index(p, "id -gn") && index(p, "id -un")) return "k"
+    if (p ~ /^shopt[ \t]+-q[ \t]+login_shell$/ || p ~ /^-z[ \t]+"?\$\{?BASHRCSOURCED\}?"?$/) return "g"
+    if (p ~ /^(-n[ \t]+)?"?\$\{?(PS1|BASH|BASH_VERSION)(-?\})?"?$/) return "g"
+    if (p ~ /^"?\$\{?BASH\}?"?[ \t]*!=[ \t]*"?\/bin\/sh"?$/) return "g"
+    if (p ~ /^-[defr][ \t]+"?(\/etc\/(profile|profile\.d|bashrc|bash\.bashrc)(\/[^ "]*)?|\$\{?[a-z]\}?)"?$/) return "g"
+    return "u"
+  }
+  # cls - class of a condition list: u when a test is u, else k when a test is k, else g
+  function cls(t,   n, i, a, c, r) {
+    gsub(/&&|\|\||;/, "\001", t); n = split(t, a, "\001"); r = "g"
+    for (i = 1; i <= n; i++) { c = pcls(a[i]); if (c == "u") return "u"; if (c == "k") r = "k" }
+    return r
+  }
+  # capply - APPLY of a branch of a condition of class c (b: t then, e else)
+  function capply(c, b) { if (b == "e") c = (c == "k") ? "k" : "u"; return c == "g" ? "all" : (c == "k" ? "some" : "maybe") }
+  function applyof(extra,   i, a) {
+    a = base
+    for (i = 1; i <= d; i++) {
+      if (fk[i] == "s") return "none"
+      if (fk[i] == "l" || fk[i] == "f" || fk[i] == "case") a = worse(a, "maybe")
+      else if (fk[i] == "c") a = worse(a, capply(fc[i], fb[i]))
+    }
+    return extra == "" ? a : worse(a, extra)
+  }
+  function push(k, c) { d++; fk[d] = k; fc[d] = c; fb[d] = "t" }
+  function pop() { if (d > 0) d-- }
+  function emit(kind, text) { gsub(/[\t\n]/, " ", text); printf "%s\t%d\t%s\t%s\n", kind, start, ap, trim(text) }
+  function addseg(t) { if (trim(t) == "" && n > 0) return 0; n++; seg[n] = t; nxt[n] = ";"; return 1 }
+  # scan - split the logical line s into segments seg[1..n] with the separator after each in nxt[]; sets more when
+  # a quote or $( ) is still open, and phd/phdtab for a here-document that starts on the line
+  function scan(s,   i, c, c2, q, cur, ws, par, lit, t, L, w) {
+    n = 0; cur = ""; q = ""; par = 0; lit = 0; more = 0; ws = 1; L = length(s)
+    for (i = 1; i <= L; i++) {
+      c = substr(s, i, 1)
+      if (q != "") {
+        cur = cur c
+        if (c == "\\" && q != sq) { i++; cur = cur substr(s, i, 1); continue }
+        if (c == q) q = ""
+        continue
+      }
+      if (c == "\\") { cur = cur c substr(s, i + 1, 1); i++; ws = 0; continue }
+      if (c == sq || c == "\"" || c == "`") { q = c; cur = cur c; ws = 0; continue }
+      if (c == "$" && substr(s, i + 1, 1) == "(") { par++; cur = cur "$("; i++; ws = 0; continue }
+      if (par > 0) { if (c == "(") par++; else if (c == ")") par--; cur = cur c; continue }
+      if (c == "#" && ws) { while (i <= L && substr(s, i, 1) != "\n") i++; cur = cur "\n"; continue }
+      if (c == " " || c == "\t" || c == "\n") { cur = cur c; ws = 1; continue }
+      if (c == "<" && substr(s, i + 1, 1) == "<" && substr(s, i + 2, 1) != "<") {
+        w = substr(s, i + 2); phdtab = (substr(w, 1, 1) == "-"); sub(/^-?[ \t]*/, "", w)
+        if (match(w, "^[\"" sq "]?[A-Za-z0-9_]+")) { phd = substr(w, 1, RLENGTH); gsub("[\"" sq "]", "", phd) }
+        cur = cur "<<"; i++; ws = 0; continue
+      }
+      if (c == ";" || c == "&" || c == "|") {
+        c2 = substr(s, i + 1, 1); t = c
+        if (c == "&" && (c2 == ">" || substr(s, i - 1, 1) == ">" || substr(s, i - 1, 1) == "<")) { cur = cur c; ws = 0; continue }
+        if (c == ";" && c2 == ";") { t = ";"; i++ }
+        else if (c == "&" && c2 == "&") { t = "&&"; i++ }
+        else if (c == "|" && c2 == "|") { t = "||"; i++ }
+        else if (c == "|" && c2 == "&") { t = "|"; i++ }
+        else if (c == "&") t = ";"
+        if (addseg(cur)) nxt[n] = t; else nxt[n] = t
+        cur = ""; ws = 1; continue
+      }
+      if (c == "(") { if (ws) { addseg(cur); addseg("("); cur = "" } else { lit++; cur = cur c } continue }
+      if (c == ")") { if (lit > 0) { lit--; cur = cur c; ws = 0; continue } addseg(cur); addseg(")"); cur = ""; ws = 1; continue }
+      cur = cur c; ws = 0
+    }
+    addseg(cur)
+    if (q != "" || par > 0) more = 1
+  }
+  # line - one logical line: case patterns, case headers and function headers, then the segments
+  function line(s,   i, t, w, rest, sp, pipe, chain, cc, nw, a, j, k, cmd, args) {
+    if (d > 0 && fk[d] == "case" && match(s, pat)) s = substr(s, RLENGTH + 1)
+    if (match(s, /^[ \t]*case[ \t]/)) {
+      push("case", "")
+      if (match(s, /[ \t]in([ \t]|$)/)) { s = substr(s, RSTART + RLENGTH); if (match(s, pat)) s = substr(s, RLENGTH + 1) } else s = ""
+    }
+    if (match(s, /^[ \t]*(function[ \t]+[A-Za-z_][^ \t(){}]*[ \t]*(\([ \t]*\))?|[A-Za-z_][A-Za-z0-9_:.-]*[ \t]*\([ \t]*\))/)) {
+      s = substr(s, RLENGTH + 1); pfunc = 1
+    }
+    phd = ""; scan(s); chain = ""
+    for (i = 1; i <= n; i++) {
+      t = trim(seg[i]); sp = (i > 1) ? nxt[i - 1] : ";"; pipe = (nxt[i] == "|" || sp == "|")
+      if (sp == ";") chain = ""
+      while (t != "") {
+        w = t; sub(/[ \t\n].*$/, "", w); rest = trim(substr(t, length(w) + 1))
+        if (incond != "") {
+          if (w == "then" || w == "do") {
+            if (incond == "if") push("c", cls(ctext))
+            else if (incond == "elif") { if (d > 0) { fc[d] = (cls(ctext) == "k" && fc[d] != "u") ? "k" : "u"; fb[d] = "t" } }
+            else push("l", "")
+            incond = ""; t = rest; continue
+          }
+          ctext = ctext " ; " t; t = ""; break
+        }
+        if (t == "(") { push("s", ""); t = ""; break }
+        if (t == ")") { if (d > 0 && fk[d] == "s") pop(); t = ""; break }
+        if (w == "if" || w == "while" || w == "until" || w == "elif") { incond = w; ctext = rest; t = ""; break }
+        if (w == "then" || w == "do" || w == "!") { t = rest; continue }
+        if (w == "else") { if (d > 0) fb[d] = "e"; t = rest; continue }
+        if (w == "fi" || w == "done" || w == "esac" || w == "}") { pop(); t = rest; continue }
+        if (w == "{") { push(pfunc ? "f" : "b", ""); pfunc = 0; t = rest; continue }
+        if (w == "for" || w == "select") {
+          if (index(rest, "/etc/profile.d/")) {
+            cc = (sp == "&&") ? capply(cls(chain), "t") : (sp == "||" ? capply(cls(chain), "e") : "")
+            ap = applyof(cc); args = rest; sub(/^[^ \t]+[ \t]+in[ \t]+/, "", args)
+            if (ap != "none") emit("src", args)
+          }
+          push("l", ""); t = ""; break
+        }
+        break
+      }
+      if (t == "") continue
+      cc = (sp == "&&") ? capply(cls(chain), "t") : (sp == "||" ? capply(cls(chain), "e") : "")
+      ap = pipe ? "none" : applyof(cc)
+      chain = chain " ; " t
+      if (ap == "none") continue
+      nw = split(t, a, /[ \t\n]+/); j = 1; k = 0
+      while (j <= nw && a[j] ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { if (a[j] ~ /^TMOUT=/) k = j; j++ }
+      if (j > nw) { if (k) emit("tmout", a[k]); continue }
+      while (j < nw && (a[j] == "builtin" || a[j] == "command")) j++
+      cmd = a[j]; args = ""; for (k = j + 1; k <= nw; k++) args = args " " a[k]
+      if (cmd == "umask") emit("umask", args)
+      else if (cmd == "." || cmd == "source") emit("src", a[j + 1])
+      else if (cmd ~ /^(export|readonly|declare|typeset|local|unset)$/ && args ~ /(^|[ \t])TMOUT(=|[ \t]|$)/) emit("tmout", cmd args)
+      else if (cmd == "return" && d == 0 && cc == "") exit
+    }
+  }
+  BEGIN { d = 0; hd = ""; acc = ""; incond = ""; pfunc = 0; if (base == "") base = "all"; pat = "^[ \t]*\\(?[^()\"" sq ";]*\\)" }
+  {
+    if (hd != "") { t = $0; if (hdtab) sub(/^\t+/, "", t); if (t == hd) hd = ""; next }
+    if (acc == "") start = NR
+    if ($0 ~ /(^|[^\\])(\\\\)*\\$/) { acc = acc substr($0, 1, length($0) - 1); next }
+    acc = acc $0
+    scan(acc)
+    if (more || (n > 0 && (nxt[n] == "&&" || nxt[n] == "||" || nxt[n] == "|"))) { acc = acc "\n"; next }
+    s = acc; acc = ""; line(s); hd = phd; hdtab = phdtab
+  }'
+}
+
+# sh_walk FILE BASE DEPTH - prints FILE<TAB>KIND<TAB>LINE<TAB>APPLY<TAB>TEXT for FILE and, where FILE sources another
+# file, for that file at that place (absolute paths without $ or backquotes, glob words expanded in sorted order;
+# depth 4, each file once as the guards of the distribution files do, 64 files at most, regular files only, the
+# first MiB). A line "FILE<TAB>file" marks each file read. Records the files read in sh_seen.
+sh_walk() {
+  local f="$1" b="$2" dp="$3" kind ln ap tx w g
+  [ "$dp" -le 4 ] || return 0
+  case " $sh_seen " in *" $f "*) return 0 ;; esac
+  [ -f "$f" ] && [ -r "$f" ] || return 0
+  sh_nseen=$(( ${sh_nseen:-0} + 1 )); [ "$sh_nseen" -le 64 ] || return 0
+  sh_seen="$sh_seen $f"; printf '%s\tfile\n' "$f"
+  while IFS=$'\t' read -r kind ln ap tx; do
+    if [ "$kind" = src ]; then
+      for w in $tx; do
+        w="${w//\"/}"; w="${w//\'/}"
+        case "$w" in /*) ;; *) continue ;; esac
+        case "$w" in *'$'*|*'`'*) continue ;; esac
+        for g in $w; do sh_walk "$g" "$ap" $((dp + 1)); done
+      done
+    else
+      printf '%s\t%s\t%s\t%s\t%s\n' "$f" "$kind" "$ln" "$ap" "$tx"
+    fi
+  done < <(head -c 1048576 "$f" 2>/dev/null | sh_stmts "$b")
+}
+
+# sh_startup - the statements of an interactive bash login shell: /etc/profile with the files it sources where it
+# sources them, then the system bashrc of the distribution (/etc/bash.bashrc, /etc/bashrc) when /etc/profile does
+# not source it (bash reads /etc/bash.bashrc for interactive shells on Debian; the per-user ~/.bashrc of the
+# account skeleton sources /etc/bashrc on RHEL). Per-user files are not read.
+sh_startup() {
+  local sh_seen="" sh_nseen=0 f
+  sh_walk /etc/profile all 0
+  for f in /etc/bash.bashrc /etc/bashrc; do sh_walk "$f" all 0; done
+}
+# U-12: TMOUT that an interactive bash login shell ends with: /etc/environment (pam_env), then /etc/profile and the
+# files it sources, then the system bashrc (sh_startup); readonly honoured; root's own files as evidence. csh
+# autologout in /etc/csh.cshrc and /etc/csh.login, used when csh or tcsh is installed
 c_U-12() {
-  local f v best="" csh="" al=""
-  # system-wide files decide; a personal root file is evidence only (it does not cover other accounts)
-  for f in /etc/profile /etc/bash.bashrc /etc/bashrc /etc/profile.d/*.sh /etc/environment; do
-    [ -r "$f" ] || continue
-    v="$(tmout_of "$f")"; [ -n "$v" ] && { ev "$f: TMOUT=$v"; best="$v"; }
-  done
+  local f v csh="" al="" st sm
+  # per-user files are evidence only: they do not cover other accounts and are out of the reading order
   for f in /root/.bashrc /root/.profile /root/.bash_profile; do
     [ -r "$f" ] || continue
-    v="$(tmout_of "$f")"; [ -n "$v" ] && ev "$f: TMOUT=$v (personal file, not counted)"
+    v="$(conf "$f" | sed -nE 's/^(export[[:space:]]+|readonly[[:space:]]+|declare[[:space:]]+-[a-zA-Z]+[[:space:]]+|typeset[[:space:]]+-[a-zA-Z]+[[:space:]]+)?TMOUT=([0-9]+).*/\2/p' | tail -n1)"
+    [ -n "$v" ] && ev "$f: TMOUT=$v (personal file, not counted)"
+  done
+  # the statements in reading order; /etc/environment first, as pam_env sets it before the shell starts
+  local out; out="$( {
+      v="$(conf /etc/environment 2>/dev/null | sed -nE 's/^[[:space:]]*(export[[:space:]]+)?TMOUT=(.*)$/\2/p' | tail -n1)"
+      [ -n "$v" ] && printf '/etc/environment\ttmout\t0\tall\tTMOUT=%s\n' "$v"
+      sh_startup
+    } | awk -F'\t' '
+  function addv(v, c, s) { n++; V[n] = v; C[n] = c; S[n] = s }
+  function bad(v) { return v == "unset" || v == "?" || v + 0 < 1 || v + 0 > 600 }
+  BEGIN { n = 0; addv("unset", 1, "not set"); ro = 0; rom = 0 }
+  $2 == "file" { files = files " " $1; next }
+  $2 != "tmout" { next }
+  {
+    where = $1 ":" $3; ap = $4; nw = split($5, w, /[ \t]+/); cmd = w[1]; r = 0; hv = 0; val = ""
+    if (cmd == "readonly") r = 1
+    if (cmd == "declare" || cmd == "typeset") for (i = 2; i <= nw; i++) if (w[i] ~ /^-[a-zA-Z]*r/) r = 1
+    for (i = 1; i <= nw; i++) if (substr(w[i], 1, 6) == "TMOUT=") { hv = 1; val = substr(w[i], 7) }
+    if (cmd == "unset") { hv = 1; val = "unset" }
+    gsub(/^["\047]|["\047]$/, "", val)
+    if (hv && val != "unset" && val !~ /^[0-9]+$/) val = "?"
+    if (ro && (hv || r)) { print "ev\t" where ": " $5 " (no effect: TMOUT is read-only here)"; next }
+    print "ev\t" where ": " $5 (ap == "all" ? "" : " (conditional: " (ap == "some" ? "some accounts" : "condition not decided") ")")
+    if (ap == "all") {
+      if (hv) { if (rom) { for (i = 1; i <= n; i++) C[i] = 0; addv(val, 0, where) } else { n = 0; addv(val, 1, where) } }
+      if (r) ro = 1
+    } else {
+      if (hv) { if (ap == "maybe") for (i = 1; i <= n; i++) C[i] = 0; addv(val, ap == "some", where) }
+      if (r) rom = 1
+    }
+  }
+  END {
+    for (i = 1; i <= n; i++) {
+      t = (V[i] == "unset" && S[i] == "not set") ? "not set" : ((V[i] == "unset" ? "unset" : V[i]) " (" S[i] ")")
+      if (V[i] == "?") unk = unk " " S[i]
+      else if (bad(V[i])) { if (C[i]) badc = badc ", " t; else badu = badu " " S[i] }
+      else { if (good !~ (" " V[i] "s")) good = good " " V[i] "s" }
+    }
+    print "files\t" files
+    if (badc == ", not set") { print "FAIL\tTMOUT is not set"; exit }
+    if (badc != "") { print "FAIL\tTMOUT is not 1 to 600 seconds: " substr(badc, 3); exit }
+    if (unk != "") { print "MANUAL\tTMOUT is not a number at" unk; exit }
+    if (badu != "") { print "MANUAL\tTMOUT depends on a condition at" badu; exit }
+    print "PASS\tSession timeout" good
+  }')"
+  ev "start-up files read (interactive bash login shell):$(printf '%s\n' "$out" | sed -n 's/^files\t//p')"
+  printf '%s\n' "$out" | sed -n 's/^ev\t//p' | ev_lines
+  st="$(printf '%s\n' "$out" | awk -F'\t' '$1 ~ /^(PASS|FAIL|MANUAL)$/ { print $1 }')"
+  sm="$(printf '%s\n' "$out" | awk -F'\t' '$1 ~ /^(PASS|FAIL|MANUAL)$/ { print $2 }') (system start-up files; per-user files not read)"
+  # a start-up file that sets TMOUT but is not reached from /etc/profile: the reading order is not known
+  for f in /etc/profile.d/*.sh /etc/bash.bashrc /etc/bashrc; do
+    [ -r "$f" ] || continue
+    case " $(printf '%s\n' "$out" | sed -n 's/^files\t//p') " in *" $f "*) continue ;; esac
+    head -c 1048576 "$f" 2>/dev/null | sh_stmts all | grep -q '^tmout' || continue
+    ev "$f sets TMOUT but is not sourced by the files read"
+    st=MANUAL; sm="TMOUT is set in $f, which the start-up files read here do not source (per-user files not read)"
   done
   { command -v csh >/dev/null 2>&1 || command -v tcsh >/dev/null 2>&1; } && csh=1
   for f in /etc/csh.cshrc /etc/csh.login; do
@@ -982,16 +1230,15 @@ c_U-12() {
     v="$(conf "$f" | sed -nE 's/^set[[:space:]]+autologout[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' | tail -n1)"
     [ -n "$v" ] && { ev "$f: autologout=$v (minutes)"; al="$v"; }
   done
-  if [ -z "$best" ]; then res FAIL "TMOUT is not set in a system-wide file"; return; fi
-  if [ "$best" -lt 1 ] || [ "$best" -gt 600 ]; then res FAIL "TMOUT $best is 0 or above 600 seconds"; return; fi
+  case "$st" in PASS) ;; FAIL) res FAIL "$sm"; return ;; *) res MANUAL "$sm"; return ;; esac
   if [ -n "$csh" ]; then
     ev "csh is installed"
     case "$al" in ''|*[!0-9]*) res FAIL "csh is installed but autologout is not set"; return ;; esac
     { [ "$al" -ge 1 ] && [ "$al" -le 10 ]; } || { res FAIL "csh autologout $al is 0 or above 10 minutes"; return; }
+    sm="${sm% (system*}${csh:+, csh autologout ${al} min} (system start-up files; per-user files not read)"
   fi
-  res PASS "Session timeout ${best}s${csh:+, csh autologout ${al} min}"
+  res PASS "$sm"
 }
-
 # U-13: ENCRYPT_METHOD in login.defs; hash option of pam_unix; hash prefixes in /etc/shadow, counted per
 # algorithm (root)
 c_U-13() {

@@ -4,6 +4,10 @@
 # container; the third field is the step (tests/run-tests.sh passes --family <family>,<step>), and tests/run-tests.sh
 # selects the items of a step per family. The fixture writes a value in one place that another place overrides.
 # order: a later file, line or Match block overrides the value read before
+U-12 FAIL order   # TMOUT=0 in the file read after /etc/profile.d
 # forms: read-only, symbolic, included-file and master.cf forms
+U-12 FAIL forms   # readonly TMOUT=3600 at the top of /etc/profile
 # cond: conditions that are not decided (MANUAL) and a Match block that does not apply to root
+U-12 MANUAL cond   # TMOUT=0 under a condition that is not decided
 # upg (debian): pam_umask with USERGROUPS_ENAB yes; a file that /etc/profile reads before /etc/profile.d
+U-12 PASS upg   # /etc/bash.bashrc is read before the read-only TMOUT of /etc/profile.d

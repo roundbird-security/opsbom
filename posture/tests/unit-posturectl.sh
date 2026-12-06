@@ -354,7 +354,7 @@ LINT_EDIT='sed -i "s/^function c_TST_2026_0002 {/\$p = \$env:USERPROFILE + \"x\"
 # top-level variables of another present pack (EOS_TABLE of kisa-2026, MESSENGERS of its Windows part), at any indentation
 LINT_EDIT='sed -i "s/^c_TST-2026-0001() {/  EOS_TABLE=x\nc_TST-2026-0001() {/" '"$L"; lint_case pack-clash - ''
 LINT_EDIT='printf "MESSENGERS\n" > windows/vars.txt && sed -i "s/^function c_TST_2026_0002 {/  \$MESSENGERS = '"'x'"'\nfunction c_TST_2026_0002 {/" '"$W"; lint_case pack-clash - ''
-LINT_EDIT='sed -i "s/^c_TST-2026-0001() {/tmout_of() { :; }\nc_TST-2026-0001() {/" '"$L"; lint_case pack-clash - ''
+LINT_EDIT='sed -i "s/^c_TST-2026-0001() {/rservices_on() { :; }\nc_TST-2026-0001() {/" '"$L"; lint_case pack-clash - ''
 # what the generator refuses (load-time), each appended to the fragment at its top level: a function body that is not
 # a brace group (the brace group after it was once read as that body), a subscript that is not an integer literal
 # (bash evaluates it as arithmetic), reserved variables of the shell; a lower-case top-level variable of the core

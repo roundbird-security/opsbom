@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-12	L	account	0	AUTH-SESSION	L	Session timeout	세션 종료 시간 설정	유휴 세션 600초 이하에서 자동 종료(시스템 설정 파일의 TMOUT, csh 사용 시 autologout 10분 이하)	root 개인 파일의 TMOUT은 근거로만 기록. 장시간 작업 세션(학습 작업 등)은 tmux·screen 사용 안내를 함께 제공	입력 대기 중인 유휴 셸만 종료. 실행 중인 작업은 영향 없음	-
+U-12	L	account	0	AUTH-SESSION	L	Session timeout	세션 종료 시간 설정	유휴 세션 600초 이하에서 자동 종료(로그인 셸이 시스템 설정 파일을 읽는 순서상 최종 TMOUT 값, readonly 반영. csh 사용 시 autologout 10분 이하)	사용자별 설정 파일은 점검하지 않으며 root 개인 파일의 TMOUT은 근거로만 기록. 조건에 따라 달라지는 TMOUT은 해당 파일·줄을 수동 확인. 장시간 작업 세션(학습 작업 등)은 tmux·screen 사용 안내를 함께 제공	입력 대기 중인 유휴 셸만 종료. 실행 중인 작업은 영향 없음	-
