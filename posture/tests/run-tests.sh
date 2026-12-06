@@ -13,13 +13,13 @@
 #   harden          fixtures/harden.sh then expect/harden.expect; then a non-root run of the items that need root
 #                   to read other accounts' files, spools, the whole filesystem or a service configuration
 #                   (expect/harden-user.expect: MANUAL where the root run gives PASS)
-#   effective       per step of fixtures/effective.sh (order, forms, cond, pwq-dir, pwq-root, pwq-unknown, crack,
-#                   crack-root, crack-args, utmp-member, utmp-dup; upg on debian; crack-mixed on rhel), in a fresh
-#                   container after fixtures/harden.sh: a value written in one place and
+#   effective       per step of fixtures/effective.sh (order, forms, cond, pwq-dir, pwq-root, pwq-unknown, pwq-abort,
+#                   pwq-junk, pwq-enforcing, crack, crack-root, crack-args, utmp-member, utmp-dup; upg on debian;
+#                   pwq-mixed and crack-mixed on rhel), in a fresh container after fixtures/harden.sh: a value written in one place and
 #                   overridden in another, or in a place that the installed library may not read, gives the status
 #                   of expect/effective.expect for the items of the step (effective_ids), and the run changes nothing
-#                   outside its output directory. pwq-dir and pwq-root also pass the tag <step>-read or
-#                   <step>-unread (pwq_reads)
+#                   outside its output directory. pwq-dir, pwq-root, pwq-abort and pwq-enforcing also pass the tag
+#                   <step>-read or <step>-unread (pwq_reads)
 #   selection       --severity H --risk low runs exactly the 13 matching items and records the selection
 #   no-time-limit   the script piped to bash (no file to re-execute, so no time limit): U-15 U-23 U-25 are MANUAL
 #   guards          fixtures/guards.sh breaks an input or a tool (package lists, journald and its drop-in order, dockerd -H, PAM keyboard-interactive,
@@ -88,17 +88,19 @@ effective_ids() {
     forms:*) echo U-01,U-12,U-30,U-66 ;;
     cond:*) echo U-01,U-12,U-30,U-53,U-62,U-66 ;;
     upg:debian) echo U-12,U-30 ;;
-    pwq-dir:*|pwq-root:*|pwq-unknown:*|crack:*|crack-root:*|crack-args:*|crack-mixed:rhel) echo U-02 ;;
+    pwq-dir:*|pwq-root:*|pwq-unknown:*|pwq-abort:*|pwq-junk:*|pwq-enforcing:*|pwq-mixed:rhel|crack:*|crack-root:*|crack-args:*|crack-mixed:rhel) echo U-02 ;;
     utmp-member:*|utmp-dup:*) echo U-67 ;;
   esac
 }
 
 # pwq_reads CONTAINER STEP - read when the libpwquality package of the container applies what the step writes
-# (pwq-dir: pwquality.conf.d, from 1.3.0 on; pwq-root: enforce_for_root in pwquality.conf, from 1.4.2 on), unread
-# when it does not, unknown when the version cannot be queried (the package database is read as uid 65534)
+# (pwq-dir, pwq-abort: pwquality.conf.d, from 1.3.0 on; pwq-root: enforce_for_root in pwquality.conf, from 1.4.2 on;
+# pwq-enforcing: the setting enforcing, from 1.4.0 on), unread when it does not, unknown when the version cannot be
+# queried (the package database is read as uid 65534)
 pwq_reads() {
   local v min=1.3.0
   [ "$2" = pwq-root ] && min=1.4.2
+  [ "$2" = pwq-enforcing ] && min=1.4.0
   v="$(docker exec -u 65534 "$1" sh -c 'dpkg-query -W -f "\${Version}" libpwquality1 2>/dev/null || rpm -q --qf "%{VERSION}" libpwquality 2>/dev/null')"
   v="${v#*:}"; v="${v%%-*}"
   case "$v" in [0-9]*.[0-9]*) ;; *) echo unknown; return ;; esac
@@ -412,11 +414,12 @@ if r['U-16']['status'] not in ('PASS', 'FAIL'): print(' U-16 is %s, want a resul
   record "$base harden non-root" "$rc2" "$v"; finish "$c" $(( rc | rc2 ))
 
   # effective: fixtures/harden.sh, then one step of fixtures/effective.sh, each step in a fresh container
-  for step in order forms cond upg pwq-dir pwq-root pwq-unknown crack crack-root crack-args crack-mixed utmp-member utmp-dup; do
+  for step in order forms cond upg pwq-dir pwq-root pwq-unknown pwq-abort pwq-junk pwq-enforcing pwq-mixed crack crack-root crack-args crack-mixed \
+           utmp-member utmp-dup; do
     ids="$(effective_ids "$step" "$fam")"; [ -n "$ids" ] || continue
     c="$(new_ctr "$img")"; rc=0; v=""; tags="$fam,$step"
     if docker exec "$c" bash /opt/fixtures/harden.sh >"$WORK/fixture.log" 2>&1 && docker exec "$c" bash /opt/fixtures/effective.sh "$step" >>"$WORK/fixture.log" 2>&1; then
-      case "$step" in pwq-dir|pwq-root)
+      case "$step" in pwq-dir|pwq-root|pwq-abort|pwq-enforcing)
         t="$(pwq_reads "$c" "$step")"; tags="$tags,$step-$t"
         [ "$t" != unknown ] || { rc=1; v="libpwquality version not read in the container; "; } ;; esac
       docker diff "$c" | sort > "$WORK/snap"

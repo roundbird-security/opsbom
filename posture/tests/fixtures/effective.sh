@@ -6,7 +6,7 @@
 # place the checker used to read still does (expect/effective.expect). Runs only inside a test container (refuses to
 # run elsewhere: /.dockerenv missing).
 # Usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|
-#   utmp-member|utmp-dup
+#   utmp-member|utmp-dup|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed
 #   (run as root by tests/run-tests.sh with docker exec, in a fresh container after fixtures/harden.sh;
 #   tests/run-tests.sh selects the items of each step per family)
 #   order  a file read later wins: TMOUT=0 after TMOUT=600 (U-12); umask 002 for uid > 199 in an && list (U-30);
@@ -28,13 +28,19 @@
 #                libpwquality applies it from 1.4.2 on (U-02: PASS where it is applied, FAIL where it is not)
 #   pwq-unknown  as pwq-dir, and the package queries for libpwquality fail, so that its version cannot be read
 #                (U-02: MANUAL)
+#   pwq-abort    a setting no libpwquality knows in a file of pwquality.conf.d: reading ends there and
+#                pwquality.conf is not read (U-02: FAIL where pwquality.conf.d is read, PASS where it is not)
+#   pwq-junk     dcredit = -1x in pwquality.conf: reading ends there (U-02: FAIL)
+#   pwq-enforcing  enforcing = 0 at the end of pwquality.conf (U-02: FAIL from libpwquality 1.4.0 on; before, the
+#                reading ends at enforce_for_root above it)
+#   pwq-mixed    weak values as arguments of pam_pwquality in password-auth only (U-02: FAIL, rhel)
 #   crack        pam_cracklib in place of pam_pwquality in every password stack, the values only in pwquality.conf,
 #                which pam_cracklib does not read (U-02: FAIL)
 #   crack-root   pam_cracklib with the values as arguments but without enforce_for_root, which pwquality.conf still
 #                sets (U-02: FAIL, pam_cracklib lets root set any password)
 #   crack-args   pam_cracklib with the values and enforce_for_root as arguments (U-02: PASS)
 #   crack-mixed  pam_cracklib in place of pam_pwquality in password-auth only, the values in pwquality.conf (U-02:
-#                MANUAL, rhel)
+#                FAIL, rhel: each stack is judged, and the pam_cracklib stack has no values)
 #   utmp-member  the account tester becomes a member of the group utmp (U-67: FAIL, wtmp and btmp stay 664 and 660)
 #   utmp-dup     a second group named utmp with the member tester, and wtmp given its gid (U-67: FAIL)
 # The PAM files name pam_cracklib.so whether or not the image has the module: the checker reads the configuration.
@@ -92,19 +98,24 @@ case "${1:-}" in
     sed -i 's/^USERGROUPS_ENAB.*/USERGROUPS_ENAB yes/' /etc/login.defs
     echo 'TMOUT=0' >> /etc/bash.bashrc ;;
   pwq-dir) pwq_dir ;;
-  pwq-root) sed -i -E '/pam_pwquality\.so/ s/[[:space:]]+enforce_for_root//' "$PWF" ;;
+  pwq-root) for f in $PWS; do sed -i -E '/pam_pwquality\.so/ s/[[:space:]]+enforce_for_root//' "$f"; done ;;
   pwq-unknown)
     pwq_dir
     for t in rpm dpkg-query; do
       p="$(command -v "$t")" || continue
       printf '#!/bin/sh\ncase "$*" in *libpwquality*) exit 1 ;; esac\nexec %s "$@"\n' "$p" > "/usr/local/bin/$t"; chmod 755 "/usr/local/bin/$t"
     done ;;
+  pwq-abort) mkdir -p /etc/security/pwquality.conf.d; echo 'palindrome = 1' > /etc/security/pwquality.conf.d/00-legacy.conf ;;
+  pwq-junk) sed -i 's/^dcredit.*/dcredit = -1x/' /etc/security/pwquality.conf ;;
+  pwq-enforcing) echo 'enforcing = 0' >> /etc/security/pwquality.conf ;;
+  pwq-mixed) [ "$FAM" = rhel ] || exit 2
+    sed -i -E 's/^(password[[:space:]].*pam_pwquality\.so).*/\1 minlen=6 dcredit=0 ucredit=0 lcredit=0 ocredit=0 enforce_for_root/' "$(readlink -f /etc/pam.d/password-auth)" ;;
   crack) for f in $PWS; do sed -i 's/pam_pwquality\.so/pam_cracklib.so/' "$f"; done ;;
   crack-root) crack_args 'retry=3 minlen=8 dcredit=-1 ucredit=-1 lcredit=-1 ocredit=-1' ;;
   crack-args) crack_args 'retry=3 minlen=8 dcredit=-1 ucredit=-1 lcredit=-1 ocredit=-1 enforce_for_root' ;;
   crack-mixed) [ "$FAM" = rhel ] || exit 2; sed -i 's/pam_pwquality\.so/pam_cracklib.so/' "$(readlink -f /etc/pam.d/password-auth)" ;;
   utmp-member) sed -i -E 's/^(utmp:[^:]*:[0-9]+:)$/\1tester/' /etc/group; grep -q '^utmp:.*:tester$' /etc/group || exit 1 ;;
   utmp-dup) echo 'utmp:x:4243:tester' >> /etc/group; chgrp 4243 /var/log/wtmp ;;
-  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|utmp-member|utmp-dup" >&2; exit 2 ;;
+  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed|utmp-member|utmp-dup|pwq-abort|pwq-junk|pwq-enforcing|pwq-mixed" >&2; exit 2 ;;
 esac
 exit 0

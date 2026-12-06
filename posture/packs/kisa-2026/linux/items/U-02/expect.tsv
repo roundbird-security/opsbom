@@ -9,4 +9,10 @@ effective/pwq-unknown	MANUAL	pwq-unknown	the complexity values only in pwquality
 effective/crack	FAIL	crack	pam_cracklib does not read the values of pwquality.conf
 effective/crack-root	FAIL	crack-root	pam_cracklib without enforce_for_root lets root set any password
 effective/crack-args	PASS	crack-args	pam_cracklib with the values and enforce_for_root as arguments
-effective/crack-mixed	MANUAL	crack-mixed	the values of pwquality.conf do not reach the pam_cracklib stack of password-auth
+effective/crack-mixed	FAIL	crack-mixed	the pam_cracklib stack of password-auth has no values of its own
+effective/pwq-abort	FAIL	pwq-abort-read	the reading ends at the unknown setting, pwquality.conf is not read
+effective/pwq-abort	PASS	pwq-abort-unread	pwquality.conf.d is not read by libpwquality before 1.3.0
+effective/pwq-junk	FAIL	pwq-junk	the reading ends at dcredit = -1x
+effective/pwq-enforcing	FAIL	pwq-enforcing-read	enforcing = 0: weak passwords are only warned about
+effective/pwq-enforcing	PASS	pwq-enforcing-unread	the reading ends at enforce_for_root above enforcing = 0
+effective/pwq-mixed	FAIL	pwq-mixed	the pam_pwquality arguments of password-auth are weak

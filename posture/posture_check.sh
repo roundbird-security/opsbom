@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|17e3d7cf1323b574f07e8c7c43a531ddbf08cc566a45d3a58497173b2350cdd2
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|918ac6c329585b9dbf6560a53afaf9350702fcf25e97eaac878ee5b0f4a50423
 opsbom-x|1.0.0|baseline|Apache-2.0|5|6b09958741b433a9cec4c5c9e16e4e000135dc5b77f35ba9b854eafb73d8f0b1'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -940,27 +940,6 @@ c_U-01() {
   res PASS "Remote terminal services block direct root login"
 }
 
-# pwq_kv FILE KEY - "LINE<TAB>VALUE" of the last line of FILE that sets KEY, parsed as libpwquality parses its
-# configuration files: text from # on is dropped, the name ends at white space or =, names compare without case, a
-# flag such as enforce_for_root has an empty value. Status 1 when KEY is not set, 2 when FILE is not read: not a
-# readable regular file or a path under /proc, /sys or /dev (sys_path); only the first 1 MiB is read
-pwq_kv() {
-  [ -f "$1" ] && [ -r "$1" ] && ! sys_path "$1" || return 2
-  head -c 1048576 "$1" 2>/dev/null | awk -v k="$2" 'BEGIN { k = tolower(k) }
-    { sub(/#.*/, ""); sub(/^[ \t]+/, ""); sub(/[ \t\r]+$/, ""); if ($0 == "") next
-      n = match($0, /[ \t=]/); name = n ? substr($0, 1, n - 1) : $0; v = n ? substr($0, n) : ""
-      sub(/^[ \t]*=?[ \t]*/, "", v)
-      if (tolower(name) == k) { line = NR; val = v } }
-    END { if (line) print line "\t" val; else exit 1 }'
-}
-# pwq_conf KEY - "FILE:LINE<TAB>VALUE" of KEY where libpwquality takes it from: it reads the *.conf files of
-# /etc/security/pwquality.conf.d in name order and /etc/security/pwquality.conf last, and the last value read wins
-pwq_conf() {
-  local f r hit=""
-  r="$(pwq_kv /etc/security/pwquality.conf "$1")" && { printf '/etc/security/pwquality.conf:%s\n' "$r"; return 0; }
-  for f in /etc/security/pwquality.conf.d/*.conf; do r="$(pwq_kv "$f" "$1")" && hit="$f:$r"; done
-  [ -n "$hit" ] && printf '%s\n' "$hit"
-}
 # pwq_version - installed version of libpwquality from the package database (dpkg-query, or rpm through rpm_ro);
 # prints nothing when it cannot be read
 pwq_version() {
@@ -971,44 +950,148 @@ pwq_version() {
   v="${v#*:}"
   printf '%s' "${v%%-*}"
 }
-# pwq_applies KEY FILE VERSION - whether libpwquality VERSION applies KEY read from FILE: yes, no or unknown (VERSION
-# empty or not a version). The directory /etc/security/pwquality.conf.d is read from 1.3.0 on; enforce_for_root in a
-# configuration file is applied from 1.4.2 on, and 1.4.1 reads it with a defect (unknown)
-pwq_applies() {
-  local need=0 n re='^([0-9]{1,4})\.([0-9]{1,4})(\.([0-9]{1,4}))?'
-  case "$2" in /etc/security/pwquality.conf.d/*) need=1003000 ;; esac
-  [ "$1" = enforce_for_root ] && need=1004002
-  [ "$need" -gt 0 ] || { echo yes; return; }
-  [[ "$3" =~ $re ]] || { echo unknown; return; }
-  n=$(( 10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 1000 + 10#${BASH_REMATCH[4]:-0} ))
-  if [ "$1" = enforce_for_root ] && [ "$n" -eq 1004001 ]; then echo unknown
-  elif [ "$n" -ge "$need" ]; then echo yes
-  else echo no; fi
+# pwq_vnum VERSION - VERSION as one number (1.4.2 -> 1004002); nothing when VERSION is empty or not a version
+pwq_vnum() {
+  local re='^([0-9]{1,4})\.([0-9]{1,4})(\.([0-9]{1,4}))?'
+  [[ "$1" =~ $re ]] || return 0
+  echo $(( 10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 1000 + 10#${BASH_REMATCH[4]:-0} ))
 }
-# pam_cx_module FILE - the complexity module of the password stack of FILE: pwquality when a pam_pwquality line is
-# there, else "cracklib LINE" with the line number of the first pam_cracklib line, else nothing. Lines are read as
-# pam_mod_lines reads them (text from # on dropped); status 2 when FILE is not read (as pwq_kv)
-pam_cx_module() {
+# pwq_files VNUM MAIN - the pwquality files in the order libpwquality VNUM reads them, as records for pwq_model:
+# "H<TAB>F<TAB>FILE<TAB>confd|main" and the file's lines each after "L", or "H<TAB>U<TAB>FILE" for a file that is not
+# read here (not a readable regular file, under /proc, /sys or /dev, over 1 MiB, more than 64 files). MAIN.d is read
+# from 1.3.0 on (and when VNUM is empty): every entry whose name ends at its first ".conf", dot files included, in
+# byte order, before MAIN. A missing file and a directory are skipped, as libpwquality skips them
+pwq_files() {
+  local vn="$1" main="$2" d="$2.d" f names
+  if [ -z "$vn" ] || [ "$vn" -ge 1003000 ]; then
+    if [ -e "$d" ] || [ -L "$d" ]; then
+      if [ -d "$d" ] && [ -r "$d" ] && [ -x "$d" ] && ! sys_path "$d"; then
+        names="$(find "$d" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null | tr '\n\0' '?\n' | sort | awk '{ i = index($0, ".conf"); if (i && i + 4 == length($0)) print }')"
+        if [ "$(printf '%s\n' "$names" | sed '/^$/d' | wc -l)" -gt 64 ]; then printf 'H\tU\t%s\n' "$d"
+        else while IFS= read -r f; do [ -n "$f" ] && pwq_file "$d/$f" confd; done <<< "$names"; fi
+      else printf 'H\tU\t%s\n' "$d"; fi
+    fi
+  fi
+  pwq_file "$main" main
+}
+# pwq_file FILE KIND - one file for pwq_files
+pwq_file() {
+  [ -e "$1" ] || return 0
+  [ -d "$1" ] && return 0
+  if [ -f "$1" ] && [ -r "$1" ] && ! sys_path "$1" && [ "$(head -c 1048577 "$1" 2>/dev/null | wc -c)" -le 1048576 ]; then
+    printf 'H\tF\t%s\t%s\n' "$1" "$2"; head -c 1048576 "$1" 2>/dev/null | awk '{ print "L" $0 }'
+  else printf 'H\tU\t%s\n' "$1"; fi
+}
+# pwq_model VNUM [MAIN] - the settings that libpwquality VNUM (empty: not known) takes from MAIN (default
+# /etc/security/pwquality.conf) and MAIN.d, read as settings.c reads them: text from # on dropped, the name up to
+# white space or =, names compared without case, an integer the whole value (strtol); the first unknown name, bad
+# integer or line of 1023 characters or more ends the file, and in MAIN.d also ends the reading before MAIN. Prints
+# "V<TAB>KEY<TAB>VALUE<TAB>FILE:LINE<TAB>CERTAIN" for minlen, the four credits, enforce_for_root and enforcing (VALUE
+# empty when not set; CERTAIN 0 when a file that was not read, a name that only some versions know, or MAIN.d of an
+# unknown version could change it), "S<TAB>FILE:LINE<TAB>REASON" where reading ends, "U<TAB>REASON" for the first
+# uncertainty
+pwq_model() {
+  local vn="$1" main="${2:-/etc/security/pwquality.conf}" ks ms newer=0
+  local k0="difok:i minlen:i dcredit:i ucredit:i lcredit:i ocredit:i minclass:i maxrepeat:i maxclassrepeat:i maxsequence:i gecoscheck:i badwords:s dictpath:s"
+  local k130="dictcheck:i" k140="usercheck:i enforcing:i" k141="retry:i enforce_for_root:f local_users_only:f" k143="usersubstr:i"
+  ks="$k0"; ms=""
+  if [ -z "$vn" ] || [ "$vn" -lt 1002002 ]; then vn=""; ms="$k130 $k140 $k141 $k143"
+  else
+    [ "$vn" -ge 1003000 ] && ks="$ks $k130"
+    [ "$vn" -ge 1004000 ] && ks="$ks $k140"
+    if [ "$vn" -ge 1004002 ]; then ks="$ks $k141"; elif [ "$vn" -eq 1004001 ]; then ms="$k141"; fi
+    [ "$vn" -ge 1004003 ] && ks="$ks $k143"
+    [ "$vn" -gt 1004005 ] && newer=1
+  fi
+  pwq_files "$vn" "$main" | awk -F'\t' -v ks="$ks" -v ms="$ms" -v newer="$newer" -v vn="$vn" '
+    function why(s) { if (ur == "") ur = s }
+    function stop(r) {
+      if (u || cdu) { why(at " (" r "; it may end the reading)"); u = 1; fstop = 1; if (kind == "confd") cdstop = 1; return }
+      if (S == "") S = at "\t" r
+      fstop = 1; if (kind == "confd") stopped = 1
+    }
+    BEGIN { n = split(ks, a, " "); for (i = 1; i <= n; i++) { split(a[i], b, ":"); T[b[1]] = b[2] }
+            n = split(ms, a, " "); for (i = 1; i <= n; i++) { split(a[i], b, ":"); M[b[1]] = b[2] }
+            split("minlen dcredit ucredit lcredit ocredit enforce_for_root enforcing", a, " ")
+            for (i in a) { W[a[i]] = 1; C[a[i]] = 1 } }
+    $1 == "H" {
+      if (stopped) next
+      if ($2 == "U") { why($3 " is not read here"); u = 1; for (k in W) C[k] = 0; next }
+      file = $3; kind = $4; nr = 0; fstop = 0
+      if (kind == "confd" && cdstop) fstop = 1
+      cdu = (vn == "" && kind == "confd")
+      if (cdu) why(file " (pwquality.conf.d is read from libpwquality 1.3.0 on; the version is not known)")
+      next }
+    { if (stopped || fstop) next
+      nr++; line = substr($0, 2); at = file ":" nr
+      if (length(line) >= 1023) { stop("a line of 1023 characters or more"); next }
+      sub(/#.*/, "", line); sub(/[ \t\r\f\v]+$/, "", line); sub(/^[ \t\r\f\v]+/, "", line)
+      if (line == "") next
+      p = match(line, /[ \t\r\f\v=]/); name = p ? substr(line, 1, p - 1) : line; v = ""
+      if (p) { eq = (substr(line, p, 1) == "="); v = substr(line, p + 1)
+        while (v != "") { c = substr(v, 1, 1)
+          if (c != "=" || eq) { if (c ~ /[ \t\r\f\v]/) { v = substr(v, 2); continue } else break }
+          eq = 1; v = substr(v, 2) } }
+      k = tolower(name); t = (k in T) ? T[k] : ""
+      if (t == "") {
+        if ((k in M) || newer) {
+          if (vn == 1004001) why(at " (libpwquality 1.4.1 reads " name " with a defect: it sets the value and ends the reading)")
+          else if (newer) why(at " (" name " is not known to libpwquality 1.4.5, the newest version modelled here)")
+          else why(at " (" name " is known to some libpwquality versions only; the installed version is not known)")
+          u = 1
+          if (k in W) { V[k] = v; WH[k] = at; C[k] = 0 }
+          next }
+        stop("unknown setting " name); next }
+      if (t == "i" && (v !~ /^[+-]?[0-9]+$/ || v + 0 >= 2147483647 || v + 0 <= -2147483648)) { stop("not an integer: " name); next }
+      if (k in W) { V[k] = v; WH[k] = at; C[k] = !(u || cdu) } }
+    END { for (k in W) print "V\t" k "\t" V[k] "\t" WH[k] "\t" C[k]
+          if (S != "") print "S\t" S
+          if (ur != "") print "U\t" ur }'
+}
+# pam_cx_line FILE - "LINE<TAB>pwquality|cracklib<TAB>ARGUMENTS" of the complexity module of the password stack of
+# FILE: the first pam_pwquality line, else the first pam_cracklib line (text from # on dropped); status 2 when FILE is
+# not a readable regular file (as conf reads it)
+pam_cx_line() {
   [ -f "$1" ] && [ -r "$1" ] && ! sys_path "$1" || return 2
-  head -c 1048576 "$1" 2>/dev/null | awk '{ sub(/[ \t]*#.*$/, ""); ty = $1; sub(/^-/, "", ty) } ty != "password" { next }
-    index($0, "pam_pwquality.so") { q = 1 } index($0, "pam_cracklib.so") && !c { c = NR }
-    END { if (q) print "pwquality"; else if (c) print "cracklib " c }'
+  head -c 1048576 "$1" 2>/dev/null | awk '{ sub(/#.*/, ""); ty = $1; sub(/^-/, "", ty) } ty != "password" { next }
+    { for (i = 2; i <= NF; i++) if ($i ~ /(^|\/)pam_(pwquality|cracklib)\.so$/) break
+      if (i > NF) next
+      a = ""; for (j = i + 1; j <= NF; j++) a = a (a == "" ? "" : " ") $j
+      if ($i ~ /pam_pwquality/) { if (!q) { q = NR "\tpwquality\t" a } } else if (!c) c = NR "\tcracklib\t" a }
+    END { if (q) print q; else if (c) print c }'
 }
-# U-02: password stack of the PAM files (pwquality or cracklib, pwhistory or pam_unix remember), pwquality.conf
-# and pwquality.conf.d where the installed libpwquality applies them (pwq_conf, pwq_applies) and pam_pwquality is the
-# complexity module (pam_cracklib reads only its arguments), pwhistory.conf, PASS_MAX_DAYS and PASS_MIN_DAYS in
-# login.defs, /etc/shadow ages (root)
+# pam_cx_args MODULE VNUM ARGUMENTS - the settings that ARGUMENTS give: "KEY=VALUE" lines for minlen, the four credits
+# and enforcing, and "enforce_for_root=1". pam_pwquality sets each NAME=VALUE through libpwquality (names without
+# case, an integer the whole value, a bad one ignored, the last one wins); enforce_for_root is a prefix match before
+# 1.4.1 and a name from 1.4.1 on (VNUM empty: the exact word only). pam_cracklib takes exact names (KEY=VALUE)
+pam_cx_args() {
+  printf '%s\n' "$3" | tr ' \t' '\n\n' | awk -v m="$1" -v vn="$2" '
+    { w = $0; if (w == "") next; i = index(w, "="); name = i ? substr(w, 1, i - 1) : w; v = i ? substr(w, i + 1) : ""
+      k = (m == "pwquality") ? tolower(name) : name
+      if (m == "pwquality" && vn == "" && (w == "enforce_for_root" || index(w, "enforce_for_root=") == 1)) E = 1
+      else if (m == "pwquality" && vn != "" && vn < 1004001 && index(w, "enforce_for_root") == 1) E = 1
+      else if (m == "pwquality" && vn != "" && vn >= 1004001 && k == "enforce_for_root") E = 1
+      else if (m == "cracklib" && w == "enforce_for_root") E = 1
+      if (k == "enforcing" && m == "pwquality" && vn != "" && vn < 1004000) next
+      if (k ~ /^(minlen|dcredit|ucredit|lcredit|ocredit|enforcing)$/ && v ~ /^[+-]?[0-9]+$/ && v + 0 < 2147483647 && v + 0 > -2147483648) A[k] = v }
+    END { for (k in A) print k "=" A[k]; if (E) print "enforce_for_root=1" }'
+}
+# U-02: password stack of each PAM file (pam_pwquality or pam_cracklib, judged per file; pwhistory or pam_unix
+# remember), the settings that the installed libpwquality reads from pwquality.conf and pwquality.conf.d (pwq_model),
+# pwhistory.conf, PASS_MAX_DAYS and PASS_MIN_DAYS in login.defs, /etc/shadow ages (root)
 c_U-02() {
-  local miss="" unsure="" crk="" conf_used="" f lines pwq_line
-  # complexity: pam_pwquality / pam_cracklib in the password stack, arguments override pwquality.conf
-  lines="$(pam_mod_lines password pam_pwquality.so $(pam_files_password); pam_mod_lines password pam_cracklib.so $(pam_files_password))"
-  pwq_line="$(printf '%s\n' "$lines" | head -n1)"
+  local miss="" unsure="" f cx r ln mod args sets k val src cert bad e es ec pv="" vn="" model="" mrd="" fl sm
+  # complexity: the pam_pwquality or pam_cracklib line of each password stack file, judged on its own and the worst
+  # result kept. pam_pwquality takes its arguments over the settings libpwquality reads from the pwquality files;
+  # pam_cracklib reads only its arguments and applies to root only with enforce_for_root among them. A setting that
+  # a file not read here, a name only some versions know or pwquality.conf.d of an unknown version could change gives
+  # MANUAL with its file and line
   for f in $(pam_files_password); do [ -e "$f" ] && ev "$(meta "$f")"; done
-  if [ -z "$pwq_line" ]; then
+  cx=""; for f in $(pam_files_password); do r="$(pam_cx_line "$f")" && [ -n "$r" ] && cx="$cx$f"$'\t'"$r"$'\n'; done
+  if [ -z "$cx" ]; then
     miss="$miss; complexity module (pam_pwquality) not in the password stack"
   else
-    ev "pam: $pwq_line"
-    # the complexity module must run before pam_unix sets the password, and apply to root as well
+    # the complexity module must run before pam_unix sets the password
     local order
     for f in $(pam_files_password); do
       [ -r "$f" ] || continue
@@ -1020,50 +1103,51 @@ c_U-02() {
         after) ev "$f: pam_unix comes before the complexity module"; miss="$miss; complexity module after pam_unix in $f" ;;
       esac
     done
-    # a value of pwquality.conf or pwquality.conf.d counts only where the installed libpwquality applies it
-    # (pwq_applies); where its version cannot be read, such a value alone gives MANUAL with its file and line.
-    # pam_cracklib reads only its own arguments and applies to root only with enforce_for_root among them; a file
-    # whose stack has pam_cracklib and no pam_pwquality makes a value of those files MANUAL with its file and line
-    local efr="" hit at pv="" cx=pwquality r
-    case "$pwq_line" in *pam_cracklib*) cx=cracklib ;; esac
-    if [ "$cx" = cracklib ]; then ev "pam_cracklib reads only its arguments: pwquality.conf and pwquality.conf.d do not apply"
-    else
-      pv="$(pwq_version)"; ev "libpwquality version: ${pv:-not read}"
-      for f in $(pam_files_password); do
-        r="$(pam_cx_module "$f")"; case "$r" in cracklib*) crk="$crk, $f:${r#cracklib }"; ev "$f:${r#cracklib }: pam_cracklib without pam_pwquality" ;; esac
-      done
-    fi
-    printf '%s\n' "$pwq_line" | tr ' \t' '\n\n' | grep -qx enforce_for_root && efr="pam argument"
-    if [ -z "$efr" ] && [ "$cx" = pwquality ] && hit="$(pwq_conf enforce_for_root)"; then
-      at="${hit%%$'\t'*}"
-      case "$(pwq_applies enforce_for_root "$at" "$pv")" in
-        yes) efr="$at"; conf_used="$conf_used, enforce_for_root at $at" ;;
-        no) ev "enforce_for_root at $at has no effect: libpwquality applies it from a configuration file from 1.4.2 on" ;;
-        *) unsure="$unsure, enforce_for_root at $at" ;;
-      esac
-    fi
-    ev "enforce_for_root: ${efr:-not set}"
-    [ -n "$efr" ] || case "$unsure" in *enforce_for_root*) ;; *) miss="$miss; enforce_for_root not set (root may set weak passwords)" ;; esac
-    local key val bad
-    for key in minlen dcredit ucredit lcredit ocredit; do
-      at=""; val="$(arg_val "$pwq_line" "$key" || true)"
-      if [ -z "$val" ] && [ "$cx" = pwquality ] && hit="$(pwq_conf "$key")"; then
-        at="${hit%%$'\t'*}"; val="${hit#*$'\t'}"
-        case "$(pwq_applies "$key" "$at" "$pv")" in
-          yes|unknown) ;;
-          *) ev "$key=$val at $at has no effect: libpwquality reads pwquality.conf.d from 1.3.0 on"; val=""; at="" ;;
-        esac
+    while IFS=$'\t' read -r f ln mod args; do
+      [ -n "$f" ] || continue
+      fl="$f:$ln"; sm=""; ev "$fl: pam_$mod $args"
+      if [ "$mod" = pwquality ] && [ -z "$mrd" ]; then
+        mrd=1; pv="$(pwq_version)"; vn="$(pwq_vnum "$pv")"; ev "libpwquality version: ${pv:-not read}"
+        model="$(pwq_model "$vn")"
+        printf '%s\n' "$model" | awk -F'\t' '$1 == "S" { print "pwquality files: reading ends at " $2 " (" $3 ")" } $1 == "U" { print "pwquality files: not certain: " $2 }' | ev_lines
       fi
-      ev "$key=${val:-unset}${at:+ ($at)}"
-      bad=""
-      case "$key" in
-        minlen) case "$val" in ''|*[!0-9]*) bad="minlen unset" ;; *) [ "$val" -ge 8 ] || bad="minlen $val < 8" ;; esac ;;
-        *) case "$val" in -[1-9]*) ;; *) bad="$key not -1 or lower" ;; esac ;;
-      esac
-      if [ -n "$bad" ]; then miss="$miss; $bad"
-      elif [ -n "$at" ] && [ "$(pwq_applies "$key" "$at" "$pv")" = unknown ]; then unsure="$unsure, $key at $at"
-      elif [ -n "$at" ]; then conf_used="$conf_used, $key at $at"; fi
-    done
+      sets="$(pam_cx_args "$mod" "$vn" "$args")"
+      for k in minlen dcredit ucredit lcredit ocredit; do
+        val="$(printf '%s\n' "$sets" | awk -F= -v k="$k" '$1 == k { print $2 }')"; src=""; cert=1
+        if [ -n "$val" ]; then src="argument"
+        elif [ "$mod" = pwquality ]; then
+          IFS=$'\037' read -r val src cert <<< "$(printf '%s\n' "$model" | awk -F'\t' -v k="$k" '$1 == "V" && $2 == k { printf "%s\037%s\037%s\n", $3, $4, $5 }')"
+        fi
+        ev "$fl: $k=${val:-unset}${src:+ ($src)}$([ "$cert" = 0 ] && echo ', not certain')"
+        bad=""
+        case "$k" in
+          minlen) case "$val" in ''|*[!0-9]*) bad="minlen unset" ;; *) [ "$val" -ge 8 ] || bad="minlen $val < 8" ;; esac ;;
+          *) case "$val" in -[1-9]*) ;; *) bad="$k not -1 or lower" ;; esac ;;
+        esac
+        if [ "$cert" = 0 ]; then unsure="$unsure, $k${src:+ at $src} ($f)"
+        elif [ -n "$bad" ]; then sm="$sm, $bad"; fi
+      done
+      e=""; es=""; ec=1
+      if printf '%s\n' "$sets" | grep -qx 'enforce_for_root=1'; then e=1; es=argument
+      elif [ "$mod" = pwquality ]; then
+        IFS=$'\037' read -r val es ec <<< "$(printf '%s\n' "$model" | awk -F'\t' '$1 == "V" && $2 == "enforce_for_root" { printf "%s\037%s\037%s\n", $3, $4, $5 }')"
+        [ -n "$es" ] && e=1
+      fi
+      ev "$fl: enforce_for_root $([ -n "$e" ] && echo set || echo 'not set')${es:+ ($es)}$([ "$ec" = 0 ] && echo ', not certain')"
+      if [ "$ec" = 0 ]; then unsure="$unsure, enforce_for_root${es:+ at $es} ($f)"
+      elif [ -z "$e" ]; then sm="$sm, enforce_for_root not set (root may set weak passwords)"; fi
+      # enforcing = 0 (libpwquality 1.4.0 on): pam_pwquality only warns about a weak password and accepts it
+      if [ "$mod" = pwquality ]; then
+        val="$(printf '%s\n' "$sets" | sed -n 's/^enforcing=//p')"; src="argument"; cert=1
+        [ -n "$val" ] && [ -z "$vn" ] && cert=0
+        [ -n "$val" ] || IFS=$'\037' read -r val src cert <<< "$(printf '%s\n' "$model" | awk -F'\t' '$1 == "V" && $2 == "enforcing" { printf "%s\037%s\037%s\n", $3, $4, $5 }')"
+        if [ -n "$val" ] && [ "$((10#${val#[+-]}))" -eq 0 ]; then
+          ev "$fl: enforcing=$val (${src:-not set}): weak passwords are only warned about"
+          if [ "$cert" = 0 ]; then unsure="$unsure, enforcing=0${src:+ at $src} ($f)"; else sm="$sm, enforcing=0 (weak passwords are accepted)"; fi
+        fi
+      fi
+      [ -z "$sm" ] || miss="$miss; $fl: ${sm#, }"
+    done <<< "$cx"
   fi
   # history
   local hist hl
@@ -1088,8 +1172,7 @@ c_U-02() {
     ev "accounts with a usable password and maximum age over 90 days (or none): $n"
   fi
   if [ -n "$miss" ]; then res FAIL "Password policy incomplete: ${miss#; }"
-  elif [ -n "$unsure" ]; then res MANUAL "Password policy depends on ${unsure#, }, and the libpwquality version that decides whether it applies could not be read; review the configuration"
-  elif [ -n "$crk" ] && [ -n "$conf_used" ]; then res MANUAL "Password policy depends on ${conf_used#, }, which pam_cracklib at ${crk#, } does not read (no pam_pwquality in that stack); review the configuration"
+  elif [ -n "$unsure" ]; then res MANUAL "Password policy depends on settings that may not apply: ${unsure#, }$(printf '%s\n' "$model" | awk -F'\t' '$1 == "U" { print "; " $2 }'); review the configuration"
   else res PASS "Complexity, age and history settings match the check criterion"; fi
 }
 

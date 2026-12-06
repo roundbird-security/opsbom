@@ -27,6 +27,14 @@
 # (1.4.2 and later)
 -- pwq-unknown
 # pwq-unknown: as pwq-dir, and the libpwquality version cannot be read from the package database
+-- pwq-abort
+# pwq-abort: a setting no libpwquality knows in pwquality.conf.d; the tag tells whether the image reads that directory
+-- pwq-junk
+# pwq-junk: dcredit = -1x in pwquality.conf
+-- pwq-enforcing
+# pwq-enforcing: enforcing = 0 at the end of pwquality.conf; the tag tells whether the image knows the setting (1.4.0)
+-- pwq-mixed
+# pwq-mixed (rhel): weak values as arguments of pam_pwquality in password-auth only
 -- crack
 # crack: pam_cracklib in place of pam_pwquality, the values only in pwquality.conf
 -- crack-root
@@ -34,7 +42,7 @@
 -- crack-args
 # crack-args: pam_cracklib with the values and enforce_for_root as arguments
 -- crack-mixed
-# crack-mixed (rhel): pam_cracklib in password-auth only, the values in pwquality.conf
+# crack-mixed (rhel): pam_cracklib in password-auth only, the values in pwquality.conf (each stack is judged)
 -- utmp-member
 # utmp-member: the account tester is a member of the group utmp
 -- utmp-dup

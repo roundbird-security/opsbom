@@ -400,14 +400,16 @@ repository; a test fails when it or a pack directory that is not official is com
   over 64 files, a line over 64 KiB or a quote left open over 1000 lines, an sshd or rsyslog include over 64 files.
   A vsftpd `banner_file` that cannot be read is `MANUAL` in U-53 and U-62: vsftpd refuses every connection while it
   cannot read that file.
-- **Password quality settings** (Linux U-02): values in `/etc/security/pwquality.conf` and
-  `/etc/security/pwquality.conf.d` count only where the installed libpwquality applies them, by its package version:
-  the directory is read from 1.3.0 on (not by 1.2.3 of Amazon Linux 2 and CentOS 7), and `enforce_for_root` in a
-  configuration file is applied from 1.4.2 on. Where the version cannot be read from the package database, a value
-  that only such a file gives is `MANUAL`, with the file and line in the summary. Where `pam_cracklib` is the
-  complexity module, only its arguments count (it reads neither file), and it applies to root only with
-  `enforce_for_root` among them. Where one password stack has `pam_pwquality` and another only `pam_cracklib`, a
-  value that comes from these files is `MANUAL`, with the file and line of the `pam_cracklib` line.
+- **Password quality settings** (Linux U-02): each PAM file of the password stack (`system-auth` and
+  `password-auth`, or `common-password`) is judged on its own, and the worst result counts. `pam_pwquality` takes its
+  arguments over the settings that the installed libpwquality reads from `/etc/security/pwquality.conf` and
+  `/etc/security/pwquality.conf.d`, and the files are read as that version reads them (by its package version): the
+  directory from 1.3.0 on (not by 1.2.3 of Amazon Linux 2 and CentOS 7), `enforce_for_root` and `enforcing` only
+  where the version knows them, and the first unknown setting, bad integer or overlong line ends the file and, in the
+  directory, the whole reading, so that `pwquality.conf` is not read. `enforcing = 0` is `FAIL`. Where something
+  that is not read here could change a setting (the version is not known, a file is not readable, a setting only
+  some versions know), the result is `MANUAL` with the file and line. `pam_cracklib` counts only its own arguments
+  and applies to root only with `enforce_for_root` among them. Files included into these stacks are not followed.
 - **Log files** (Linux U-67): `/var/log/wtmp`, `btmp` and `lastlog` may also be writable by their group when that
   group is `utmp` (up to 664), as Ubuntu and RHEL ship them. The same holds for the rotated copies of `wtmp` and
   `btmp` in `/var/log` that logrotate leaves with that mode: `.N` or `-YYYYMMDD`, optionally with `.gz`, `.xz`,

@@ -403,51 +403,78 @@ if have read_own pem_certs_only; then
   if [ "$(id -u)" != 0 ]; then cert > "$T/pem/closed.pem"; chmod 000 "$T/pem/closed.pem"; ok "pem not readable" "$(pc "$T/pem/closed.pem")" 2; fi
 fi
 
-# U-02: pwq_kv reads a key as libpwquality does (name to white space or =, any case, # comment, last line wins, a flag
-# has an empty value) and opens no FIFO; pwq_applies: pwquality.conf.d from 1.3.0, enforce_for_root in a file from 1.4.2
-if have sys_path pwq_kv pwq_applies; then
-  printf '# minlen = 1\nminlen = 6\nMinLen=9   # comment\ndcredit -1\nenforce_for_root\n ucredit =  -2\r\n' > "$T/pwq.conf"
-  kv() { local r; r="$(timeout 5 bash -c "$(fn sys_path); $(fn pwq_kv); pwq_kv \"\$1\" \"\$2\"" _ "$1" "$2")"; printf '%s/%s' "$?" "${r//$'\t'/|}"; }
-  ok "pwq_kv last line wins, any case" "$(kv "$T/pwq.conf" minlen)" "0/3|9"
-  ok "pwq_kv value after white space" "$(kv "$T/pwq.conf" dcredit)" "0/4|-1"
-  ok "pwq_kv flag" "$(kv "$T/pwq.conf" enforce_for_root)" "0/5|"
-  ok "pwq_kv indented, CRLF" "$(kv "$T/pwq.conf" ucredit)" "0/6|-2"
-  ok "pwq_kv not set" "$(kv "$T/pwq.conf" lcredit)" "1/"
-  mkfifo "$T/pwq.fifo"; ok "pwq_kv FIFO is not opened" "$(kv "$T/pwq.fifo" minlen)" "2/"
-  D=/etc/security/pwquality.conf.d/50-a.conf; M=/etc/security/pwquality.conf
-  while IFS='|' read -r key file ver want; do
-    ok "pwq_applies $key ${file##*/} [$ver]" "$(pwq_applies "$key" "$file" "$ver")" "$want"
-  done <<CASES
-minlen|$M||yes
-minlen|$D|1.2.3|no
-minlen|$D|1.2.4|no
-minlen|$D|1.3.0|yes
-minlen|$D|1.4.5|yes
-minlen|$D|1.10.0|yes
-minlen|$D||unknown
-minlen|$D|x.y|unknown
-enforce_for_root|$M|1.2.3|no
-enforce_for_root|$M|1.4.0|no
-enforce_for_root|$M|1.4.1|unknown
-enforce_for_root|$M|1.4.2|yes
-enforce_for_root|$M|2.0|yes
-enforce_for_root|$M||unknown
-enforce_for_root|$D|1.3.0|no
-enforce_for_root|$D|1.4.4|yes
-CASES
+# U-02: pwq_model reads the pwquality files as libpwquality of a version reads them (pwquality.conf.d first in byte
+# order, dot files included, a name ending at its first ".conf"; the first unknown name, bad integer or overlong line
+# ends the file, and in pwquality.conf.d the whole reading); values that something unread could change are not
+# certain. pwq_vnum turns a version into a number
+if have sys_path pwq_vnum pwq_files pwq_file pwq_model; then
+  ok "pwq_vnum 1.4.2" "$(pwq_vnum 1.4.2)" 1004002
+  ok "pwq_vnum 1.10" "$(pwq_vnum 1.10)" 1010000
+  ok "pwq_vnum not a version" "$(pwq_vnum x.y)" ""
+  M="$T/pwq/pwquality.conf"; D="$M.d"
+  pw() { rm -rf "$T/pwq"; mkdir -p "$D"; }
+  # mv VNUM KEY - VALUE|FILE:LINE|CERTAIN of KEY, the file named relative to $T/pwq/; ms VNUM - where reading ends
+  mv() { LC_ALL=C timeout 10 bash -c "$(fn sys_path); $(fn pwq_files); $(fn pwq_file); $(fn pwq_model); pwq_model \"\$1\" '$M'" _ "$1" |
+         awk -F'\t' -v k="$2" -v b="$T/pwq/" '$1 == "V" && $2 == k { w = $4; sub(b, "", w); print $3 "|" w "|" $5 }'; }
+  ms() { LC_ALL=C timeout 10 bash -c "$(fn sys_path); $(fn pwq_files); $(fn pwq_file); $(fn pwq_model); pwq_model \"\$1\" '$M'" _ "$1" |
+         awk -F'\t' -v b="$T/pwq/" '$1 == "S" { w = $2; sub(b, "", w); print w " " $3 }'; }
+  pw; printf 'minlen = 8\nMinLen 9\ndcredit=-1\n' > "$M"
+  ok "pwq_model last value, any case, white space" "$(mv 1004005 minlen)" "9|pwquality.conf:2|1"
+  ok "pwq_model value after =" "$(mv 1004005 dcredit)" "-1|pwquality.conf:3|1"
+  ok "pwq_model not set" "$(mv 1004005 ucredit)" "||1"
+  pw; printf 'palindrome = 1\n' > "$D/00-legacy.conf"; printf 'minlen = 8\n' > "$M"
+  ok "pwq_model unknown name in conf.d: pwquality.conf not read" "$(mv 1004005 minlen)" "||1"
+  ok "pwq_model unknown name in conf.d: where" "$(ms 1004005)" "pwquality.conf.d/00-legacy.conf:1 unknown setting palindrome"
+  pw; printf 'usersubstr = 4\n' > "$D/50-site.conf"; printf 'minlen = 8\n' > "$M"
+  ok "pwq_model usersubstr on 1.4.2 ends the reading" "$(mv 1004002 minlen)" "||1"
+  ok "pwq_model usersubstr on 1.4.3 is known" "$(mv 1004003 minlen)" "8|pwquality.conf:1|1"
+  pw; printf 'minlen = 8\ndcredit = -1x\nucredit = -1\n' > "$M"
+  ok "pwq_model bad integer: value before it" "$(mv 1004005 minlen)" "8|pwquality.conf:1|1"
+  ok "pwq_model bad integer: the value itself" "$(mv 1004005 dcredit)" "||1"
+  ok "pwq_model bad integer: value after it" "$(mv 1004005 ucredit)" "||1"
+  ok "pwq_model bad integer: where" "$(ms 1004005)" "pwquality.conf:2 not an integer: dcredit"
+  pw; printf 'minlen = 2147483647\n' > "$M"; ok "pwq_model integer out of range" "$(ms 1004005)" "pwquality.conf:1 not an integer: minlen"
+  pw; { printf 'minlen = 8 # '; head -c 1020 /dev/zero | tr '\0' x; printf '\n'; } > "$M"; ok "pwq_model line of 1023 characters" "$(mv 1004005 minlen)" "||1"
+  pw; printf 'minlen = 12\n' > "$D/50-a.conf"; printf 'minlen = 6\n' > "$M"
+  ok "pwq_model pwquality.conf read last" "$(mv 1004005 minlen)" "6|pwquality.conf:1|1"
+  pw; printf 'minlen = 10\n' > "$D/B.conf"; printf 'minlen = 11\n' > "$D/a.conf"; printf 'minlen = 12\n' > "$D/a.conf.bak"
+  printf 'minlen = 13\n' > "$D/a.conf.conf"; printf 'minlen = 14\n' > "$D/x.CONF"; : > "$M"
+  ok "pwq_model conf.d in byte order, names ending at the first .conf" "$(mv 1004005 minlen)" "11|pwquality.conf.d/a.conf:1|1"
+  printf 'minlen = 15\n' > "$D/.z.conf"; ok "pwq_model conf.d dot file" "$(mv 1004005 minlen)" "11|pwquality.conf.d/a.conf:1|1"
+  printf 'minlen = 16\n' > "$D/c.conf"; ok "pwq_model conf.d dot file read first" "$(mv 1004005 minlen | cut -d'|' -f1)" 16
+  pw; printf 'minlen = 12\n' > "$D/50-a.conf"; printf 'minlen = 8\nenforce_for_root\nucredit = -1\n' > "$M"
+  ok "pwq_model 1.2.3 ignores conf.d" "$(mv 1002003 minlen)" "8|pwquality.conf:1|1"
+  ok "pwq_model 1.2.3 stops at enforce_for_root" "$(mv 1002003 ucredit)" "||1"
+  ok "pwq_model 1.4.2 sets enforce_for_root" "$(mv 1004002 enforce_for_root)" "|pwquality.conf:2|1"
+  ok "pwq_model 1.4.1 enforce_for_root not certain" "$(mv 1004001 enforce_for_root)" "|pwquality.conf:2|0"
+  printf 'dcredit = -1\n' > "$M"; ok "pwq_model unknown version: conf.d value not certain" "$(mv '' minlen)" "12|pwquality.conf.d/50-a.conf:1|0"
+  pw; printf 'minlen = 8\nusercheck = 0\ndcredit = -1\n' > "$M"
+  ok "pwq_model unknown version: a name of newer versions" "$(mv '' minlen)|$(mv '' dcredit)" "8|pwquality.conf:1|1|-1|pwquality.conf:3|0"
+  pw; printf 'enforcing = 0\n' > "$M"
+  ok "pwq_model enforcing on 1.4.0" "$(mv 1004000 enforcing)" "0|pwquality.conf:1|1"
+  ok "pwq_model enforcing unknown to 1.3.0" "$(ms 1003000)" "pwquality.conf:1 unknown setting enforcing"
+  pw; printf 'minlen = 8\nfoo = 1\ndcredit = -1\n' > "$M"
+  ok "pwq_model a name unknown to 1.4.5 on a newer version" "$(mv 1006000 dcredit)" "-1|pwquality.conf:3|0"
+  pw; mkfifo "$M"; ok "pwq_model FIFO not read, values not certain" "$(mv 1004005 minlen)" "||0"
+  if [ "$(id -u)" != 0 ]; then pw; printf 'minlen = 4\n' > "$M"; printf 'minlen = 12\n' > "$D/50.conf"; chmod 000 "$M"
+    ok "pwq_model unreadable pwquality.conf" "$(mv 1004005 minlen)" "12|pwquality.conf.d/50.conf:1|0"; chmod 600 "$M"; fi
 fi
 
-# U-02: pam_cx_module - pam_pwquality anywhere in the password stack wins, else the line of the first pam_cracklib;
-# comments, other stack types and unreadable files do not count
-if have sys_path pam_cx_module; then
-  cx() { timeout 5 bash -c "$(fn sys_path); $(fn pam_cx_module); pam_cx_module \"\$1\"; echo \"/\$?\"" _ "$1" | tr '\n' ' '; }
-  printf 'auth required pam_env.so\n# password requisite pam_pwquality.so\npassword requisite pam_cracklib.so retry=3\npassword sufficient pam_unix.so\n' > "$T/pam-crack"
-  ok "pam_cx_module cracklib only" "$(cx "$T/pam-crack")" "cracklib 3 /0 "
-  printf 'password requisite pam_cracklib.so\n-password optional pam_pwquality.so\n' > "$T/pam-both"
-  ok "pam_cx_module both modules" "$(cx "$T/pam-both")" "pwquality /0 "
-  printf 'auth required pam_cracklib.so\npassword sufficient pam_unix.so # pam_cracklib.so\n' > "$T/pam-none"
-  ok "pam_cx_module no complexity module in the password stack" "$(cx "$T/pam-none")" "/0 "
-  mkfifo "$T/pam-fifo"; ok "pam_cx_module FIFO is not opened" "$(cx "$T/pam-fifo")" "/2 "
+# U-02: pam_cx_line - the first pam_pwquality line of the password stack, else the first pam_cracklib line;
+# pam_cx_args - the settings of the arguments as each module and version reads them
+if have sys_path pam_cx_line pam_cx_args; then
+  cl() { timeout 5 bash -c "$(fn sys_path); $(fn pam_cx_line); pam_cx_line \"\$1\"" _ "$1" | tr '\t' '|'; }
+  printf 'auth required pam_env.so\n# password requisite pam_pwquality.so\npassword requisite /lib/security/pam_cracklib.so retry=3\n-password [success=1 default=ignore] pam_pwquality.so retry=3 minlen=9\n' > "$T/pam-x"
+  ok "pam_cx_line pam_pwquality wins" "$(cl "$T/pam-x")" "4|pwquality|retry=3 minlen=9"
+  printf 'password requisite pam_cracklib.so minlen=8\npassword sufficient pam_unix.so # pam_pwquality.so\n' > "$T/pam-c"
+  ok "pam_cx_line pam_cracklib only" "$(cl "$T/pam-c")" "1|cracklib|minlen=8"
+  mkfifo "$T/pam-f"; ok "pam_cx_line FIFO" "$(timeout 5 bash -c "$(fn sys_path); $(fn pam_cx_line); pam_cx_line '$T/pam-f'; echo /\$?")" "/2"
+  ca() { pam_cx_args "$1" "$2" "$3" | sort | paste -sd' ' -; }
+  ok "pam_cx_args pwquality: names without case, bad integers ignored" "$(ca pwquality 1004005 'retry=3 MINLEN=9 dcredit=-1x ucredit=-1 minlen=10 enforce_for_root')" "enforce_for_root=1 minlen=10 ucredit=-1"
+  ok "pam_cx_args pwquality 1.3.0: prefix enforce_for_root, no enforcing" "$(ca pwquality 1003000 'enforce_for_rootX enforcing=0')" "enforce_for_root=1"
+  ok "pam_cx_args pwquality 1.4.5: enforce_for_root by name" "$(ca pwquality 1004005 'enforce_for_rootX ENFORCE_FOR_ROOT enforcing=0')" "enforce_for_root=1 enforcing=0"
+  ok "pam_cx_args pwquality unknown version: exact word only" "$(ca pwquality '' 'ENFORCE_FOR_ROOT enforce_for_rootX')" ""
+  ok "pam_cx_args cracklib: exact names" "$(ca cracklib '' 'MINLEN=9 minlen=8 enforce_for_root')" "enforce_for_root=1 minlen=8"
 fi
 
 [ "$fail" = 0 ] && echo "helper unit cases ok"
