@@ -6,7 +6,7 @@
 # Match blocks and their criteria for root (sshd patterns), redaction of logging rules, conf() on FIFOs and large
 # files, firewall rule parsing (U-28), the reading of bash start-up statements and files (U-12, U-30: conditions,
 # negation, repeated sourcing, bounds on hostile input), rsyslog includes and selector lists and syslog-ng log paths
-# (U-66), the evidence limit of results.json.
+# (U-66), the evidence limit of results.json, the modes of /var/log files with the group utmp (U-67).
 # Usage: bash tests/unit-helpers.sh   (POSTURE_CHECK_SH=FILE tests another copy of the checker; needs bash, awk,
 # mkfifo and timeout, no docker). Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
 # shellcheck disable=SC2034  # variables are read by the functions taken from the checker
@@ -268,6 +268,41 @@ got="$(ev_json "$T/evid")"
 ok "ev_json entries" "$(printf '%s' "$got" | grep -o '"[^"]*"' | wc -l)" 201
 case "$got" in *'"... (more lines omitted)"') ;; *) echo "FAIL ev_json marker missing"; fail=1 ;; esac
 seq 1 3 > "$T/evid"; ok "ev_json short" "$(ev_json "$T/evid")" '"1", "2", "3"'
+
+# functions of items and pack libraries below: a missing one fails its cases and the other cases still run
+have() { local f d r=0; for f in "$@"; do d="$(fn "$f")"; if [ -n "$d" ]; then eval "$d"; else echo "FAIL function $f not found in the checker"; fail=1; r=1; fi; done; return "$r"; }
+
+# U-67 (c_U-67 with find and stat answered from a table "path mode owner group"): wtmp, btmp and lastlog of /var/log
+# may be writable by the group utmp (664 at most); another file, group, owner or mode bit still counts
+u67() {
+  local rows; rows="$(cat)"
+  ( find() { printf '%s\n' "$rows" | awk '{ printf "%s%c", $1, 0 }'; }
+    stat() { local fmt="$2" r p m o g; r="$(printf '%s\n' "$rows" | awk -v p="$3" '$1 == p')"; [ -n "$r" ] || return 1
+             read -r p m o g <<< "$r"; fmt="${fmt//%a/$m}"; fmt="${fmt//%U/$o}"; printf '%s\n' "${fmt//%G/$g}"; }
+    scan_unusable() { return 1; }
+    R_STATUS=""; IS_ROOT=1; WORK_DIR="$T"; c_U-67; echo "$R_STATUS" )
+}
+if have mode_of owner_of group_of mode_within meta esc_name nl_safe ev_lines c_U-67; then
+  LOGS='/var/log/dpkg.log 644 root root
+/var/log/apt/history.log 640 root root'
+  while IFS='|' read -r name row want; do
+    ok "U-67 $name" "$(printf '%s\n%s\n' "$LOGS" "$row" | u67)" "$want"
+  done <<'CASES'
+wtmp 664 group utmp|/var/log/wtmp 664 root utmp|PASS
+btmp 660 group utmp|/var/log/btmp 660 root utmp|PASS
+lastlog 664 group utmp|/var/log/lastlog 664 root utmp|PASS
+btmp 600 group utmp|/var/log/btmp 600 root utmp|PASS
+wtmp 664 group adm|/var/log/wtmp 664 root adm|FAIL
+wtmp 664 group of no name|/var/log/wtmp 664 root UNKNOWN|FAIL
+btmp 666 group utmp|/var/log/btmp 666 root utmp|FAIL
+lastlog 674 group utmp|/var/log/lastlog 674 root utmp|FAIL
+wtmp 2664 group utmp|/var/log/wtmp 2664 root utmp|FAIL
+wtmp 664 owner syslog|/var/log/wtmp 664 syslog utmp|FAIL
+another file 664 group utmp|/var/log/auth.log 664 root utmp|FAIL
+rotated wtmp.1 664 group utmp|/var/log/wtmp.1 664 root utmp|FAIL
+wtmp one level down|/var/log/sub/wtmp 664 root utmp|FAIL
+CASES
+fi
 
 [ "$fail" = 0 ] && echo "helper unit cases ok"
 exit "$fail"

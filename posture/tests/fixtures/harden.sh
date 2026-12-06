@@ -103,4 +103,6 @@ command -v rsyslogd >/dev/null 2>&1 && { rsyslogd >/dev/null 2>&1 || true; }
 sleep 2
 # after the daemons have created their log files
 find /var/log -maxdepth 2 -type f -exec chown root {} \; -exec chmod u-x,go-wx {} \;
+# wtmp, btmp and lastlog as Ubuntu and RHEL ship them: writable by the group utmp (U-67)
+for f in wtmp:664 btmp:660 lastlog:664; do touch "/var/log/${f%:*}" && chgrp utmp "/var/log/${f%:*}" && chmod "${f#*:}" "/var/log/${f%:*}"; done
 exit 0

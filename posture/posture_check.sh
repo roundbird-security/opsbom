@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|cae1feb1351be6fab1ef2a48449824cf757c7aa49a9c4a4a4ada9611189ec8f1
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|1cf37f999d4df6d54ddcbb680bd3979bcc434eff8e8bb3b002d69a37305918f4
 opsbom-x|1.0.0|baseline|Apache-2.0|5|0eaa00113444d1c0bbf2c90254f54bc47e3d150e75efe59947a40901477ea1a8'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -2958,22 +2958,26 @@ c_U-66() {
   res FAIL "No active system logging"
 }
 
-# U-67: owner and mode of the files in /var/log, two levels deep
+# U-67: owner and mode of the files in /var/log, two levels deep. /var/log/wtmp, btmp and lastlog may also be
+# writable by the group when that group is utmp (login programs write them through that group); 664 at most
 c_U-67() {
   local bad n=0 total rc
   scan_unusable && return
   find /var/log -maxdepth 2 -type f -print0 2>/dev/null | nl_safe > "$WORK_DIR/u67.list"; rc="${PIPESTATUS[0]}"
   total="$(wc -l < "$WORK_DIR/u67.list")"
   bad="$(while IFS= read -r f; do f="${f//$'\037'/$'\n'}"
-      o="$(owner_of "$f")"; if [ "$o" != root ] || ! mode_within "$f" 644; then meta "$f"; fi; done < "$WORK_DIR/u67.list")"
+      o="$(owner_of "$f")"; [ "$o" = root ] && mode_within "$f" 644 && continue
+      case "$f" in /var/log/wtmp|/var/log/btmp|/var/log/lastlog)
+        [ "$o" = root ] && [ "$(group_of "$f")" = utmp ] && mode_within "$f" 664 && continue ;; esac
+      meta "$f"; done < "$WORK_DIR/u67.list")"
   rm -f "$WORK_DIR/u67.list"
   n="$(printf '%s\n' "$bad" | sed '/^$/d' | wc -l)"
-  ev "log files checked: $total, not root-owned or above 644: $n"
+  ev "log files checked: $total, not root-owned or above 644: $n (wtmp, btmp and lastlog: 664 at most with group utmp)"
   printf '%s\n' "$bad" | sed '/^$/d' | head -n 80 | ev_lines
   [ "$n" -gt 0 ] && { res FAIL "Log files not root-owned or above 644 (keep the logging daemon able to write)"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the log files readable without root; run as root to check every log directory"; return; }
   { [ "$rc" = 0 ] || [ "$total" -gt 0 ]; } || { res MANUAL "The walk of /var/log ended with an error and found nothing; check manually"; return; }
-  res PASS "Log files are root-owned, 644 or less"
+  res PASS "Log files are root-owned, 644 or less (wtmp, btmp and lastlog 664 or less with group utmp)"
 }
 
 # X-01: members of the docker, podman, lxd, incus and libvirt groups in /etc/group

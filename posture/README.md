@@ -400,6 +400,9 @@ repository; a test fails when it or a pack directory that is not official is com
   over 64 files, a line over 64 KiB or a quote left open over 1000 lines, an sshd or rsyslog include over 64 files.
   A vsftpd `banner_file` that cannot be read is `MANUAL` in U-53 and U-62: vsftpd refuses every connection while it
   cannot read that file.
+- **Log files** (Linux U-67): `/var/log/wtmp`, `btmp` and `lastlog` may also be writable by their group when that
+  group is `utmp` (up to 664), as Ubuntu and RHEL ship them. Rotated copies such as `wtmp.1` are judged like any
+  other log file.
 - **Time synchronization** (Linux U-65): the kernel's synchronized flag is not read. chrony or ntpd
   without readable server lines is `MANUAL`.
 - **Linux families**: Debian/Ubuntu and RHEL-like systems. Others run, with more `MANUAL` results (for example
