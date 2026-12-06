@@ -5,9 +5,9 @@
 # place that the installed library may not read, so that the effective setting no longer matches the item while the
 # place the checker used to read still does (expect/effective.expect). Runs only inside a test container (refuses to
 # run elsewhere: /.dockerenv missing).
-# Usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown   (run as root by tests/run-tests.sh with
-#   docker exec, in a fresh container after fixtures/harden.sh; tests/run-tests.sh selects the items of each step per
-#   family)
+# Usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed
+#   (run as root by tests/run-tests.sh with docker exec, in a fresh container after fixtures/harden.sh;
+#   tests/run-tests.sh selects the items of each step per family)
 #   order  a file read later wins: TMOUT=0 after TMOUT=600 (U-12); umask 002 for uid > 199 in an && list (U-30);
 #          rsyslog rules that only exclude authpriv (U-66); Match User root with PermitRootLogin yes (U-01); a Match
 #          block with Banner none (U-62); master.cf -o disable_vrfy_command=no (U-48, debian)
@@ -27,6 +27,14 @@
 #                libpwquality applies it from 1.4.2 on (U-02: PASS where it is applied, FAIL where it is not)
 #   pwq-unknown  as pwq-dir, and the package queries for libpwquality fail, so that its version cannot be read
 #                (U-02: MANUAL)
+#   crack        pam_cracklib in place of pam_pwquality in every password stack, the values only in pwquality.conf,
+#                which pam_cracklib does not read (U-02: FAIL)
+#   crack-root   pam_cracklib with the values as arguments but without enforce_for_root, which pwquality.conf still
+#                sets (U-02: FAIL, pam_cracklib lets root set any password)
+#   crack-args   pam_cracklib with the values and enforce_for_root as arguments (U-02: PASS)
+#   crack-mixed  pam_cracklib in place of pam_pwquality in password-auth only, the values in pwquality.conf (U-02:
+#                MANUAL, rhel)
+# The PAM files name pam_cracklib.so whether or not the image has the module: the checker reads the configuration.
 # Exit: 0 applied, 1 refused or the sshd configuration is invalid, 2 unknown step.
 set -u
 [ -f /.dockerenv ] || { echo "refusing: not a test container" >&2; exit 1; }
@@ -35,6 +43,10 @@ FAM=rhel; command -v apt-get >/dev/null 2>&1 && FAM=debian
 LATE=/etc/profile; [ "$FAM" = rhel ] && LATE=/etc/bashrc
 VS=/etc/vsftpd.conf; [ "$FAM" = rhel ] && VS=/etc/vsftpd/vsftpd.conf
 PWF=/etc/pam.d/common-password; [ "$FAM" = rhel ] && PWF="$(readlink -f /etc/pam.d/system-auth)"
+# PWS - every PAM file with a password stack that the checker reads
+PWS="$PWF"; [ "$FAM" = rhel ] && PWS="$PWF $(readlink -f /etc/pam.d/password-auth)"
+# crack_args ARGS - pam_cracklib with ARGS in place of each pam_pwquality line of every password stack
+crack_args() { for f in $PWS; do sed -i -E "s/^(password[[:space:]].*)pam_pwquality\.so.*/\1pam_cracklib.so $1/" "$f"; done; }
 # pwq_dir - the complexity values of pwquality.conf (fixtures/harden.sh) moved into pwquality.conf.d
 pwq_dir() {
   mkdir -p /etc/security/pwquality.conf.d
@@ -84,6 +96,10 @@ case "${1:-}" in
       p="$(command -v "$t")" || continue
       printf '#!/bin/sh\ncase "$*" in *libpwquality*) exit 1 ;; esac\nexec %s "$@"\n' "$p" > "/usr/local/bin/$t"; chmod 755 "/usr/local/bin/$t"
     done ;;
-  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown" >&2; exit 2 ;;
+  crack) for f in $PWS; do sed -i 's/pam_pwquality\.so/pam_cracklib.so/' "$f"; done ;;
+  crack-root) crack_args 'retry=3 minlen=8 dcredit=-1 ucredit=-1 lcredit=-1 ocredit=-1' ;;
+  crack-args) crack_args 'retry=3 minlen=8 dcredit=-1 ucredit=-1 lcredit=-1 ocredit=-1 enforce_for_root' ;;
+  crack-mixed) [ "$FAM" = rhel ] || exit 2; sed -i 's/pam_pwquality\.so/pam_cracklib.so/' "$(readlink -f /etc/pam.d/password-auth)" ;;
+  *) echo "usage: effective.sh order|forms|cond|upg|pwq-dir|pwq-root|pwq-unknown|crack|crack-root|crack-args|crack-mixed" >&2; exit 2 ;;
 esac
 exit 0

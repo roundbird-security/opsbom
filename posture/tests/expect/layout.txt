@@ -27,6 +27,14 @@
 # (1.4.2 and later)
 -- pwq-unknown
 # pwq-unknown: as pwq-dir, and the libpwquality version cannot be read from the package database
+-- crack
+# crack: pam_cracklib in place of pam_pwquality, the values only in pwquality.conf
+-- crack-root
+# crack-root: pam_cracklib with the values as arguments, without enforce_for_root
+-- crack-args
+# crack-args: pam_cracklib with the values and enforce_for_root as arguments
+-- crack-mixed
+# crack-mixed (rhel): pam_cracklib in password-auth only, the values in pwquality.conf
 == guards.expect
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: Apache-2.0

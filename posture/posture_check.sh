@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|5a4bfb20657c689a3273394b1985aee7a6b87ab6f66fbad4a22082a8a5935738
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|00b6466f67a299e8aacaf7cff33a5a0e90769666c6a8d5628fd07c293fa6cbbb
 opsbom-x|1.0.0|baseline|Apache-2.0|5|b23a051d2c9573dc9dfe5bf7f61cd6368fd4bfca12f6734666c666b59f78ad50'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -961,11 +961,21 @@ pwq_applies() {
   elif [ "$n" -ge "$need" ]; then echo yes
   else echo no; fi
 }
+# pam_cx_module FILE - the complexity module of the password stack of FILE: pwquality when a pam_pwquality line is
+# there, else "cracklib LINE" with the line number of the first pam_cracklib line, else nothing. Lines are read as
+# pam_mod_lines reads them (text from # on dropped); status 2 when FILE is not read (as pwq_kv)
+pam_cx_module() {
+  [ -f "$1" ] && [ -r "$1" ] && ! sys_path "$1" || return 2
+  head -c 1048576 "$1" 2>/dev/null | awk '{ sub(/[ \t]*#.*$/, ""); ty = $1; sub(/^-/, "", ty) } ty != "password" { next }
+    index($0, "pam_pwquality.so") { q = 1 } index($0, "pam_cracklib.so") && !c { c = NR }
+    END { if (q) print "pwquality"; else if (c) print "cracklib " c }'
+}
 # U-02: password stack of the PAM files (pwquality or cracklib, pwhistory or pam_unix remember), pwquality.conf
-# and pwquality.conf.d where the installed libpwquality applies them (pwq_conf, pwq_applies), pwhistory.conf,
-# PASS_MAX_DAYS and PASS_MIN_DAYS in login.defs, /etc/shadow ages (root)
+# and pwquality.conf.d where the installed libpwquality applies them (pwq_conf, pwq_applies) and pam_pwquality is the
+# complexity module (pam_cracklib reads only its arguments), pwhistory.conf, PASS_MAX_DAYS and PASS_MIN_DAYS in
+# login.defs, /etc/shadow ages (root)
 c_U-02() {
-  local miss="" unsure="" f lines pwq_line
+  local miss="" unsure="" crk="" conf_used="" f lines pwq_line
   # complexity: pam_pwquality / pam_cracklib in the password stack, arguments override pwquality.conf
   lines="$(pam_mod_lines password pam_pwquality.so $(pam_files_password); pam_mod_lines password pam_cracklib.so $(pam_files_password))"
   pwq_line="$(printf '%s\n' "$lines" | head -n1)"
@@ -987,15 +997,23 @@ c_U-02() {
       esac
     done
     # a value of pwquality.conf or pwquality.conf.d counts only where the installed libpwquality applies it
-    # (pwq_applies); where its version cannot be read, such a value alone gives MANUAL with its file and line
-    local efr="" hit at pv
-    pv="$(pwq_version)"; ev "libpwquality version: ${pv:-not read}"
+    # (pwq_applies); where its version cannot be read, such a value alone gives MANUAL with its file and line.
+    # pam_cracklib reads only its own arguments and applies to root only with enforce_for_root among them; a file
+    # whose stack has pam_cracklib and no pam_pwquality makes a value of those files MANUAL with its file and line
+    local efr="" hit at pv="" cx=pwquality r
+    case "$pwq_line" in *pam_cracklib*) cx=cracklib ;; esac
+    if [ "$cx" = cracklib ]; then ev "pam_cracklib reads only its arguments: pwquality.conf and pwquality.conf.d do not apply"
+    else
+      pv="$(pwq_version)"; ev "libpwquality version: ${pv:-not read}"
+      for f in $(pam_files_password); do
+        r="$(pam_cx_module "$f")"; case "$r" in cracklib*) crk="$crk, $f:${r#cracklib }"; ev "$f:${r#cracklib }: pam_cracklib without pam_pwquality" ;; esac
+      done
+    fi
     printf '%s\n' "$pwq_line" | tr ' \t' '\n\n' | grep -qx enforce_for_root && efr="pam argument"
-    case "$pwq_line" in *pam_cracklib*) efr="pam_cracklib" ;; esac   # cracklib applies to root unless told otherwise
-    if [ -z "$efr" ] && hit="$(pwq_conf enforce_for_root)"; then
+    if [ -z "$efr" ] && [ "$cx" = pwquality ] && hit="$(pwq_conf enforce_for_root)"; then
       at="${hit%%$'\t'*}"
       case "$(pwq_applies enforce_for_root "$at" "$pv")" in
-        yes) efr="$at" ;;
+        yes) efr="$at"; conf_used="$conf_used, enforce_for_root at $at" ;;
         no) ev "enforce_for_root at $at has no effect: libpwquality applies it from a configuration file from 1.4.2 on" ;;
         *) unsure="$unsure, enforce_for_root at $at" ;;
       esac
@@ -1005,7 +1023,7 @@ c_U-02() {
     local key val bad
     for key in minlen dcredit ucredit lcredit ocredit; do
       at=""; val="$(arg_val "$pwq_line" "$key" || true)"
-      if [ -z "$val" ] && hit="$(pwq_conf "$key")"; then
+      if [ -z "$val" ] && [ "$cx" = pwquality ] && hit="$(pwq_conf "$key")"; then
         at="${hit%%$'\t'*}"; val="${hit#*$'\t'}"
         case "$(pwq_applies "$key" "$at" "$pv")" in
           yes|unknown) ;;
@@ -1019,7 +1037,8 @@ c_U-02() {
         *) case "$val" in -[1-9]*) ;; *) bad="$key not -1 or lower" ;; esac ;;
       esac
       if [ -n "$bad" ]; then miss="$miss; $bad"
-      elif [ -n "$at" ] && [ "$(pwq_applies "$key" "$at" "$pv")" = unknown ]; then unsure="$unsure, $key at $at"; fi
+      elif [ -n "$at" ] && [ "$(pwq_applies "$key" "$at" "$pv")" = unknown ]; then unsure="$unsure, $key at $at"
+      elif [ -n "$at" ]; then conf_used="$conf_used, $key at $at"; fi
     done
   fi
   # history
@@ -1046,6 +1065,7 @@ c_U-02() {
   fi
   if [ -n "$miss" ]; then res FAIL "Password policy incomplete: ${miss#; }"
   elif [ -n "$unsure" ]; then res MANUAL "Password policy depends on ${unsure#, }, and the libpwquality version that decides whether it applies could not be read; review the configuration"
+  elif [ -n "$crk" ] && [ -n "$conf_used" ]; then res MANUAL "Password policy depends on ${conf_used#, }, which pam_cracklib at ${crk#, } does not read (no pam_pwquality in that stack); review the configuration"
   else res PASS "Complexity, age and history settings match the check criterion"; fi
 }
 

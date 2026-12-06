@@ -6,3 +6,7 @@ effective/pwq-dir	FAIL	pwq-dir-unread	the complexity values only in pwquality.co
 effective/pwq-root	PASS	pwq-root-read	enforce_for_root only in pwquality.conf, which this libpwquality applies
 effective/pwq-root	FAIL	pwq-root-unread	enforce_for_root only in pwquality.conf, which libpwquality before 1.4.2 does not apply
 effective/pwq-unknown	MANUAL	pwq-unknown	the complexity values only in pwquality.conf.d and the libpwquality version not readable
+effective/crack	FAIL	crack	pam_cracklib does not read the values of pwquality.conf
+effective/crack-root	FAIL	crack-root	pam_cracklib without enforce_for_root lets root set any password
+effective/crack-args	PASS	crack-args	pam_cracklib with the values and enforce_for_root as arguments
+effective/crack-mixed	MANUAL	crack-mixed	the values of pwquality.conf do not reach the pam_cracklib stack of password-auth

@@ -45,3 +45,12 @@ pwq_applies() {
   elif [ "$n" -ge "$need" ]; then echo yes
   else echo no; fi
 }
+# pam_cx_module FILE - the complexity module of the password stack of FILE: pwquality when a pam_pwquality line is
+# there, else "cracklib LINE" with the line number of the first pam_cracklib line, else nothing. Lines are read as
+# pam_mod_lines reads them (text from # on dropped); status 2 when FILE is not read (as pwq_kv)
+pam_cx_module() {
+  [ -f "$1" ] && [ -r "$1" ] && ! sys_path "$1" || return 2
+  head -c 1048576 "$1" 2>/dev/null | awk '{ sub(/[ \t]*#.*$/, ""); ty = $1; sub(/^-/, "", ty) } ty != "password" { next }
+    index($0, "pam_pwquality.so") { q = 1 } index($0, "pam_cracklib.so") && !c { c = NR }
+    END { if (q) print "pwquality"; else if (c) print "cracklib " c }'
+}

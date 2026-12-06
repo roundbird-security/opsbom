@@ -38,3 +38,11 @@ U-02 PASS pwq-root-read   # enforce_for_root only in pwquality.conf, which this 
 U-02 FAIL pwq-root-unread   # enforce_for_root only in pwquality.conf, which libpwquality before 1.4.2 does not apply
 # pwq-unknown: as pwq-dir, and the libpwquality version cannot be read from the package database
 U-02 MANUAL pwq-unknown   # the complexity values only in pwquality.conf.d and the libpwquality version not readable
+# crack: pam_cracklib in place of pam_pwquality, the values only in pwquality.conf
+U-02 FAIL crack   # pam_cracklib does not read the values of pwquality.conf
+# crack-root: pam_cracklib with the values as arguments, without enforce_for_root
+U-02 FAIL crack-root   # pam_cracklib without enforce_for_root lets root set any password
+# crack-args: pam_cracklib with the values and enforce_for_root as arguments
+U-02 PASS crack-args   # pam_cracklib with the values and enforce_for_root as arguments
+# crack-mixed (rhel): pam_cracklib in password-auth only, the values in pwquality.conf
+U-02 MANUAL crack-mixed   # the values of pwquality.conf do not reach the pam_cracklib stack of password-auth

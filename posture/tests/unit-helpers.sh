@@ -387,5 +387,18 @@ enforce_for_root|$D|1.4.4|yes
 CASES
 fi
 
+# U-02: pam_cx_module - pam_pwquality anywhere in the password stack wins, else the line of the first pam_cracklib;
+# comments, other stack types and unreadable files do not count
+if have sys_path pam_cx_module; then
+  cx() { timeout 5 bash -c "$(fn sys_path); $(fn pam_cx_module); pam_cx_module \"\$1\"; echo \"/\$?\"" _ "$1" | tr '\n' ' '; }
+  printf 'auth required pam_env.so\n# password requisite pam_pwquality.so\npassword requisite pam_cracklib.so retry=3\npassword sufficient pam_unix.so\n' > "$T/pam-crack"
+  ok "pam_cx_module cracklib only" "$(cx "$T/pam-crack")" "cracklib 3 /0 "
+  printf 'password requisite pam_cracklib.so\n-password optional pam_pwquality.so\n' > "$T/pam-both"
+  ok "pam_cx_module both modules" "$(cx "$T/pam-both")" "pwquality /0 "
+  printf 'auth required pam_cracklib.so\npassword sufficient pam_unix.so # pam_cracklib.so\n' > "$T/pam-none"
+  ok "pam_cx_module no complexity module in the password stack" "$(cx "$T/pam-none")" "/0 "
+  mkfifo "$T/pam-fifo"; ok "pam_cx_module FIFO is not opened" "$(cx "$T/pam-fifo")" "/2 "
+fi
+
 [ "$fail" = 0 ] && echo "helper unit cases ok"
 exit "$fail"
