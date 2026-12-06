@@ -50,6 +50,12 @@ Take the first tier whose question is answered yes:
 An item's risk is its control's default unless the item row says otherwise and why
 (`risk_reason_ko` explains the impact for every item). The tier is for a typical host where the item
 fails and the standard fix is applied; adjust per asset in the apply plan (for example NFS on a NAS).
+A fix that takes effect at a later event (the next password change or login, the end of a password age) is
+medium, not low, when from then on it stops particular accounts, scheduled jobs, scripts or clients (U-02, U-12,
+U-55). Narrowing which particular accounts or hosts one service admits or trusts (root login U-01 and U-57, the FTP
+user list U-56, `+` entries in trust files U-27) is medium; the high question covers the listening addresses and
+host-wide access lists (U-28, X-05), the method every user authenticates with (X-03) and services other systems rely
+on (U-40).
 
 Procedure per tier, for the hardening plan:
 

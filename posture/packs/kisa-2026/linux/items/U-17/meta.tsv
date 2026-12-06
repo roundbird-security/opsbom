@@ -1,2 +1,2 @@
 id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
-U-17	H	file	0	FILE-SYSCONF	L	System start-up script owner and permissions	시스템 시작 스크립트 권한 설정	시작 스크립트(init.d, systemd 유닛) 소유자 root, 일반 사용자 쓰기 권한 없음		시작 스크립트 쓰기 권한 제거	-
+U-17	H	file	0	FILE-SYSCONF	M	System start-up script owner and permissions	시스템 시작 스크립트 권한 설정	시작 스크립트(init.d, systemd 유닛) 소유자 root, 일반 사용자 쓰기 권한 없음		서비스 계정이 소유한 시작 스크립트와 유닛 파일을 root 소유로 바꾸면 해당 계정의 배포와 갱신이 실패함. 그룹 쓰기 권한을 제거하면 운영 그룹도 수정할 수 없음	-

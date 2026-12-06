@@ -17,7 +17,7 @@
 #                   fixtures/harden.sh: a value written in one place and overridden in another gives the status of
 #                   expect/effective.expect for the items of the step (effective_ids), and the run changes nothing
 #                   outside its output directory
-#   selection       --severity H --risk low runs exactly the 16 matching items and records the selection
+#   selection       --severity H --risk low runs exactly the 13 matching items and records the selection
 #   no-time-limit   the script piped to bash (no file to re-execute, so no time limit): U-15 U-23 U-25 are MANUAL
 #   guards          fixtures/guards.sh breaks an input or a tool (package lists, journald and its drop-in order, dockerd -H, PAM keyboard-interactive,
 #                   exiqgrep, stat, unreadable /etc/passwd and /etc/group, find without -nouser, no find, hostile
@@ -163,7 +163,7 @@ v="$(python3 -I "$ROOT/tools/build_catalog.py" --check)"; record "catalog consis
 v="$(bash "$HERE/unit-build.sh" --keep "$WORK/unit-results")"; record "checkers built from packs (tools/build_posture.py), profiles, pack list, flags, result fields" $? "$v"
 v="$(bash "$HERE/unit-posturectl.sh")"; record "pack tool (tools/posturectl.py): add, verify, build, remove, git source, new, static checks" $? "$v"
 v=""; rc=0
-n="$(bash "$CHECK" --list --severity H --risk low | wc -l)"; [ "$n" = 16 ] || { rc=1; v="$v severity H + risk low: $n items (want 16);"; }
+n="$(bash "$CHECK" --list --severity H --risk low | wc -l)"; [ "$n" = 13 ] || { rc=1; v="$v severity H + risk low: $n items (want 13);"; }
 n="$(bash "$CHECK" --list --risk low,medium | wc -l)"; [ "$n" = 59 ] || { rc=1; v="$v risk low,medium: $n (want 59);"; }
 bash "$CHECK" --list --severity H --risk low | awk -F'\t' '$2!="H" || $6!="L" {bad=1} END{exit bad}' || { rc=1; v="$v a listed item does not match;"; }
 bash "$CHECK" --list --risk bogus >/dev/null 2>&1; [ $? = 2 ] || { rc=1; v="$v invalid --risk accepted;"; }
