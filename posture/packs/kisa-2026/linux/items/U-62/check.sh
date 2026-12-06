@@ -4,7 +4,7 @@
 # (banner_file replaces ftpd_banner); postfix smtpd_banner of every smtpd service (pf_smtpd); SMTP and DNS banner
 # settings
 c_U-62() {
-  local miss="" f ok=""
+  local miss="" f ok="" unsure=""
   for f in /etc/issue /etc/issue.net /etc/motd; do [ -s "$f" ] && { ev "$(meta "$f")"; warning_text "$f" && ok=1; }; done
   [ -n "$ok" ] || miss="$miss server(issue/motd)"
   if ssh_in_use; then local b; b="$(sshd_opt Banner)"; ev "sshd Banner=${b:-none}"
@@ -12,6 +12,8 @@ c_U-62() {
     # a Match block that sets Banner replaces it for the connections it applies to
     local file ln crit txt mb
     while IFS=$'\t' read -r file ln crit txt; do
+      # an Include that was not read: a Match block in it could set Banner
+      [ "$crit" = "!" ] && { ev "$file:$ln: $txt"; unsure="${unsure:-sshd Include at $file:$ln is not read ($txt)}"; continue; }
       case "${txt%%[[:space:]=]*}" in [Bb][Aa][Nn][Nn][Ee][Rr]) ;; *) continue ;; esac
       mb="$(printf '%s' "${txt#*[[:space:]=]}" | sed 's/^[[:space:]=]*//; s/[[:space:]]*$//')"; ev "$file:$ln: Match $crit: Banner $mb"
       case "$mb" in ''|[Nn][Oo][Nn][Ee]) miss="$miss ssh(Match $file:$ln)" ;; *) warning_text "$mb" || miss="$miss ssh(Match $file:$ln banner text)" ;; esac
@@ -33,6 +35,7 @@ c_U-62() {
   esac
   if dns_on; then named_conf | grep -q 'version[[:space:]]*"' || miss="$miss dns(version string)"; fi
   [ -n "$miss" ] && { res FAIL "Login warning missing:$miss"; return; }
+  [ -n "$unsure" ] && { res MANUAL "$unsure; review the configuration"; return; }
   svc_unsure && return
   res PASS "Login warnings are set for the server and running services"
 }

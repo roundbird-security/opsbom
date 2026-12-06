@@ -163,7 +163,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|9b90dac3b01f8cf491032770ef8371162342715321fcb67f2eaa3edde73203de
+PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|c70749f1a8940fefdc73b3c819d2ea40ab48bd9917f3a8d61ddfe9208a76fed4
 opsbom-x|1.0.0|baseline|Apache-2.0|5|0eaa00113444d1c0bbf2c90254f54bc47e3d150e75efe59947a40901477ea1a8'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
@@ -644,59 +644,120 @@ sshd_opt() {
   if [ "$SSHD_T" != "-" ]; then printf '%s\n' "$SSHD_T" | awk -v k="$k" '$1==k {print $2; exit}'; return; fi
   sshd_conf_value /etc/ssh/sshd_config "$k"
 }
+# sys_path PATH - PATH is /proc, /sys or /dev or below, as written or after its symbolic links are followed. Files
+# there are not read as configuration: a read can block (/proc/kmsg, a terminal) or never end (/dev/zero).
+sys_path() {
+  local r; r="$(readlink -f -- "$1" 2>/dev/null)"
+  case "$1" in /proc|/proc/*|/sys|/sys/*|/dev|/dev/*) return 0 ;; esac
+  case "$r" in /proc|/proc/*|/sys|/sys/*|/dev|/dev/*) return 0 ;; esac
+  return 1
+}
+# glob_list PATTERN MAX - the existing paths that the absolute PATTERN names, as glob(3) and bash expand it (*, ? and
+# [...] within one component, sorted, a leading dot matched only by a dot), one per line. Each component is matched
+# in the directories that the components before it matched, and at most MAX paths are kept at any level, so the work
+# is bounded by MAX and the size of the directories listed, not by the number of matches. Status 0, 1 for a relative
+# PATTERN, 2 when more than MAX paths match at a level, 3 when the pattern or a path is under /proc, /sys or /dev
+# (sys_path); nothing is printed with 1, 2 or 3.
+glob_list() {
+  local pat="$1" max="$2" comp d g
+  local -a cur=("") nxt comps
+  case "$pat" in /*) ;; *) return 1 ;; esac
+  case "$pat" in /proc|/proc/*|/sys|/sys/*|/dev|/dev/*) return 3 ;; esac
+  IFS=/ read -r -a comps <<< "${pat#/}"
+  for comp in "${comps[@]}"; do
+    [ -n "$comp" ] || continue
+    nxt=()
+    for d in "${cur[@]}"; do
+      case "$comp" in
+        # only the component is a pattern: the directory part is quoted, so a matched name is never matched again
+        *[*?[]*) for g in "$d"/$comp; do
+                   [ -e "$g" ] || [ -L "$g" ] || continue
+                   nxt+=("$g"); [ "${#nxt[@]}" -le "$max" ] || return 2
+                 done ;;
+        *) nxt+=("$d/$comp") ;;
+      esac
+    done
+    cur=("${nxt[@]}")
+    [ "${#cur[@]}" -gt 0 ] || return 0
+  done
+  for g in "${cur[@]}"; do [ -e "$g" ] || [ -L "$g" ] || continue; sys_path "$g" && return 3; done
+  for g in "${cur[@]}"; do [ -e "$g" ] || [ -L "$g" ] && printf '%s\n' "$g"; done
+  return 0
+}
 # sshd_conf_value FILE KEY - first value of KEY in sshd order (sshd keeps the first value it reads)
 sshd_conf_value() { sshd_conf_lines "$1" | awk -v k="$2" 'tolower($1)==k {print $2; exit}'; }
-# sshd_conf_lines FILE [DEPTH] - lines in the order sshd reads them: each Include expanded where it stands
-# (sorted glob, relative to /etc/ssh, depth 8 at most); each file ends at its first Match block
-sshd_conf_lines() {
-  local f="$1" d="${2:-0}" l w inc g
-  [ "$d" -le 8 ] || return 0
-  conf "$f" | while IFS= read -r l; do
-    w="${l#"${l%%[![:space:]]*}"}"; w="${w%%[[:space:]=]*}"
-    case "${w,,}" in
-      match) break ;;
-      include) set -f; set -- ${l#*[Ii][Nn][Cc][Ll][Uu][Dd][Ee]}; set +f   # split the arguments without globbing here
-        for inc in "$@"; do
-          case "$inc" in /*) ;; *) inc="/etc/ssh/$inc" ;; esac
-          for g in $inc; do sshd_conf_lines "$g" $((d+1)); done
-        done ;;
-      *) printf '%s\n' "$l" ;;
-    esac
-  done
-}
-# sshd_match_lines FILE [DEPTH] [CRITERIA] - FILE<TAB>LINE<TAB>CRITERIA<TAB>TEXT for each line of FILE and its Include
-# files (in sshd order, as sshd_conf_lines) that stands in a Match block; CRITERIA are the arguments of that Match line.
-# A Match block in an included file ends with that file; lines of a file included inside a Match block belong to it.
-sshd_match_lines() {
-  local f="$1" d="${2:-0}" crit="${3:-}" n l w inc g
-  [ "$d" -le 8 ] && [ -f "$f" ] && [ -r "$f" ] || return 0
+# sshd_conf_lines FILE - the lines outside Match blocks in the order sshd reads them (sshd_lines)
+sshd_conf_lines() { sshd_lines "$1" | awk -F'\t' '$3 == "" { print $4 }'; }
+# sshd_match_lines FILE - FILE<TAB>LINE<TAB>CRITERIA<TAB>TEXT for each line that stands in a Match block (CRITERIA are
+# the arguments of that Match line), and the records of Include statements that were not read (sshd_lines)
+sshd_match_lines() { sshd_lines "$1" | awk -F'\t' '$3 != ""'; }
+# sshd_lines FILE - FILE<TAB>LINE<TAB>CRITERIA<TAB>TEXT for each line of FILE and of its Include files in the order sshd
+# reads them: an Include is read where it stands (relative to /etc/ssh, glob_list order). CRITERIA are the arguments of
+# the Match line that the line stands in, empty outside Match blocks; a Match block of an included file ends with that
+# file, and a file included inside a Match block belongs to that block. CRITERIA "!" marks an Include that was not read
+# (TEXT says why): more than 64 files, a path under /proc, /sys or /dev, or depth over 8. A file is read once per Match
+# block and 64 files at most, so that repeated and circular Include statements end; regular files only, the first MiB.
+sshd_lines() { local sw_seen="" sw_n=0; sshd_walk "$1" 0 ""; }
+# sshd_walk FILE DEPTH CRITERIA - one file of sshd_lines (uses sw_seen and sw_n of sshd_lines)
+sshd_walk() {
+  local f="$1" d="$2" crit="$3" key n l w a g rc gl
+  local -a args
+  key="${crit//[[:space:]]/_}|$f"
+  case "$sw_seen" in *$'\n'"$key"$'\n'*) return 0 ;; esac
+  [ -f "$f" ] && [ -r "$f" ] || return 0
+  sw_seen="${sw_seen:-$'\n'}$key"$'\n'; sw_n=$((sw_n + 1))
   while IFS=$'\t' read -r n l; do
     w="${l%%[[:space:]=]*}"
     case "${w,,}" in
       match) crit="${l#*[[:space:]]}"; [ "$crit" = "$l" ] && crit="" ;;
-      include) set -f; set -- ${l#*[Ii][Nn][Cc][Ll][Uu][Dd][Ee]}; set +f
-        for inc in "$@"; do
-          case "$inc" in /*) ;; *) inc="/etc/ssh/$inc" ;; esac
-          for g in $inc; do sshd_match_lines "$g" $((d+1)) "$crit"; done
+      include) read -r -a args <<< "${l#*[Ii][Nn][Cc][Ll][Uu][Dd][Ee]}"
+        for a in "${args[@]}"; do
+          a="${a#=}"; [ -n "$a" ] || continue
+          case "$a" in /*) ;; *) a="/etc/ssh/$a" ;; esac
+          if [ "$d" -ge 8 ]; then printf '%s\t%s\t!\tInclude nests deeper than 8 files\n' "$f" "$n"; continue; fi
+          gl="$(glob_list "$a" 64)"; rc=$?
+          case "$rc" in
+            2) printf '%s\t%s\t!\tInclude names more than 64 files\n' "$f" "$n"; continue ;;
+            3) printf '%s\t%s\t!\tInclude names a path under /proc, /sys or /dev\n' "$f" "$n"; continue ;;
+          esac
+          while IFS= read -r g; do
+            [ -n "$g" ] || continue
+            if [ "$sw_n" -ge 64 ]; then printf '%s\t%s\t!\tmore than 64 files are included\n' "$f" "$n"; break; fi
+            sshd_walk "$g" $((d + 1)) "$crit"
+          done <<< "$gl"
         done ;;
-      *) [ -n "$crit" ] && printf '%s\t%s\t%s\t%s\n' "$f" "$n" "$crit" "$l" ;;
+      *) printf '%s\t%s\t%s\t%s\n' "$f" "$n" "$crit" "$l" ;;
     esac
   done < <(head -c 1048576 "$f" 2>/dev/null | awk '{ gsub(/\t/, " "); sub(/^ +/, ""); sub(/ *#.*$/, "") } $0 != "" { print NR "\t" $0 }')
 }
-# sshd_plist NAME LIST - sshd pattern-list match of NAME against the comma separated LIST (* and ? wildcards, !
-# negates): prints 1 (a pattern matches), -1 (a negated pattern matches) or 0
-# shellcheck disable=SC2053  # the right-hand side is the sshd pattern, matched as a glob on purpose
+# sshd_plist NAME LIST - sshd pattern-list match of NAME against the comma separated LIST: in a pattern * stands for
+# any text and ? for one character, every other character stands for itself, and a leading ! negates the pattern.
+# Prints 1 (a pattern matches), -1 (a negated pattern matches) or 0. The patterns are compared in awk with the
+# iterative wildcard match (time bounded by the product of the lengths), not as shell patterns: bash would read
+# [...] and extended patterns, which sshd takes literally.
 sshd_plist() {
-  local p r=0 IFS=,
-  set -f
-  for p in $2; do
-    case "$p" in
-      '!'*) [[ "$1" == ${p#!} ]] && { set +f; echo -1; return; } ;;
-      *) [[ "$1" == $p ]] && r=1 ;;
-    esac
-  done
-  set +f
-  echo "$r"
+  printf '%s\n%s\n' "$1" "$2" | awk '
+    function wm(s, p,   i, j, si, pj, ls, lp, c) {
+      i = 1; j = 1; si = 0; pj = 0; ls = length(s); lp = length(p)
+      while (i <= ls) {
+        c = substr(p, j, 1)
+        if (j <= lp && (c == "?" || c == substr(s, i, 1))) { i++; j++ }
+        else if (j <= lp && c == "*") { pj = j; si = i; j++ }
+        else if (pj) { j = pj + 1; si++; i = si }
+        else return 0
+      }
+      while (j <= lp && substr(p, j, 1) == "*") j++
+      return j > lp
+    }
+    NR == 1 { s = $0; next }
+    NR == 2 {
+      n = split($0, a, ","); r = 0
+      for (k = 1; k <= n; k++) {
+        p = a[k]; neg = (substr(p, 1, 1) == "!"); if (neg) p = substr(p, 2)
+        if (wm(s, p)) { if (neg) { r = -1; break } r = 1 }
+      }
+      print r
+    }'
 }
 # sshd_match_root CRITERIA - whether a Match line applies to a login as root: yes (always), some (for some
 # connections: a criterion on the address, host, port or routing domain), no, or unknown (a criterion that is not
@@ -820,9 +881,12 @@ c_U-01() {
     # Match blocks: for a connection, the first matching block that sets the keyword wins over the global value
     local file ln crit txt pv m seen="" unsure=""
     while IFS=$'\t' read -r file ln crit txt; do
+      # an Include that was not read: a Match block in it could apply to root
+      [ "$crit" = "!" ] && { ev "$file:$ln: $txt"; unsure="${unsure:-$file:$ln ($txt)}"; continue; }
       case "${txt%%[[:space:]=]*}" in [Pp][Ee][Rr][Mm][Ii][Tt][Rr][Oo][Oo][Tt][Ll][Oo][Gg][Ii][Nn]) ;; *) continue ;; esac
       case " $seen " in *" $file:$crit "*) continue ;; esac; seen="$seen $file:$crit"
-      pv="$(printf '%s' "${txt#*[[:space:]=]}" | tr -d ' =' | tr 'A-Z' 'a-z')"
+      # the value as sshd reads it: quotes removed, letter case ignored
+      pv="$(printf '%s' "${txt#*[[:space:]=]}" | tr -d ' ="'"'"'\t' | tr 'A-Z' 'a-z')"
       m="$(sshd_match_root "$crit")"
       ev "$file:$ln: Match $crit: PermitRootLogin $pv (applies to root: $m)"
       case "$m" in
@@ -832,7 +896,7 @@ c_U-01() {
       [ "$pv" = no ] || { res FAIL "SSH allows root login in a Match block ($file:$ln, Match $crit: PermitRootLogin $pv)"; return; }
       [ "$m" = yes ] && break
     done < <(sshd_match_lines /etc/ssh/sshd_config)
-    [ -n "$unsure" ] && { res MANUAL "PermitRootLogin is set in a Match block whose condition is not decided here: $unsure"; return; }
+    [ -n "$unsure" ] && { res MANUAL "PermitRootLogin may be set for root in a Match block that is not decided here: $unsure"; return; }
   fi
   if svc_on "telnet.socket" "in.telnetd telnetd" "tcp/23" || inetd_on telnet; then
     remote=1
@@ -2221,7 +2285,7 @@ warning_text() { grep -Eiq '(authori[sz]ed|unauthori[sz]ed|warning|prohibited|mo
 # (banner_file replaces ftpd_banner); postfix smtpd_banner of every smtpd service (pf_smtpd); SMTP and DNS banner
 # settings
 c_U-62() {
-  local miss="" f ok=""
+  local miss="" f ok="" unsure=""
   for f in /etc/issue /etc/issue.net /etc/motd; do [ -s "$f" ] && { ev "$(meta "$f")"; warning_text "$f" && ok=1; }; done
   [ -n "$ok" ] || miss="$miss server(issue/motd)"
   if ssh_in_use; then local b; b="$(sshd_opt Banner)"; ev "sshd Banner=${b:-none}"
@@ -2229,6 +2293,8 @@ c_U-62() {
     # a Match block that sets Banner replaces it for the connections it applies to
     local file ln crit txt mb
     while IFS=$'\t' read -r file ln crit txt; do
+      # an Include that was not read: a Match block in it could set Banner
+      [ "$crit" = "!" ] && { ev "$file:$ln: $txt"; unsure="${unsure:-sshd Include at $file:$ln is not read ($txt)}"; continue; }
       case "${txt%%[[:space:]=]*}" in [Bb][Aa][Nn][Nn][Ee][Rr]) ;; *) continue ;; esac
       mb="$(printf '%s' "${txt#*[[:space:]=]}" | sed 's/^[[:space:]=]*//; s/[[:space:]]*$//')"; ev "$file:$ln: Match $crit: Banner $mb"
       case "$mb" in ''|[Nn][Oo][Nn][Ee]) miss="$miss ssh(Match $file:$ln)" ;; *) warning_text "$mb" || miss="$miss ssh(Match $file:$ln banner text)" ;; esac
@@ -2250,6 +2316,7 @@ c_U-62() {
   esac
   if dns_on; then named_conf | grep -q 'version[[:space:]]*"' || miss="$miss dns(version string)"; fi
   [ -n "$miss" ] && { res FAIL "Login warning missing:$miss"; return; }
+  [ -n "$unsure" ] && { res MANUAL "$unsure; review the configuration"; return; }
   svc_unsure && return
   res PASS "Login warnings are set for the server and running services"
 }

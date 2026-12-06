@@ -17,7 +17,8 @@ T="$(mktemp -d -t posture-unit.XXXXXX)"; trap 'rm -rf "$T"' EXIT
 fn() { awk -v n="$1() {" 'index($0, n) == 1 { print; if ($0 ~ /}[[:space:]]*$/) exit; p = 1; next } p { print; if ($0 ~ /^}/) exit }' "$SRC"; }
 for f in container_cgroup port_owner listen_ports port_open procs proc_running unit_state benign_owner svc_on svc_unsure \
          none_found none_na res redact join_stmts conf sshd_conf_lines sshd_conf_value ipt_input_eval nft_input_eval \
-         fw_zone_accept_src jstr ev_json sshd_match_lines sshd_plist sshd_match_root sh_stmts rs_auth ng_auth; do
+         fw_zone_accept_src jstr ev_json sshd_match_lines sshd_plist sshd_match_root sh_stmts rs_auth ng_auth \
+         sys_path glob_list sshd_lines sshd_walk; do
   d="$(fn "$f")"; [ -n "$d" ] || { echo "FAIL function $f not found in the checker"; exit 1; }
   eval "$d"
 done
@@ -71,7 +72,18 @@ ok "sshd main file value" "$(sshd_conf_value "$T/ssh/sshd_config" permitemptypas
 printf 'PasswordAuthentication no\nInclude %s/ssh/d/*.conf\n' "$T" > "$T/ssh/sshd_config2"
 ok "sshd Include after the value" "$(sshd_conf_value "$T/ssh/sshd_config2" passwordauthentication)" no
 printf 'Include %s/ssh/loop.conf\nUseDNS no\n' "$T" > "$T/ssh/loop.conf"
-ok "sshd Include loop is bounded" "$(timeout 20 bash -c "$(fn conf); $(fn sshd_conf_lines); $(fn sshd_conf_value); sshd_conf_value '$T/ssh/loop.conf' usedns")" no
+ok "sshd Include loop is bounded" "$(timeout 20 bash -c "$(fn sys_path); $(fn glob_list); $(fn sshd_lines); $(fn sshd_walk); $(fn sshd_conf_lines); $(fn sshd_conf_value); sshd_conf_value '$T/ssh/loop.conf' usedns")" no
+# a fan-out of Include lines that name each other ends: each file is read once per Match block, 64 files at most
+mkdir -p "$T/ssh/fan"
+for i in 1 2 3 4 5; do printf 'Include %s/ssh/fan/*.conf\nMatch User u%s\n  Banner none\n' "$T" "$i" > "$T/ssh/fan/$i.conf"; done
+printf 'Include %s/ssh/fan/*.conf\n' "$T" > "$T/ssh/fan_config"
+got="$(timeout 20 bash -c "$(fn sys_path); $(fn glob_list); $(fn sshd_lines); $(fn sshd_walk); sshd_lines '$T/ssh/fan_config' | wc -l")"
+ok "sshd Include fan-out is read once per Match block" "$got" 5
+# more than 64 files, or a path under /proc, give a record that the Include was not read
+mkdir -p "$T/ssh/many"; for i in $(seq 1 70); do printf 'Match User u%s\nPermitRootLogin yes\n' "$i" > "$T/ssh/many/$i.conf"; done
+printf 'PermitRootLogin no\nInclude %s/ssh/many/*.conf\nInclude /proc/self/environ\n' "$T" > "$T/ssh/many_config"
+ok "sshd Include of 70 files and of /proc" "$(sshd_match_lines "$T/ssh/many_config" | cut -f2- | tr '\t\n' '|;')" \
+  "2|!|Include names more than 64 files;3|!|Include names a path under /proc, /sys or /dev;"
 
 # sshd Match blocks: lines inside a Match block with its criteria, also from a file included inside the block; a Match
 # block of an included file ends with that file
@@ -82,6 +94,9 @@ printf 'Include %s/ssh/m2.conf\nBanner /etc/issue.net\n' "$T" > "$T/ssh/match_co
 printf 'Match User bob\nBanner none\n' > "$T/ssh/m2.conf"
 ok "sshd Match block ends with its included file" "$(sshd_match_lines "$T/ssh/match_config2" | cut -f3,4 | tr '\t\n' '|;')" "User bob|Banner none;"
 while IFS='|' read -r crit want; do ok "sshd Match for root: $crit" "$(sshd_match_root "$crit")" "$want"; done <<'CASES'
+User [r]oot|no
+User r*o?t|yes
+User *t,!alice|yes
 User root|yes
 User alice|no
 User *|yes
@@ -95,6 +110,7 @@ User alice Address 192.0.2.1|no
 LocalPort 2222|some
 Exec /bin/true|unknown
 CASES
+ok "sshd Match for root: extended pattern" "$(sshd_match_root 'User @(root|x)')" no
 ok "sshd Match for root: Group of gid 0" "$(sshd_match_root "Group $(awk -F: '$3 == 0 { print $1; exit }' /etc/group)")" yes
 ok "sshd Match for root: Group without root" "$(sshd_match_root "Group posture-none-xyz")" no
 
@@ -116,6 +132,15 @@ profile.d loop and source@for i in /etc/profile.d/*.sh /etc/profile.d/sh.local ;
 line continuation and symbolic mode@TMOUT=\\\n600\numask u=rwx,g=rwx,o=rx\n@tmout all TMOUT=600;umask all u=rwx,g=rwx,o=rx;
 CASES
 ok "start-up statements: base of the sourcing line" "$(printf 'TMOUT=0\n' | sh_stmts maybe | cut -f3)" maybe
+
+# glob_list: matched one component at a time, sorted, at most MAX paths, nothing under /proc, /sys or /dev
+mkdir -p "$T/gl/a1" "$T/gl/a2" "$T/gl/b1"; : > "$T/gl/a1/x.conf"; : > "$T/gl/a2/x.conf"; : > "$T/gl/a2/.h.conf"; : > "$T/gl/b1/x.conf"
+ok "glob_list per component" "$(glob_list "$T/gl/a*/*.conf" 8 | sed "s#$T##" | tr '\n' ';')" "/gl/a1/x.conf;/gl/a2/x.conf;"
+glob_list "$T/gl/*/*.conf" 2 >/dev/null; ok "glob_list over MAX" "$?" 2
+glob_list "/proc/*/task/*/*" 64 >/dev/null; ok "glob_list under /proc" "$?" 3
+ln -s /proc/self/environ "$T/gl/env"; glob_list "$T/gl/env" 64 >/dev/null; ok "glob_list through a link to /proc" "$?" 3
+glob_list "gl/*" 64 >/dev/null; ok "glob_list relative" "$?" 1
+ok "glob_list no match" "$(glob_list "$T/gl/none*" 64; echo "rc=$?")" "rc=0"
 
 # rs_auth: a rule logs authentication messages only with authpriv (or *) or auth by name at info, not when excluded
 while IFS='|' read -r rule want; do

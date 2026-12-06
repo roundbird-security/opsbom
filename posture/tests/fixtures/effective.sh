@@ -15,7 +15,8 @@
 #          -o smtpd_banner with $mail_name (U-62, debian)
 #   cond   TMOUT and umask under a condition that is not decided (U-12, U-30: MANUAL); an rsyslog script filter on
 #          authpriv in place of the selector rules (U-66: MANUAL); vsftpd banner_file that does not exist (U-53
-#          MANUAL, U-62 FAIL); Match User alice with PermitRootLogin yes (U-01 stays PASS)
+#          MANUAL, U-62 FAIL); Match User alice and Match User [r]oot with PermitRootLogin yes, Match User root
+#          with PermitRootLogin "no" (U-01 stays PASS)
 #   upg    USERGROUPS_ENAB yes with pam_umask (U-30, debian); TMOUT=0 in /etc/bash.bashrc, which /etc/profile reads
 #          before the read-only TMOUT=600 of /etc/profile.d (U-12 stays PASS, debian)
 # Exit: 0 applied, 1 refused or the sshd configuration is invalid, 2 unknown step.
@@ -54,7 +55,8 @@ case "${1:-}" in
     sed -i -E '/^(auth,authpriv|authpriv)\.\*/d' /etc/rsyslog.conf /etc/rsyslog.d/*.conf
     echo "if \$syslogfacility-text == 'authpriv' then /var/log/secure" > /etc/rsyslog.d/05-filter.conf
     echo 'banner_file=/etc/vsftpd-missing.banner' >> "$VS"
-    printf 'Match User alice\n    PermitRootLogin yes\n' >> /etc/ssh/sshd_config
+    # sshd takes [ ] literally and removes quotes: neither block allows root
+    printf 'Match User alice\n    PermitRootLogin yes\nMatch User [r]oot\n    PermitRootLogin yes\nMatch User root\n    PermitRootLogin "no"\n' >> /etc/ssh/sshd_config
     sshd_ok || exit 1 ;;
   upg)
     sed -i 's/^USERGROUPS_ENAB.*/USERGROUPS_ENAB yes/' /etc/login.defs

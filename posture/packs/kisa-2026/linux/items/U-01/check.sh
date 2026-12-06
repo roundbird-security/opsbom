@@ -15,9 +15,12 @@ c_U-01() {
     # Match blocks: for a connection, the first matching block that sets the keyword wins over the global value
     local file ln crit txt pv m seen="" unsure=""
     while IFS=$'\t' read -r file ln crit txt; do
+      # an Include that was not read: a Match block in it could apply to root
+      [ "$crit" = "!" ] && { ev "$file:$ln: $txt"; unsure="${unsure:-$file:$ln ($txt)}"; continue; }
       case "${txt%%[[:space:]=]*}" in [Pp][Ee][Rr][Mm][Ii][Tt][Rr][Oo][Oo][Tt][Ll][Oo][Gg][Ii][Nn]) ;; *) continue ;; esac
       case " $seen " in *" $file:$crit "*) continue ;; esac; seen="$seen $file:$crit"
-      pv="$(printf '%s' "${txt#*[[:space:]=]}" | tr -d ' =' | tr 'A-Z' 'a-z')"
+      # the value as sshd reads it: quotes removed, letter case ignored
+      pv="$(printf '%s' "${txt#*[[:space:]=]}" | tr -d ' ="'"'"'\t' | tr 'A-Z' 'a-z')"
       m="$(sshd_match_root "$crit")"
       ev "$file:$ln: Match $crit: PermitRootLogin $pv (applies to root: $m)"
       case "$m" in
@@ -27,7 +30,7 @@ c_U-01() {
       [ "$pv" = no ] || { res FAIL "SSH allows root login in a Match block ($file:$ln, Match $crit: PermitRootLogin $pv)"; return; }
       [ "$m" = yes ] && break
     done < <(sshd_match_lines /etc/ssh/sshd_config)
-    [ -n "$unsure" ] && { res MANUAL "PermitRootLogin is set in a Match block whose condition is not decided here: $unsure"; return; }
+    [ -n "$unsure" ] && { res MANUAL "PermitRootLogin may be set for root in a Match block that is not decided here: $unsure"; return; }
   fi
   if svc_on "telnet.socket" "in.telnetd telnetd" "tcp/23" || inetd_on telnet; then
     remote=1

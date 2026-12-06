@@ -17,7 +17,7 @@ U-30 FAIL forms   # symbolic umask u=rwx,g=rwx,o=rx
 U-62 FAIL forms   # master.cf -o smtpd_banner with $mail_name for submission
 U-66 FAIL forms   # the authentication rule is in a file that rsyslog.conf does not include
 # cond: conditions that are not decided (MANUAL) and a Match block that does not apply to root
-U-01 PASS cond   # a Match block for another user does not apply to root
+U-01 PASS cond   # Match blocks for another user, for [r]oot (literal) and with "no" do not allow root
 U-12 MANUAL cond   # TMOUT=0 under a condition that is not decided
 U-30 MANUAL cond   # umask 007 under a condition that is not decided
 U-53 MANUAL cond   # vsftpd banner_file does not exist
