@@ -476,7 +476,7 @@ if r['U-16']['status'] not in ('PASS', 'FAIL'): print(' U-16 is %s, want a resul
   # a home directory that cannot be entered or listed: not read (MANUAL), where a root run with every capability
   # reads it and gives FAIL; setpriv drops the capabilities from the bounding and inheritable sets of the checker
   c="$(new_ctr "$img")"; rc=0; v=""
-  nocap=(setpriv --inh-caps=-dac_override,-dac_read_search --bounding-set=-dac_override,-dac_read_search)
+  nocap=(setpriv '--inh-caps=-dac_override,-dac_read_search' '--bounding-set=-dac_override,-dac_read_search')
   gx home-closed
   grun /g-home-open root U-14,U-24,U-27,X-04 home-open
   grun /g-home-closed root U-14,U-24,U-27,X-04 home-closed "${nocap[@]}"
