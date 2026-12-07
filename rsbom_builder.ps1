@@ -1503,7 +1503,7 @@ Write-Host "[+] CycloneDX 1.7 OBOM written to $OutputFile" -ForegroundColor Gree
 # Every exit from here on clears the key first (Clear-UploadSecret).
 # No computer name, no fingerprint and no asset ID: the receiver cannot tell hosts apart, so nothing is sent
 if (-not $SkipSend -and $ApiKey -and $Endpoint -and $hostName -eq 'unnamed-host' -and -not $mfp.Fp -and -not $assetIdClean) {
-    Write-Warn "not uploaded: no computer name, no machine fingerprint and no asset ID (set -AssetId so that Hexamind Platform can tell hosts apart); OBOM saved to $OutputFile"
+    Write-Warn "not uploaded: no computer name, no machine fingerprint and no asset ID (set -AssetId so that the receiving server can tell hosts apart); OBOM saved to $OutputFile"
     Clear-UploadSecret
     Stop-Collector 1
     . $hxRestoreCaller
@@ -1537,7 +1537,7 @@ if (-not $endpointOk) {
 # The body is base64 of "Salted__", an 8-byte random salt and the AES-256-CBC ciphertext, with key and
 # IV from PBKDF2-SHA256 (600000 iterations) of the key and salt: the same format as the Linux
 # collector's `openssl enc -aes-256-cbc -pbkdf2 -iter 600000` (SHA-256 is the OpenSSL default digest).
-Write-Log "uploading to Hexamind Platform ($Endpoint)"
+Write-Log "uploading to the receiving server ($Endpoint)"
 
 $plainBytes  = [System.Text.Encoding]::UTF8.GetBytes($rsbomJson)
 $apiKeyBytes = [System.Text.Encoding]::UTF8.GetBytes($ApiKey)
@@ -1566,7 +1566,7 @@ try {
     )
 } catch {
     Write-Err "not uploaded: the upload needs .NET Framework 4.7.2 or later (runtime version $([System.Environment]::Version))"
-    Write-Warn "OBOM saved to $OutputFile; to upload it manually, use Hexamind Platform"
+    Write-Warn "OBOM saved to $OutputFile; to upload it manually, use the web interface of the receiving server"
     Clear-UploadSecret
     Stop-Collector 1
     . $hxRestoreCaller
@@ -1662,7 +1662,7 @@ try {
     if (-not $errBody) { $errBody = [string]$uploadError.Exception.Message }
 
     Write-Err "upload failed (HTTP $statusCode): $(Format-ServerText $errBody)"
-    Write-Warn "OBOM saved to $OutputFile; to upload it manually, use Hexamind Platform"
+    Write-Warn "OBOM saved to $OutputFile; to upload it manually, use the web interface of the receiving server"
     Clear-UploadSecret
     Stop-Collector 1
     . $hxRestoreCaller

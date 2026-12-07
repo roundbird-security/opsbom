@@ -1792,7 +1792,7 @@ case "$HX_ENDPOINT" in [Hh][Tt][Tt][Pp][Ss]://*) UPLOAD_PROTO="=https" ;; *) UPL
 
 # No hostname, no fingerprint and no asset ID: the receiver cannot tell hosts apart, so nothing is sent
 if [ -n "${HX_API_KEY:-}" ] && [ "$ENV_NAME" = "unnamed-host" ] && [ -z "$MACHINE_FP" ] && [ -z "$ASSET_ID" ]; then
-  warn "not uploaded: no host name, no machine fingerprint and no asset ID (set --asset-id so that Hexamind Platform can tell hosts apart); OBOM saved to $OUT_DESC"
+  warn "not uploaded: no host name, no machine fingerprint and no asset ID (set --asset-id so that the receiving server can tell hosts apart); OBOM saved to $OUT_DESC"
   exit 1
 fi
 if [ -z "${HX_API_KEY:-}" ] && [ -n "${HX_ENDPOINT:-}" ] && [ "$HX_KEY_FILE_ERR" = "0" ]; then
@@ -1803,7 +1803,7 @@ case "$ENV_NAME" in localhost|localhost.localdomain)
 esac
 if [ -n "${HX_API_KEY:-}" ]; then
   ENDPOINT_LOG="$(_endpoint_for_log "$HX_ENDPOINT")"
-  log "uploading to Hexamind Platform ($ENDPOINT_LOG)"
+  log "uploading to the receiving server ($ENDPOINT_LOG)"
 
   if ! command -v openssl >/dev/null 2>&1; then
     warn "not uploaded: openssl not found (apt-get install openssl or yum install openssl); OBOM saved to $OUT_DESC"
@@ -1874,7 +1874,7 @@ if [ -n "${HX_API_KEY:-}" ]; then
     if [ -n "$RESP_NAME" ]; then log "Environment: '${RESP_NAME}' (${RESP_ACTION:-registered})"; fi
     if [ -n "$RESP_ID" ]; then log "Environment ID: ${RESP_ID}"; fi
     if [ "$RESP_ACTION" = "updated" ] && [ -n "$RESP_NAME" ] && [ -z "$ASSET_ID" ] && [ "$RESP_NAME" != "$ENV_NAME" ]; then
-      warn "Hexamind Platform matched this host to the existing environment '${RESP_NAME}' (this host reported '$(printf '%s' "$ENV_NAME" | _printable)'); if these are two machines, such as a cloned image, give each its own --asset-id"
+      warn "the receiving server matched this host to the existing environment '${RESP_NAME}' (this host reported '$(printf '%s' "$ENV_NAME" | _printable)'); if these are two machines, such as a cloned image, give each its own --asset-id"
     fi
     if [ -n "$KEY_CONFLICT" ]; then
       warn "asset key conflict (${KEY_CONFLICT}); see the warning in the environment list"
@@ -1885,7 +1885,7 @@ if [ -n "${HX_API_KEY:-}" ]; then
     warn "upload failed (HTTP $HTTP_STATUS); OBOM saved to $OUT_DESC"
     RESP_TEXT=$(_printable < "$HTTP_RESPONSE_TMP" || true)
     warn "server response: ${RESP_TEXT:-(none)}"
-    warn "to upload the file manually, use Hexamind Platform"
+    warn "to upload the file manually, use the web interface of the receiving server"
     exit 1
   fi
 fi

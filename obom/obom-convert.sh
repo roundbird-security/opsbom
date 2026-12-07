@@ -551,7 +551,7 @@ case "$SINK" in
     # No host name (none given, none in the log, or suppressed), no fingerprint and no asset ID: nothing is sent
     HOST_LABEL="$("$JQ_BIN" -r '.metadata.component.name' "$OUT_TMP")"
     if [ -z "$ENV_NAME_GIVEN" ] && { [ "$HOST_LABEL" = "unknown-host" ] || [ "$HOST_LABEL" = "unnamed-host" ]; } && [ -z "$MACHINE_FP" ] && [ -z "$ASSET_ID" ]; then
-      die "not uploaded: no host name, no machine fingerprint and no asset ID (set --env-name or --asset-id so that Hexamind Platform can tell hosts apart)"
+      die "not uploaded: no host name, no machine fingerprint and no asset ID (set --env-name or --asset-id so that the receiving server can tell hosts apart)"
     fi
     has openssl || die "not uploaded: openssl not found (the payload is encrypted with it)"
     has curl || die "not uploaded: curl not found"
