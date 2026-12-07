@@ -4,7 +4,8 @@
 # once, each credential directory entered with pin_dir, one lstat per file); a .pem file readable by others that holds
 # certificates only (pem_certs_only, read as the account's own file) is public and not counted. A symbolic link in a
 # home directory (the file or one of the directories .ssh, .aws, .docker, .kube) is not followed and not judged: root
-# would report a file that the account cannot read; a directory that changed during the check is not read.
+# would report a file that the account cannot read; a directory that changed during the check, or that cannot be
+# entered (or, for .ssh, listed), is not read.
 # Evidence: the files counted first, then the files whose mode was not read, the directories that changed and the
 # links, then one line for the certificate files
 c_X-04() {
@@ -26,7 +27,7 @@ c_X-04() {
   [ "$IS_ROOT" = 1 ] || ev "only readable home directories were checked; run as root to check all"
   [ -n "$bad" ] && { res FAIL "Private keys or credential files are readable by group or others"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the readable home directories; other accounts' files need root to check"; return; }
-  [ -n "$unread" ] && { res MANUAL "The mode of some private key or credential files is not readable"; return; }
+  [ -n "$unread" ] && { res MANUAL "Some private key or credential files, or the directories that hold them, could not be read"; return; }
   [ -n "$changed" ] && { res MANUAL "Some credential directories changed during the check and were not read; run the check again"; return; }
   [ -n "$links" ] && { res MANUAL "Some private key or credential paths are symbolic links, which are not followed"; return; }
   res PASS "Private keys and credential files are private to their owner"

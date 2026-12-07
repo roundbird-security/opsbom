@@ -458,6 +458,12 @@ repository; a test fails when it or a pack directory that is not official is com
   the files below it are not read. X-04 enters each home directory and each of these directories once and reads the
   files relative to the directory entered, so a directory swapped for a link during the check is not followed; a
   directory that changed between its check and the entry is not read (`MANUAL`).
+- **Home directories that cannot be entered** (Linux U-14, U-24, U-27, X-04): a home directory that exists but that
+  the checker cannot enter, such as the home of another account on a network file system that maps root to an
+  unprivileged user (NFS `root_squash`), is recorded in the evidence as not read, and the item is `MANUAL` unless
+  another file gives `FAIL`. X-04 does the same for a `.ssh`, `.aws`, `.docker` or `.kube` directory that it cannot
+  enter and for a `.ssh` that it cannot list. U-31 reads only the owner and mode of each home directory, which needs
+  no entry. A home directory whose parent cannot be searched is not seen as a directory and is skipped.
 - **SSH Match blocks** (Linux U-01, U-62, X-03): `sshd -T` without a connection reads no `Match` block and fails
   on a `Match LocalPort` block (then the global values are read from the files). The items read the `Match` blocks
   of the files themselves: a block that can apply to some connection and weakens the setting is `FAIL`; a block

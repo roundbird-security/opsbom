@@ -87,6 +87,10 @@
 -- shell-options
 # shell-options (fresh container, tag shell-options): one run per shell option or variable of the caller's environment
 # (SHELLOPTS, BASHOPTS, GLOBIGNORE, POSIXLY_CORRECT, BASH_ENV); a PATH with '.' and a key readable by others stay FAIL
+-- home
+# home (fresh container): files that give FAIL in a home directory of mode 700 (tag home-open: a root run, FAIL); the same
+# home for root without CAP_DAC_OVERRIDE and CAP_DAC_READ_SEARCH, which cannot enter it (tag home-closed: not read,
+# MANUAL); the home and .ssh of mode 711, .ssh not listed (tag home-unlisted, X-04 only: MANUAL)
 == harden-user.expect
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: AGPL-3.0-only

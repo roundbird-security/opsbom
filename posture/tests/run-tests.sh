@@ -27,7 +27,10 @@
 #                   exiqgrep, stat, unreadable /etc/passwd and /etc/group, find without -nouser, no find, hostile
 #                   start-up, sshd and rsyslog files that end MANUAL within the time limit): expect/guards.expect;
 #                   in a fresh container, shell options and variables of the caller's environment (SHELLOPTS, BASHOPTS,
-#                   GLOBIGNORE, POSIXLY_CORRECT, BASH_ENV) change no result and BASH_ENV is not sourced by the items
+#                   GLOBIGNORE, POSIXLY_CORRECT, BASH_ENV) change no result and BASH_ENV is not sourced by the items;
+#                   in a fresh container, a home directory that root without CAP_DAC_OVERRIDE and CAP_DAC_READ_SEARCH
+#                   cannot enter or list (setpriv, as a network home that maps root to an unprivileged user) gives
+#                   MANUAL in U-14, U-24, U-27 and X-04 where a root run gives FAIL
 #   output-dir      as root a parent directory writable by another user is refused; an output directory renamed and
 #                   replaced by a symbolic link during the run still receives the results (nothing written through the link)
 #   mask-hostname   --mask-hostname makes no name lookup (hostname -f is not called) and masks names from /etc/hosts
@@ -470,6 +473,16 @@ if r['U-16']['status'] not in ('PASS', 'FAIL'): print(' U-16 is %s, want a resul
   [ "$m" = 1 ] || { rc=1; v="$v BASH_ENV sourced ${m:-0} times (want 1, by the bash that the caller starts);"; }
   [ -z "$v" ] || rc=1
   record "$base guards shell-options" "$rc" "$v"; finish "$c" "$rc"
+  # a home directory that cannot be entered or listed: not read (MANUAL), where a root run with every capability
+  # reads it and gives FAIL; setpriv drops the capabilities from the bounding and inheritable sets of the checker
+  c="$(new_ctr "$img")"; rc=0; v=""
+  nocap=(setpriv --inh-caps=-dac_override,-dac_read_search --bounding-set=-dac_override,-dac_read_search)
+  gx home-closed
+  grun /g-home-open root U-14,U-24,U-27,X-04 home-open
+  grun /g-home-closed root U-14,U-24,U-27,X-04 home-closed "${nocap[@]}"
+  gx home-unlisted; grun /g-home-unlisted root X-04 home-unlisted "${nocap[@]}"
+  [ -z "$v" ] || rc=1
+  record "$base guards home not entered" "$rc" "$v"; finish "$c" "$rc"
 
   # output-dir: refused parent; a swapped output directory does not redirect the writes
   c="$(new_ctr "$img")"; rc=0; v=""

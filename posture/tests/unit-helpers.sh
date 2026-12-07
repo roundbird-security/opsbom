@@ -10,7 +10,8 @@
 # rejected password rejected (U-02), the reading of pwquality files and the libpwquality versions that apply them
 # (U-02), the modes of /var/log files with the group utmp, their ACLs and the NSS sources (U-67), PEM files with
 # certificates only (X-04), the single checked open of files in home directories (read_own) and the kill of its own dd
-# only, credential directories entered once (pin_dir, X-04), a .rhosts replaced by a link after its check (U-27).
+# only, credential directories entered once (pin_dir, X-04), a .rhosts replaced by a link after its check (U-27), home
+# and .ssh directories that cannot be entered or listed (X-04, U-24).
 # Usage: bash tests/unit-helpers.sh   (POSTURE_CHECK_SH=FILE tests another copy of the checker; needs bash, awk,
 # mkfifo and timeout, no docker). Prints one FAIL line per failed case; exit 0 when every case passes, 1 otherwise.
 # shellcheck disable=SC2034  # variables are read by the functions taken from the checker
@@ -655,11 +656,31 @@ if have c_X-04 x04_home x04_file enter_home pin_dir pem_certs_only read_own proc
   ok "X-04 stat fails for an existing key" "$(x5)" MANUAL
 fi
 
+# X-04, U-24: a home directory that the test user cannot enter (mode 000), and a .ssh that it can enter but not list
+# (mode 311), each holding a key or start-up file that gives FAIL once read: not read, MANUAL, never PASS. Skipped as
+# root, who enters and lists both
+if [ "$(id -u)" != 0 ] && have c_X-04 c_U-24 x04_home x04_file enter_home pin_dir lowner_of lmode_of lmeta esc_name need_file ev_lines; then
+  d="$(fn home_closed)"; [ -n "$d" ] && eval "$d"
+  mkdir -p "$T/hc/closed/.ssh" "$T/hc/unlisted/.ssh" "$T/hc/wk"
+  : > "$T/hc/closed/.ssh/id_c"; chmod 644 "$T/hc/closed/.ssh/id_c"; : > "$T/hc/closed/.bashrc"; chmod 666 "$T/hc/closed/.bashrc"
+  : > "$T/hc/unlisted/.ssh/id_c"; chmod 644 "$T/hc/unlisted/.ssh/id_c"
+  chmod 000 "$T/hc/closed"; chmod 311 "$T/hc/unlisted/.ssh"
+  hc() ( : > "$EV_FILE"; WORK_DIR="$T/hc/wk"; IS_ROOT=1; R_STATUS=""; hd="$T/hc/$2"
+         passwd_rows() { printf 'u:%s:%s:%s:/bin/bash\n' "$(id -u)" "$(id -g)" "$hd"; }
+         "$1"; echo "$R_STATUS" )
+  ok "X-04 home directory not entered" "$(hc c_X-04 closed)" MANUAL
+  ok "X-04 .ssh not listed" "$(hc c_X-04 unlisted)" MANUAL
+  ok "U-24 home directory not entered" "$(hc c_U-24 closed)" MANUAL
+  chmod 755 "$T/hc/closed" "$T/hc/unlisted/.ssh"
+  ok "X-04 the same homes entered and listed" "$(hc c_X-04 closed) $(hc c_X-04 unlisted)" "FAIL FAIL"
+  ok "U-24 the same home entered" "$(hc c_U-24 closed)" FAIL
+fi
+
 # U-27: a .rhosts that passes the regular-file check and is then replaced by a link (home_file answers yes, as if the
 # swap came right after it). The evidence holds the owner and mode of the link, not of its target (here a file of mode
 # 600 owned by the account that runs this test), and the link's mode gives FAIL
 if have c_U-27 home_file meta owner_of mode_of mode_within esc_name conf read_own proc_start need_file; then
-  for f in lmeta lowner_of lmode_of; do d="$(fn "$f")"; [ -n "$d" ] && eval "$d"; done
+  for f in lmeta lowner_of lmode_of home_closed; do d="$(fn "$f")"; [ -n "$d" ] && eval "$d"; done
   mkdir -p "$T/u27home" && echo '+ +' > "$T/u27target" && chmod 600 "$T/u27target" && ln -s "$T/u27target" "$T/u27home/.rhosts"
   u27() ( : > "$EV_FILE"; home_file() { return 0; }; rservices_on() { return 0; }; svc_unsure() { return 1; }
           passwd_rows() { printf '%s:%s:%s:%s:/bin/bash\n' "$(id -un)" "$(id -u)" "$(id -g)" "$T/u27home"; }

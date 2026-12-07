@@ -6,3 +6,6 @@ harden	PASS	-	-
 weak	FAIL	-	-
 effective/home-links	MANUAL	home-links	a link in a home directory is not followed and not judged
 effective/home-dir-link	MANUAL	home-dir-link	the files under a linked directory are not read and not judged
+guards/home	FAIL	home-open	a private key of the home readable by others
+guards/home	MANUAL	home-closed	a home directory that cannot be entered is not read
+guards/home	MANUAL	home-unlisted	a .ssh that cannot be listed is not read

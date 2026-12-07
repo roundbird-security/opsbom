@@ -114,6 +114,10 @@ enter_home() {
   WORK_DIR="/proc/$BASHPID/fd/$w"
   CDPATH="" cd -P -- "$1" 2>/dev/null || return 1
 }
+# home_closed DIR - DIR is a directory that this process cannot enter (no search permission, as for the home of another
+# account on a network file system that maps root to an unprivileged user). Its files cannot be checked, so items
+# record it as not read. The test is a cd in a subshell: test -x would report a directory as searchable to root
+home_closed() { [ -d "$1" ] && ! ( CDPATH="" cd -P -- "$1" ) 2>/dev/null; }
 # mode_within FILE MAX: no permission bit outside octal MAX (special bits count)
 mode_within() { local m; m="$(mode_of "$1")" || return 2; [ -n "$m" ] || return 2; [ $(( 8#$m & ~8#$2 & 8#7777 )) -eq 0 ]; }
 # other_writable / group_writable PATH - the write bit for others / for the group is set (false when unreadable)

@@ -2,3 +2,5 @@ scenario	status	family	note
 harden-user	MANUAL	-	-
 weak	FAIL	-	-
 guards/shell-options	FAIL	shell-options	a file that the glob /etc/profile.d/*.sh names, whatever the inherited shell options
+guards/home	FAIL	home-open	a PATH with '.' in a start-up file of the home
+guards/home	MANUAL	home-closed	a home directory that cannot be entered is not read

@@ -36,3 +36,15 @@ U-66 MANUAL   # an rsyslog include of 70 files is not read
 # (SHELLOPTS, BASHOPTS, GLOBIGNORE, POSIXLY_CORRECT, BASH_ENV); a PATH with '.' and a key readable by others stay FAIL
 U-14 FAIL shell-options   # a file that the glob /etc/profile.d/*.sh names, whatever the inherited shell options
 X-04 FAIL shell-options   # a key that a glob of ~/.ssh names, whatever the inherited shell options
+# home (fresh container): files that give FAIL in a home directory of mode 700 (tag home-open: a root run, FAIL); the same
+# home for root without CAP_DAC_OVERRIDE and CAP_DAC_READ_SEARCH, which cannot enter it (tag home-closed: not read,
+# MANUAL); the home and .ssh of mode 711, .ssh not listed (tag home-unlisted, X-04 only: MANUAL)
+U-14 FAIL home-open   # a PATH with '.' in a start-up file of the home
+U-14 MANUAL home-closed   # a home directory that cannot be entered is not read
+U-24 FAIL home-open   # a start-up file of the home writable by others
+U-24 MANUAL home-closed   # a home directory that cannot be entered is not read
+U-27 FAIL home-open   # a .rhosts with '+' while r-services run
+U-27 MANUAL home-closed   # a home directory that cannot be entered is not read
+X-04 FAIL home-open   # a private key of the home readable by others
+X-04 MANUAL home-closed   # a home directory that cannot be entered is not read
+X-04 MANUAL home-unlisted   # a .ssh that cannot be listed is not read

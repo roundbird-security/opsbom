@@ -4,7 +4,7 @@
 # Test fixture: break an input or a tool on purpose so that the affected items end MANUAL (or FAIL), never PASS
 # (expect/guards.expect). Runs only inside a test container (refuses to run elsewhere: /.dockerenv missing).
 # Usage: guards.sh services|journald|exim|passwd-unreadable|passwd-restore|find-unsupported|find-missing|hostile|
-#   hostname|shell-options (run as root by tests/run-tests.sh with docker exec; each case is followed by a checker run of its items)
+#   hostname|shell-options|home-closed|home-unlisted (run as root by tests/run-tests.sh with docker exec; each case is followed by a checker run of its items)
 # Exit: 0 applied, 1 refused, 2 unknown case.
 set -u
 [ -f /.dockerenv ] || { echo "refusing: not a test container" >&2; exit 1; }
@@ -79,6 +79,21 @@ case "${1:-}" in
     mkdir -p /home/tester/.ssh && echo key > /home/tester/.ssh/id_ed25519 && chmod 644 /home/tester/.ssh/id_ed25519
     chown -R tester: /home/tester/.ssh
     printf 'echo sourced >> /var/tmp/bash-env-count\n' > /var/tmp/bash-env.sh ;;
-  *) echo "usage: guards.sh services|journald|exim|passwd-unreadable|passwd-restore|find-unsupported|find-missing|hostile|hostname|shell-options" >&2; exit 2 ;;
+  home-closed)
+    # U-14 U-24 U-27 X-04: a home directory of mode 700 that root without CAP_DAC_OVERRIDE and CAP_DAC_READ_SEARCH
+    # cannot enter (as a network home that maps root to an unprivileged user), holding files that give FAIL: a PATH
+    # with '.', a start-up file writable by others, a .rhosts with '+' (r-services on: a process named in.rlogind) and
+    # a private key readable by others
+    h=/home/tester
+    printf 'PATH=.:$PATH\n' > "$h/.profile"; printf '# test\n' > "$h/.bashrc"; chmod 666 "$h/.bashrc"
+    printf '+ +\n' > "$h/.rhosts"; chmod 600 "$h/.rhosts"
+    mkdir -p "$h/.ssh" && echo key > "$h/.ssh/id_rsa" && chmod 644 "$h/.ssh/id_rsa"
+    chown -R tester: "$h" && chmod 700 "$h" "$h/.ssh"
+    cp "$(command -v sleep)" /usr/local/sbin/in.rlogind && (setsid /usr/local/sbin/in.rlogind 3600 </dev/null >/dev/null 2>&1 &) ;;
+  home-unlisted)
+    # X-04 (after home-closed): the home and its .ssh may be entered (mode 711) but .ssh not listed without those
+    # capabilities, so the patterns id_* and *.pem match nothing
+    chmod 711 /home/tester /home/tester/.ssh ;;
+  *) echo "usage: guards.sh services|journald|exim|passwd-unreadable|passwd-restore|find-unsupported|find-missing|hostile|hostname|shell-options|home-closed|home-unlisted" >&2; exit 2 ;;
 esac
 exit 0

@@ -173,8 +173,8 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|AGPL-3.0-only|67|bd079f684b842744467b6bec409556a4fd7c3cc0795dc83dd41a857ce52d0134
-opsbom-x|1.0.0|baseline|AGPL-3.0-only|5|5323ba8302d5f48b510d0e01b697549a2a271cc8693cd8cc971f5897a99408fe'
+PACKS='kisa-2026|1.0.0|baseline|AGPL-3.0-only|67|02f34b7edf131c41d40ac9a3eeda78f2e82c4413e046a3ce404545a55a0c6830
+opsbom-x|1.0.0|baseline|AGPL-3.0-only|5|81d1bcd2c30a635a83d05fa5e9b7f5090ac38f373ce30f7b1cc5b6f31979d203'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
 MAPPINGS=''
@@ -478,6 +478,10 @@ enter_home() {
   WORK_DIR="/proc/$BASHPID/fd/$w"
   CDPATH="" cd -P -- "$1" 2>/dev/null || return 1
 }
+# home_closed DIR - DIR is a directory that this process cannot enter (no search permission, as for the home of another
+# account on a network file system that maps root to an unprivileged user). Its files cannot be checked, so items
+# record it as not read. The test is a cd in a subshell: test -x would report a directory as searchable to root
+home_closed() { [ -d "$1" ] && ! ( CDPATH="" cd -P -- "$1" ) 2>/dev/null; }
 # mode_within FILE MAX: no permission bit outside octal MAX (special bits count)
 mode_within() { local m; m="$(mode_of "$1")" || return 2; [ -n "$m" ] || return 2; [ $(( 8#$m & ~8#$2 & 8#7777 )) -eq 0 ]; }
 # other_writable / group_writable PATH - the write bit for others / for the group is set (false when unreadable)
@@ -1957,16 +1961,20 @@ c_U-13() {
 }
 
 # U-14: PATH, setenv PATH and set path in system-wide start-up files and in the start-up files of root and
-# regular login accounts (read with read_own: a file of root or the account only, no link followed)
+# regular login accounts (read with read_own: a file of root or the account only, no link followed). A home directory
+# that cannot be entered (home_closed) is not read
 c_U-14() {
   need_file /etc/passwd || return
   local f bad="" home own src rc
   local files="/etc/profile /etc/bash.bashrc /etc/bashrc /etc/environment /etc/profile.d/*.sh /etc/csh.cshrc /etc/csh.login"
   local hfiles="/root/.profile:0 /root/.bashrc:0 /root/.bash_profile:0 /root/.cshrc:0 /root/.login:0 /root/.kshrc:0"
-  while IFS=: read -r n uid g home s; do
-    [ "$uid" -ge "$UID_MIN" ] && is_login_shell "$s" && hfiles="$hfiles $home/.profile:$uid $home/.bashrc:$uid $home/.bash_profile:$uid $home/.cshrc:$uid $home/.login:$uid $home/.kshrc:$uid"
-  done < <(passwd_rows)
   : > "$WORK_DIR/u14.unread"
+  home_closed /root && echo "/root: home directory not entered, not read" >> "$WORK_DIR/u14.unread"
+  while IFS=: read -r n uid g home s; do
+    [ "$uid" -ge "$UID_MIN" ] && is_login_shell "$s" || continue
+    home_closed "$home" && { echo "$home: home directory not entered, not read" >> "$WORK_DIR/u14.unread"; continue; }
+    hfiles="$hfiles $home/.profile:$uid $home/.bashrc:$uid $home/.bash_profile:$uid $home/.cshrc:$uid $home/.login:$uid $home/.kshrc:$uid"
+  done < <(passwd_rows)
   for f in $files $hfiles; do
     # files under home directories (PATH:UID): regular files only, a symbolic link is not followed
     own=""; case "$f" in *:*) case "${f##*:}" in ''|*[!0-9]*) ;; *) own="${f##*:}"; f="${f%:*}" ;; esac ;; esac
@@ -1998,7 +2006,7 @@ c_U-14() {
   if [ -s "$WORK_DIR/u14.tmp" ]; then ev_lines < "$WORK_DIR/u14.tmp"; rm -f "$WORK_DIR/u14.tmp" "$WORK_DIR/u14.unread"; res FAIL "PATH puts the current directory before the end"; return; fi
   rm -f "$WORK_DIR/u14.tmp" "$WORK_DIR/u14r.tmp"
   case ":$PATH:" in *:.:*|*::*) ev "current PATH=$PATH" ;; esac
-  [ -s "$WORK_DIR/u14.unread" ] && { rm -f "$WORK_DIR/u14.unread"; res MANUAL "No PATH problem in the files read; some environment files are not readable"; return; }
+  [ -s "$WORK_DIR/u14.unread" ] && { rm -f "$WORK_DIR/u14.unread"; res MANUAL "No PATH problem in the files read; some environment files or home directories are not readable"; return; }
   rm -f "$WORK_DIR/u14.unread"
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No PATH problem in the files read; other accounts' files need root to read"; return; }
   res PASS "No PATH setting has '.' or an empty entry before the end"
@@ -2097,12 +2105,15 @@ c_U-23() {
 }
 
 # U-24: owner and mode of environment files (.profile, .bashrc, .netrc and others) in each home directory of
-# /etc/passwd. A symbolic link is not followed and not judged: root would report a file that the account cannot read
+# /etc/passwd. A symbolic link is not followed and not judged: root would report a file that the account cannot read. A
+# home directory that cannot be entered (home_closed) is not read
 c_U-24() {
   need_file /etc/passwd || return
-  local bad="" links="" n uid g h s f o m
+  local bad="" links="" closed="" n uid g h s f o m
   while IFS=: read -r n uid g h s; do
     [ -d "$h" ] && [ "$h" != / ] || continue
+    home_closed "$h" && { closed="$closed
+$(esc_name "$h"): home directory not entered, its files not read"; continue; }
     for f in .profile .bashrc .bash_profile .bash_login .bash_logout .kshrc .cshrc .login .exrc .netrc .zshrc .zprofile; do
       [ -L "$h/$f" ] && { links="$links
 $(esc_name "$h/$f"): symbolic link, not followed"; continue; }
@@ -2112,9 +2123,10 @@ $(esc_name "$h/$f"): symbolic link, not followed"; continue; }
 $(lmeta "$h/$f")"; fi
     done
   done < <(passwd_rows)
-  printf '%s\n%s\n' "$bad" "$links" | sed '/^$/d' | ev_lines
+  printf '%s\n%s\n%s\n' "$bad" "$links" "$closed" | sed '/^$/d' | ev_lines
   [ -n "$bad" ] && { res FAIL "Environment files writable by others or owned by another account"; return; }
   [ -n "$links" ] && { res MANUAL "Some environment files are symbolic links, which are not followed"; return; }
+  [ -n "$closed" ] && { res MANUAL "Some home directories cannot be entered; their environment files were not checked"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the readable home directories; other accounts' files need root to check"; return; }
   res PASS "Environment files are owned by root or the account and not writable by others"
 }
@@ -2148,12 +2160,16 @@ rservices_on() { svc_on "rlogin.socket rsh.socket rexec.socket" "in.rlogind in.r
 
 # U-27: owner, mode and '+' entries of /etc/hosts.equiv and each account's .rhosts (read with read_own: a file of root
 # or the account only, no link followed; owner and mode of a .rhosts are read from the path itself, so that a link
-# swapped in after the check reports the link, not its target); r-service state
+# swapped in after the check reports the link, not its target); r-service state. A home directory that cannot be entered
+# (home_closed) is not read
 c_U-27() {
   need_file /etc/passwd || return
   local files="" bad="" unread="" f n uid g h s p who o m
   [ -e /etc/hosts.equiv ] && files="/etc/hosts.equiv:0:root"
-  while IFS=: read -r n uid g h s; do { [ -e "$h/.rhosts" ] || [ -L "$h/.rhosts" ]; } && files="$files $h/.rhosts:$uid:$n"; done < <(passwd_rows)
+  while IFS=: read -r n uid g h s; do
+    if home_closed "$h"; then ev "$h: home directory not entered, .rhosts not read"; unread="$unread $h(home not entered)"; continue; fi
+    { [ -e "$h/.rhosts" ] || [ -L "$h/.rhosts" ]; } && files="$files $h/.rhosts:$uid:$n"
+  done < <(passwd_rows)
   for f in $files; do
     who="${f##*:}"; p="${f%:*}"; uid="${p##*:}"; p="${p%:*}"
     # .rhosts in a home: a regular file only, a symbolic link is not followed
@@ -3601,22 +3617,26 @@ x04_file() {
 # x04_home HOME UID - the X-04 records (x04_file) of the home directory HOME of the account UID, entered once: the files
 # in it, then each of .ssh, .aws, .docker and .kube entered with pin_dir and its files read relative to it, so that a
 # directory swapped for a link during the check is not followed. A linked directory gives "L<TAB>EVIDENCE"; one that
-# changed between its lstat and the entry gives "M<TAB>EVIDENCE" (changed during the check). Runs in a subshell: the
-# home is entered with enter_home
+# changed between its lstat and the entry gives "M<TAB>EVIDENCE" (changed during the check). A home or credential
+# directory that exists but cannot be entered, and a .ssh whose entries cannot be listed (its files are found by
+# pattern), give "U<TAB>EVIDENCE" (not read). Runs in a subshell: the home is entered with enter_home
 x04_home() {
   local h="$1" uid="$2" d f rc
-  enter_home "$h" || return 0
+  enter_home "$h" || { printf 'U\t%s: home directory not entered, not read\n' "$(esc_name "$h")"; return 0; }
   for f in .netrc .git-credentials .pgpass; do x04_file "$h" "$f" "$uid"; done
   for d in .ssh .aws .docker .kube; do
     (
       pin_dir "./$d"; rc=$?
       case "$rc" in
         0) ;;
+        1) exit 0 ;;
         3) printf 'L\t%s: symbolic link, not followed\n' "$(esc_name "$h/$d")"; exit 0 ;;
         2) printf 'M\t%s: changed during the check, not read\n' "$(esc_name "$h/$d")"; exit 0 ;;
-        5) printf 'U\t%s: not readable\n' "$(esc_name "$h/$d")"; exit 0 ;;
-        *) exit 0 ;;
+        4) printf 'U\t%s: directory not entered, not read\n' "$(esc_name "$h/$d")"; exit 0 ;;
+        *) printf 'U\t%s: not readable\n' "$(esc_name "$h/$d")"; exit 0 ;;
       esac
+      # the patterns of .ssh match nothing when the directory cannot be listed
+      [ "$d" != .ssh ] || ls -f . >/dev/null 2>&1 || { printf 'U\t%s: entries not listed, not read\n' "$(esc_name "$h/$d")"; exit 0; }
       case "$d" in .ssh) set -- id_* *.pem ;; .aws) set -- credentials ;; .docker) set -- config.json ;; *) set -- config ;; esac
       for f in "$@"; do x04_file "$h/$d" "$f" "$uid"; done
     )
@@ -3626,7 +3646,8 @@ x04_home() {
 # once, each credential directory entered with pin_dir, one lstat per file); a .pem file readable by others that holds
 # certificates only (pem_certs_only, read as the account's own file) is public and not counted. A symbolic link in a
 # home directory (the file or one of the directories .ssh, .aws, .docker, .kube) is not followed and not judged: root
-# would report a file that the account cannot read; a directory that changed during the check is not read.
+# would report a file that the account cannot read; a directory that changed during the check, or that cannot be
+# entered (or, for .ssh, listed), is not read.
 # Evidence: the files counted first, then the files whose mode was not read, the directories that changed and the
 # links, then one line for the certificate files
 c_X-04() {
@@ -3648,7 +3669,7 @@ c_X-04() {
   [ "$IS_ROOT" = 1 ] || ev "only readable home directories were checked; run as root to check all"
   [ -n "$bad" ] && { res FAIL "Private keys or credential files are readable by group or others"; return; }
   [ "$IS_ROOT" = 1 ] || { res MANUAL "No problem in the readable home directories; other accounts' files need root to check"; return; }
-  [ -n "$unread" ] && { res MANUAL "The mode of some private key or credential files is not readable"; return; }
+  [ -n "$unread" ] && { res MANUAL "Some private key or credential files, or the directories that hold them, could not be read"; return; }
   [ -n "$changed" ] && { res MANUAL "Some credential directories changed during the check and were not read; run the check again"; return; }
   [ -n "$links" ] && { res MANUAL "Some private key or credential paths are symbolic links, which are not followed"; return; }
   res PASS "Private keys and credential files are private to their owner"
