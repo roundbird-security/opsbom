@@ -591,6 +591,12 @@ EOF
 check "builder: --version prints the version" "rsbom_builder.sh 1.0.0" <<'EOF'
 bash "$BUILDER" --version
 EOF
+# the receiver is the server that HX_ENDPOINT names, which need not be the hosted service: no message names it
+check "collectors and converter: no message outside comments names Hexamind Platform" "" <<'EOF'
+for f in "$BUILDER" "$CONVERTER" "$FX/../../rsbom_builder.ps1"; do
+  { grep -n 'Hexamind Platform' "$f" || true; } | { grep -vE '^[0-9]+:[[:space:]]*#' || true; } | sed "s|^|${f##*/}:|"
+done
+EOF
 check "builder: an unknown option exits 2 and writes no file" "0 [exit 2]" <<'EOF'
 cd "$WORK" && rm -f cdx.json
 rc=0; bash "$BUILDER" --no-such-option 2>/dev/null || rc=$?
