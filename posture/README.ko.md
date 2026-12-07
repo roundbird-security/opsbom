@@ -278,3 +278,7 @@ python3 posture_report.py results/ -o report --title "서버 점검" --cdx
 - **로그온한 사용자만(Windows)**: 사용자별 설정과 사용자별 설치 프로그램은 점검 시점에 로그온해 있는 사용자의 프로필에서만 읽습니다. 로그온하지 않은 사용자의 설정은 점검하지 않습니다.
 
 시험 방법, 결과 형식의 버전 규칙, 항목 추가 방법은 [영문 문서](README.md)에 있습니다. 점검 묶음의 파일 형식, 항목 작성 규칙, 정적 검사 규칙은 [packs/README.md](packs/README.md)(영문)에 있습니다. 생성 대상 파일(`posture_check.sh`, `posture_check.ps1`, `catalog/kisa-*.tsv`, `tests/expect/*.expect`)은 직접 수정하지 않고 `tools/build_posture.py`로 생성합니다.
+
+## 라이선스
+
+이 디렉터리의 파일은 GNU Affero General Public License 3판(`AGPL-3.0-only`, [LICENSE](LICENSE))으로 배포합니다. 수집기를 포함한 opsbom 저장소의 나머지 파일은 Apache License 2.0([../LICENSE](../LICENSE))으로 배포합니다. `tools/build_posture.py`나 `tools/posturectl.py build`로 만든 점검 스크립트에는 코어와 선택한 점검 묶음의 코드가 모두 들어가므로, 점검 스크립트 전체에 AGPL-3.0-only가 적용됩니다. 점검 묶음의 파일에는 그 묶음의 라이선스가 적용되며, 그 라이선스는 이렇게 결합하는 것을 허용해야 합니다([packs/README.md](packs/README.md)(영문)의 「Licenses and sources」). KISA 항목이 참고한 가이드의 출처는 [NOTICE](../NOTICE)에 있습니다.

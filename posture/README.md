@@ -543,3 +543,13 @@ Generated files are never edited by hand: `posture_check.sh`, `posture_check.ps1
 `catalog/aggregates.txt` and `tests/expect/layout.txt`). A build with `--out-dir` or `--platform` writes only the
 checkers. The checkers also take the result identifiers and notices of `src/linux/identity.tsv` and
 `src/windows/identity.tsv`.
+
+## License
+
+The files of this directory are licensed under the GNU Affero General Public License version 3 only
+(`AGPL-3.0-only`, [LICENSE](LICENSE)). The rest of the opsbom repository, including the collectors, is licensed
+under the Apache License 2.0 ([../LICENSE](../LICENSE)). A checker built with `tools/build_posture.py` or
+`tools/posturectl.py build` contains the core and the code of every selected pack, so the checker as a whole is
+under AGPL-3.0-only. A pack keeps its own license for its own files, and that license must allow this ("Licenses
+and sources" in [packs/README.md](packs/README.md)). [NOTICE](../NOTICE) names the guide that the KISA items refer
+to.

@@ -180,7 +180,12 @@ openssl dgst -sha256 -verify rsbom-dist-pubkey.pem -signature <파일>.sig <파�
 
 ## 라이선스
 
-opsbom은 [Apache License 2.0](LICENSE)으로 배포합니다. `CODE_OF_CONDUCT.md`는 예외로 Contributor Covenant 2.1 원문이며 CC BY 4.0을 따릅니다. 설정 점검이 참고한 가이드의 출처와 Apache License 2.0이 적용되지 않는 범위는 [NOTICE](NOTICE)에 있습니다.
+opsbom은 [Apache License 2.0](LICENSE)으로 배포합니다. 다음 두 가지는 예외입니다.
+
+- `posture/`(점검 스크립트와 그 원천 파일, 점검 묶음, 도구, 시험)는 GNU Affero General Public License 3판(`AGPL-3.0-only`, [posture/LICENSE](posture/LICENSE))으로 배포합니다.
+- `CODE_OF_CONDUCT.md`는 Contributor Covenant 2.1 원문이며 CC BY 4.0을 따릅니다.
+
+수집기(`rsbom_builder.sh`, `rsbom_builder.ps1`)와 OBOM 변환기(`obom/`)는 Apache License 2.0으로 배포합니다. 설정 점검이 참고한 가이드의 출처와 라이선스가 적용되지 않는 범위는 [NOTICE](NOTICE)에 있습니다.
 
 ---
 

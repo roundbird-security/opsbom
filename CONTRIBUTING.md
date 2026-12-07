@@ -8,10 +8,13 @@ agreed before the code is written. Report security problems privately as describ
 
 ## Sign-off (DCO)
 
-Contributions are accepted under the Apache License 2.0, the license of the project. Every commit
-must carry a `Signed-off-by:` line (`git commit -s`). With that line you certify the
+Contributions to `posture/` are accepted under the GNU Affero General Public License version 3 only
+(`AGPL-3.0-only`, [posture/LICENSE](posture/LICENSE)), the license of that directory. All other
+contributions are accepted under the Apache License 2.0 ([LICENSE](LICENSE)). Every commit must carry a
+`Signed-off-by:` line (`git commit -s`). With that line you certify the
 [Developer Certificate of Origin 1.1](https://developercertificate.org/): you wrote the change or
-otherwise have the right to submit it under that license. There is no CLA.
+otherwise have the right to submit it under the license of the files it changes.
+For contributions to `posture/`, the maintainers may ask for a contributor license agreement.
 
 ## Rules for changes
 

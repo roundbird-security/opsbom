@@ -81,7 +81,8 @@ description	Read-only checks of the web server configuration.
 - `kind`: `baseline` (settings checked against a criterion) or `advisory` (a check of the host for a known
   weakness). The kind is a label; the checker does not enforce it ("Advisory packs" below).
 - `version`: written into `tool.build.packs[].version` of each result and printed by `--list-packs`.
-- `license`: one SPDX license identifier, such as `Apache-2.0` or `MIT`.
+- `license`: one SPDX license identifier, such as `MIT` or `AGPL-3.0-only`. A checker built with the pack is
+  under AGPL-3.0-only as a whole, so the license must allow that ("Licenses and sources").
 - `source`: where the checks come from (a document with its publisher and date, or "Written by ...").
 
 **`order.txt`**: `lib/<name>.<ext>` and `items/<ID>` lines in the order the fragments go into the checker. Lines
@@ -103,7 +104,7 @@ c_ACME-2026-0001() {
 
 `apache_conf` stands for a helper function in `linux/lib/` of the same pack. The header is the copyright line and
 the SPDX line of the pack license. The header `# Copyright 2026 RoundBird Inc.` /
-`# SPDX-License-Identifier: Apache-2.0` is dropped from the built checker, because the checker starts with it. Any
+`# SPDX-License-Identifier: AGPL-3.0-only` is dropped from the built checker, because the checker starts with it. Any
 other header stays in the built checker above the code it covers.
 
 **`meta.tsv`**: the column header and one row.
@@ -331,8 +332,14 @@ throwaway host before building a checker for real hosts.
 ## Licenses and sources
 
 - `license` in `pack.tsv` is the license of the whole pack; every fragment carries its SPDX line.
-- Packs in this repository are licensed under Apache-2.0 (`CONTRIBUTING.md`). A pack in another repository
-  may have another license. Check that it allows you to distribute the checker you build from it.
+- Packs in this repository are licensed under AGPL-3.0-only, like the rest of `posture/` (`../LICENSE`,
+  `CONTRIBUTING.md`). A pack in another repository may have another license.
+- A checker built with a pack contains the core and the code of every selected pack, and the checker as a whole is
+  under AGPL-3.0-only. The license of a pack must therefore allow its code to be combined into, and distributed as
+  part of, a work under AGPL-3.0-only: for example Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, GPL-3.0-or-later,
+  AGPL-3.0-only or AGPL-3.0-or-later. A pack under a license that does not allow this, such as GPL-2.0-only, cannot
+  be built into a checker that is distributed. Check the license of a pack before you distribute a checker built
+  from it.
 - Do not copy text, item names or identifiers from a guide or benchmark unless its terms allow it, and name the
   document in `source`. The official pack `kisa-2026` uses the item codes, Korean item names and importance
   grades of the KISA guide, and its own check logic and texts (`NOTICE`, `catalog/README.md`).

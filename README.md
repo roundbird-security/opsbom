@@ -231,9 +231,15 @@ requests.
 
 ## License
 
-[Apache License 2.0](LICENSE), except `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1, CC BY 4.0).
-[NOTICE](NOTICE) names the guide the posture checks refer to and states what the license does not
-cover.
+[Apache License 2.0](LICENSE), with two exceptions:
+
+- `posture/` (the posture checkers, their sources, packs, tools and tests) is licensed under the
+  GNU Affero General Public License version 3 only (`AGPL-3.0-only`, [posture/LICENSE](posture/LICENSE)).
+- `CODE_OF_CONDUCT.md` is the Contributor Covenant 2.1 (CC BY 4.0).
+
+The collectors (`rsbom_builder.sh`, `rsbom_builder.ps1`) and the OBOM converter (`obom/`) are licensed under
+the Apache License 2.0. [NOTICE](NOTICE) names the guide the posture checks refer to and states what
+the licenses do not cover.
 
 ---
 
