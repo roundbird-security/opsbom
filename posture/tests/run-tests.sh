@@ -542,7 +542,7 @@ if [ -d "$WORK/collected" ]; then
   record "report html/csv" "$rc" "$det"
   if [ -n "${POSTURE_NODE_MODULES:-}" ] && command -v node >/dev/null 2>&1; then
     v="$(node "$HERE/validate-cdx.cjs" "$rep/posture.cdx.json" "$POSTURE_NODE_MODULES")"; record "report cyclonedx 1.7 schema" $? "$v"
-    # also the result of the test pack (refs, pack, unofficial build) and the result of release 1.0.0 (unit-build.sh)
+    # also the result of the test pack (refs, pack, unofficial build) and the result of version 1.0.0 (unit-build.sh)
     v="$(node "$HERE/validate-result-schema.cjs" "$POSTURE_NODE_MODULES" "$WORK"/collected/*/results.json "$WORK"/unit-results/*/results.json)"; record "results.json schema (with the test pack and 1.0.0 results)" $? "$v"
   else
     SKIPPED=$((SKIPPED+2))

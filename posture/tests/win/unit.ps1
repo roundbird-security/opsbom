@@ -195,7 +195,7 @@ $pfrom = $srcText.IndexOf('# -Profile: known profile ids only'); $pto = $srcText
 $pdup = & { $PROFILE_ARG = ' kisa-2026-windows, kisa-2026-windows ,kisa-2026-pc'; . ([scriptblock]::Create($srcText.Substring($pfrom, $pto - $pfrom))); "$PROFILE_LIST|$(@($profileSet).Count)" }
 if ($pfrom -ge 0 -and $pto -gt $pfrom -and $pdup -eq "kisa-2026-windows,kisa-2026-pc|$($w.Count + $pc.Count)") { Ok '-Profile: repeated ids recorded once, ids trimmed' } else { Bad '-Profile repeats' "[$pdup] (from=$pfrom to=$pto)" }
 
-# baseline ids and notice of the official build (from src/windows/identity.tsv): the values of release 1.0.0
+# baseline ids and notice of the official build (from src/windows/identity.tsv): the values of version 1.0.0
 $noticeKo = [regex]::Unescape('KISA \uC0C1\uC138\uAC00\uC774\uB4DC\uB97C \uCC38\uACE0\uD55C \uC790\uB3D9 \uC810\uAC80 \uC2A4\uD06C\uB9BD\uD2B8')
 # the statement of the checker that writes summary.txt (found in its syntax tree) runs here with an empty summary and
 # Write-OutFile replaced by a function that returns the text
@@ -210,10 +210,10 @@ $tail = if ($sumCmd.Count -eq 1) {
 }
 if ($sumCmd.Count -eq 1 -and $BASELINE_IDS['server'] -ceq 'OPSBOM-KISA-REF-WIN-2026' -and $BASELINE_IDS['pc'] -ceq 'OPSBOM-KISA-REF-PC-2026' -and
     $tail -ceq "`nAutomated checks written with reference to the KISA guide.`nNot issued or endorsed by KISA. A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme.`n($noticeKo)`n") {
-    Ok 'official build: baseline ids and the notice that the summary.txt statement of the checker writes are those of release 1.0.0'
+    Ok 'official build: baseline ids and the notice that the summary.txt statement of the checker writes are those of version 1.0.0'
 } else { Bad 'official baseline ids and notice' "statements=$($sumCmd.Count) server=$($BASELINE_IDS['server']) pc=$($BASELINE_IDS['pc']) tail=[$tail]" }
 
-# ---- packs, flags and the result fields added after release 1.0.0
+# ---- packs, flags and the result fields added after version 1.0.0
 $fsScan = @($rows | Where-Object { Test-Flag $_ 'fs-scan' } | ForEach-Object Id) -join ','
 $pcOnly = @($rows | Where-Object { Test-Flag $_ 'win-pc' }).Count; $srvOnly = @($rows | Where-Object { Test-Flag $_ 'win-server' }).Count
 if ($fsScan -eq 'W-22,W-43,W-58' -and $pcOnly -eq $pc.Count -and $srvOnly -eq $w.Count -and @($rows | Where-Object { $_.Pack -ne 'kisa-2026' }).Count -eq 0) { Ok 'flags: fs-scan on W-22 W-43 W-58, win-pc and win-server split the baselines; every row in pack kisa-2026' } else { Bad 'flags' "fs-scan=$fsScan win-pc=$pcOnly win-server=$srvOnly" }

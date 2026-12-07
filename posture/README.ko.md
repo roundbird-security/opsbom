@@ -159,7 +159,7 @@ sudo bash posture_check.sh -o /root/posture-H01 --asset-id H01
 
 `kisa-2026` 점검 묶음 없이 생성한 점검 스크립트의 `results.json`, `results.csv`, `summary.txt`, 표준 오류 로그, `--help` 출력에는 KISA 관련 문구가 나타나지 않으며, 점검 스크립트 파일에도 `KISA` 문자열이 없습니다.
 
-posture 디렉터리의 점검 묶음 구조로 생성한 점검 스크립트는 다음 필드를 기록합니다. 릴리스 1.0.0의 결과에는 이 필드가 없습니다. 릴리스 1.0.0과 함께 게시한 스키마 파일은 정의하지 않은 필드를 허용하지 않으므로, 이 필드가 있는 결과를 거부합니다. 결과는 그 결과를 기록한 점검 스크립트와 같은 리비전의 `schema/posture-result.schema.json`으로 검증합니다.
+posture 디렉터리의 점검 묶음 구조로 생성한 점검 스크립트는 다음 필드를 기록합니다. 버전 1.0.0의 결과에는 이 필드가 없습니다. 버전 1.0.0의 스키마 파일은 정의하지 않은 필드를 허용하지 않으므로, 이 필드가 있는 결과를 거부합니다. 결과는 그 결과를 기록한 점검 스크립트와 같은 리비전의 `schema/posture-result.schema.json`으로 검증합니다.
 
 | 필드 | 내용 |
 |---|---|
@@ -244,13 +244,13 @@ python3 posture_report.py results/ -o report --title "서버 점검" --cdx
 
 보고서는 점검 묶음과 빌드 정보를 다음과 같이 표시합니다.
 
-- **한국어 항목 문구**: `catalog/`의 한국어 항목 이름, 판단 기준, 유의 사항과 KISA 상세가이드 참고 점검 항목 기준은 `tool.build.official: true`를 기록한 점검 스크립트의 결과와 릴리스 1.0.0의 결과에만 적용합니다. 보고서 도구는 `catalog/`의 문구를 점검 묶음 ID와 항목 ID의 조합으로 찾습니다. 그 밖의 결과에는 결과 파일에 기록된 항목 이름(영문)을 표시하며, 판단 기준, 유의 사항, 적용 시 영향 문구가 없습니다.
+- **한국어 항목 문구**: `catalog/`의 한국어 항목 이름, 판단 기준, 유의 사항과 KISA 상세가이드 참고 점검 항목 기준은 `tool.build.official: true`를 기록한 점검 스크립트의 결과와 버전 1.0.0의 결과에만 적용합니다. 보고서 도구는 `catalog/`의 문구를 점검 묶음 ID와 항목 ID의 조합으로 찾습니다. 그 밖의 결과에는 결과 파일에 기록된 항목 이름(영문)을 표시하며, 판단 기준, 유의 사항, 적용 시 영향 문구가 없습니다.
 - **같은 ID의 항목**: 다른 점검 묶음이나 다른 빌드의 항목이 공식 항목과 같은 ID를 사용하면 별도의 행으로 표시합니다. 이때 공식 빌드의 행은 ID만 표시하고, 나머지 행은 `<ID> (<점검 묶음>)`으로 표시합니다.
 - **점검 스크립트 빌드 정보**: `tool.build.official: false`인 결과가 있으면 `report.html`에 「점검 스크립트 빌드 정보」 절이 생기며, 해당 서버별로 결과에 기록된 점검 묶음의 ID, 버전, SHA-256을 표시합니다. `tool.build.official: false`인 결과의 항목 상세에는 그 사실을 알리는 문장이 표시됩니다.
 - **열**: `report.html`의 점검 대상 표에는 `--profile`로 실행한 결과가 있을 때 「프로필」 열이 생깁니다. `findings.csv`에는 결과에 `profiles`(빈 목록 제외), `pack`, `refs`가 있을 때 각각 「프로필」, 「점검 묶음」, 「참조」 열이 추가됩니다. 항목 상세에는 「점검 묶음 <ID>」와 「참조 <체계>: <참조 ID>」가 표시됩니다.
-- **KISA 고지**: `report.html`은 `kisa-2026` 점검 묶음의 결과나 릴리스 1.0.0의 결과가 있을 때 KISA 상세가이드에 관한 고지 문구를 표시합니다. 그 밖의 보고서에는 가이드를 언급하지 않는 고지 문구를 표시합니다.
-- **가이드 출처**: `report.html`의 항목 코드 출처 문장과 `posture.cdx.json`의 가이드 링크는 `tool.build.official: true`를 기록한 점검 스크립트의 `kisa-2026` 점검 묶음 결과나 릴리스 1.0.0의 결과가 있을 때만 표시합니다.
-- **CycloneDX**: 공식 점검 묶음의 점검 항목 기준은 `definitions.standards`에 RoundBird 소유로 기록하며, `tool.build.official: true`를 기록한 점검 스크립트의 결과와 릴리스 1.0.0의 결과 항목을 담습니다. KISA 상세가이드 참고 점검 항목 기준에만 가이드 링크를 붙입니다. 다른 점검 묶음의 항목과 `tool.build.official: false`인 빌드의 항목은 점검 묶음별 기준 `std:pack:<ID>`에 기록하며, 그 설명에 결과 파일에 기록된 버전과 SHA-256을 모두 나열합니다. 버전이 하나이면 `version` 필드에도 기록합니다. 서버 구성요소에는 `hexamind:posture:buildOfficial`과 점검 묶음별 `hexamind:posture:pack:<ID>`(값 `<버전>@<SHA-256>`) 속성을, 점검 항목에는 `hexamind:posture:pack`과 `hexamind:posture:ref:<체계>` 속성을 기록합니다.
+- **KISA 고지**: `report.html`은 `kisa-2026` 점검 묶음의 결과나 버전 1.0.0의 결과가 있을 때 KISA 상세가이드에 관한 고지 문구를 표시합니다. 그 밖의 보고서에는 가이드를 언급하지 않는 고지 문구를 표시합니다.
+- **가이드 출처**: `report.html`의 항목 코드 출처 문장과 `posture.cdx.json`의 가이드 링크는 `tool.build.official: true`를 기록한 점검 스크립트의 `kisa-2026` 점검 묶음 결과나 버전 1.0.0의 결과가 있을 때만 표시합니다.
+- **CycloneDX**: 공식 점검 묶음의 점검 항목 기준은 `definitions.standards`에 RoundBird 소유로 기록하며, `tool.build.official: true`를 기록한 점검 스크립트의 결과와 버전 1.0.0의 결과 항목을 담습니다. KISA 상세가이드 참고 점검 항목 기준에만 가이드 링크를 붙입니다. 다른 점검 묶음의 항목과 `tool.build.official: false`인 빌드의 항목은 점검 묶음별 기준 `std:pack:<ID>`에 기록하며, 그 설명에 결과 파일에 기록된 버전과 SHA-256을 모두 나열합니다. 버전이 하나이면 `version` 필드에도 기록합니다. 서버 구성요소에는 `hexamind:posture:buildOfficial`과 점검 묶음별 `hexamind:posture:pack:<ID>`(값 `<버전>@<SHA-256>`) 속성을, 점검 항목에는 `hexamind:posture:pack`과 `hexamind:posture:ref:<체계>` 속성을 기록합니다.
 
 ## 요구 사항
 

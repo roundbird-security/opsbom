@@ -30,12 +30,13 @@
 #             profile; control characters of an unknown profile are printed quoted (fails when --profile is
 #             ignored, widens the selection or is checked late, or when the message prints the raw argument)
 #   lists     --list-packs and --list-profiles print one line per pack and profile with the item counts, and the
-#             pack digest equals the documented sha256sum pipeline (fails when the digest rule changes)
+#             pack digest equals the documented sha256sum pipeline (fails when the digest rule changes); the two
+#             checkers and posture_report.py carry the same version
 #   flags     fs-scan is carried by U-15 U-23 U-25 and W-22 W-43 W-58 only, win-pc by the PC items and win-server
 #             by the W items (fails when a flag is lost or added in a meta)
 #   official  a run of the official checker records tool.build.official true, both packs, the pack of each result,
-#             no refs and an empty profiles list, each after the fields of release 1.0.0, a repeated profile once, and
-#             the baseline ids and notice of release 1.0.0, and the --help examples of its packs (fails when a
+#             no refs and an empty profiles list, each after the fields of version 1.0.0, a repeated profile once, and
+#             the baseline ids and notice of version 1.0.0, and the --help examples of its packs (fails when a
 #             field is missing or moved)
 #   testpack  the throwaway pack tests/packs/tst-example (item TST-2026-0001, flagged fs-scan, mapped in
 #             mappings/example.tsv) built alone with --out-dir: the item id of the general form runs, results carry
@@ -50,7 +51,7 @@
 #   texts     facts that a wording change must keep: the U-40 risk reason (clients already mounted), the W-37 and
 #             PC-08 notes (not visible is not none), the report basis (items divided by impact), U-62 on an unreadable
 #             banner_file (not readable here)
-#   v1.0.0    tests/data/results-1.0.0.json, written by the released 1.0.0 checker (default run as root in the
+#   v1.0.0    tests/data/results-1.0.0.json, written by the checker of version 1.0.0 (default run as root in the
 #             ubuntu:22.04 test image, --asset-id v100-fixture --mask-hostname), still passes validate_results.py,
 #             and the report over it has none of the added columns or properties (fails when a field that 1.0.0
 #             lacks becomes required, or the report changes for 1.0.0 results)
@@ -165,9 +166,9 @@ done
 # baseline id and no KISA notice
 if [ -f "$WORK/kisa-run/results.json" ] && [ -f "$WORK/x-run/results.json" ]; then
   [ "$(json "$WORK/kisa-run/results.json" 'd["baseline"]')" = "{'id': 'OPSBOM-KISA-REF-UNIX-2026'}" ] &&
-    [ "$(head -n 1 "$WORK/kisa-run/summary.txt")" = "opsbom-posture 1.0.0  baseline OPSBOM-KISA-REF-UNIX-2026" ] || bad "packs: kisa-2026 build baseline [$(json "$WORK/kisa-run/results.json" 'd["baseline"]')]"
+    [ "$(head -n 1 "$WORK/kisa-run/summary.txt")" = "opsbom-posture 1.1.0  baseline OPSBOM-KISA-REF-UNIX-2026" ] || bad "packs: kisa-2026 build baseline [$(json "$WORK/kisa-run/results.json" 'd["baseline"]')]"
   [ "$(json "$WORK/x-run/results.json" 'd["baseline"]')" = "{'id': '', 'extension': 'OPSBOM-X-1'}" ] &&
-    [ "$(head -n 1 "$WORK/x-run/summary.txt")" = "opsbom-posture 1.0.0  baseline - + OPSBOM-X-1" ] && ! grep -q KISA "$WORK/x-run/summary.txt" ||
+    [ "$(head -n 1 "$WORK/x-run/summary.txt")" = "opsbom-posture 1.1.0  baseline - + OPSBOM-X-1" ] && ! grep -q KISA "$WORK/x-run/summary.txt" ||
     bad "packs: opsbom-x build baseline [$(json "$WORK/x-run/results.json" 'd["baseline"]')] or a KISA notice"
 else
   bad "packs: no results of the kisa-2026 and opsbom-x builds"
@@ -286,6 +287,9 @@ want="$(printf 'kisa-2026\t1.0.0\tbaseline\tAGPL-3.0-only\t67\t%s\nopsbom-x\t1.0
 [ "$(bash "$C" --list-packs)" = "$want" ] || bad "lists: --list-packs [$(bash "$C" --list-packs)] (want [$want])"
 [ "$(bash "$C" --list-profiles)" = "$(printf 'kisa-2026-unix\tkisa-2026\t67\nopsbom-x\topsbom-x\t5')" ] || bad "lists: --list-profiles [$(bash "$C" --list-profiles)]"
 grep -qF "kisa-2026|1.0.0|baseline|AGPL-3.0-only|82|$(digest "$ROOT/packs/kisa-2026")" "$ROOT/posture_check.ps1" || bad "lists: the Windows checker lacks the kisa-2026 pack row with 82 items"
+vs="$(bash "$ROOT/posture_check.sh" --version)"; vp="$(sed -n "s/^\$POSTURE_CHECK_VERSION = '\(.*\)'\$/\1/p" "$ROOT/posture_check.ps1")"
+vr="$(sed -n 's/^TOOL_VERSION = "\(.*\)"$/\1/p' "$ROOT/posture_report.py")"
+[ -n "$vp" ] && [ "$vs" = "opsbom-posture $vp" ] && [ "$vp" = "$vr" ] || bad "lists: versions differ: posture_check.sh [$vs], posture_check.ps1 [$vp], posture_report.py [$vr]"
 
 # flags: ids of the CATALOG rows of a checker that carry FLAG (field 8)
 flagged() { awk -v f="$2" '/^# BEGIN CATALOG/ { on = 1; next } /^# END CATALOG/ { on = 0 } on { sub(/^(CATALOG=.|\$CATALOG = @.)/, "") }
@@ -306,7 +310,7 @@ grep -qx 'selection severity= risk= only=X-03 skip= profile=opsbom-x' "$WORK/off
 bash "$C" -o "$WORK/off-dup" --asset-id off --profile ' opsbom-x,opsbom-x' --only X-03 >/dev/null 2>&1
 [ "$(json "$WORK/off-dup/results.json" 'd["profiles"]')" = "['opsbom-x']" ] || bad "official: a repeated profile is recorded twice in profiles [$(json "$WORK/off-dup/results.json" 'd["profiles"]')]"
 [ "$(json "$WORK/off-run/results.json" 'd["baseline"]')" = "{'id': 'OPSBOM-KISA-REF-UNIX-2026', 'extension': 'OPSBOM-X-1'}" ] &&
-  [ "$(head -n 1 "$WORK/off-run/summary.txt")" = "opsbom-posture 1.0.0  baseline OPSBOM-KISA-REF-UNIX-2026 + OPSBOM-X-1" ] &&
+  [ "$(head -n 1 "$WORK/off-run/summary.txt")" = "opsbom-posture 1.1.0  baseline OPSBOM-KISA-REF-UNIX-2026 + OPSBOM-X-1" ] &&
   grep -q '^Not issued or endorsed by KISA\. ' "$WORK/off-run/summary.txt" || bad "official: baseline ids or notice of the official build"
 # the --help of the official build keeps the examples of its packs (identity.tsv help-only, help-full)
 bash "$C" --help | grep -qxF '  --only IDS         run only these items, comma separated (e.g. U-01,U-18)' &&
@@ -341,7 +345,7 @@ if build tp --packs tst-example --platform linux --out-dir "$WORK/tp-out" >/dev/
   [ -n "$KEEP" ] && mkdir -p "$KEEP/tst-example" && cp "$WORK/tp-run/results.json" "$KEEP/tst-example/"
   # a build without the official packs carries none of their identifiers and notices
   bash "$T" -o "$WORK/tp-run2" --asset-id tst-example > "$WORK/tp-run2.log" 2>&1; bash "$T" --help >> "$WORK/tp-run2.log" 2>&1
-  [ "$(json "$WORK/tp-run/results.json" 'd["baseline"]')" = "{'id': ''}" ] && [ "$(head -n 1 "$WORK/tp-run/summary.txt")" = "opsbom-posture 1.0.0  baseline -" ] &&
+  [ "$(json "$WORK/tp-run/results.json" 'd["baseline"]')" = "{'id': ''}" ] && [ "$(head -n 1 "$WORK/tp-run/summary.txt")" = "opsbom-posture 1.1.0  baseline -" ] &&
     ! grep -l KISA "$WORK/tp-run2/results.json" "$WORK/tp-run2/results.csv" "$WORK/tp-run2/summary.txt" "$WORK/tp-run2.log" ||
     bad "testpack: a build of tst-example alone has a baseline id or the KISA notice in its output"
   # nor anywhere in the checker (comments included), and its --help names no item of the official packs
@@ -398,7 +402,7 @@ import validate_results as m; e = m.shape_errors(json.load(open(sys.argv[2], enc
 mkdir -p "$WORK/v100/in"; cp "$F" "$WORK/v100/in/results.json"
 if python3 -I "$ROOT/posture_report.py" "$WORK/v100/in" -o "$WORK/v100/rep" --cdx >/dev/null 2>"$WORK/rlog"; then
   [ "$(head -n 1 "$WORK/v100/rep/findings.csv")" = $'\xef\xbb\xbf서버,항목,중요도,적용 위험,공통 통제,점검 항목,상태,판정 요약,판단 기준,적용 시 유의,적용 위험 근거\r' ] ||
-    bad "v1.0.0: findings.csv header differs from release 1.0.0"
+    bad "v1.0.0: findings.csv header differs from version 1.0.0"
   grep -q '점검 묶음\|<th>프로필' "$WORK/v100/rep/report.html" && bad "v1.0.0: report.html shows pack or profile parts for a 1.0.0 result"
   grep -q 'std:pack:\|hexamind:posture:pack\|hexamind:posture:profiles' "$WORK/v100/rep/posture.cdx.json" && bad "v1.0.0: posture.cdx.json has pack parts for a 1.0.0 result"
 else

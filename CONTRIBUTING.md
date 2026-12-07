@@ -31,8 +31,9 @@ For contributions to `posture/`, the maintainers may ask for a contributor licen
   prints, and the option tables in `docs/reference.md` and `docs/reference.ko.md`.
 - An option that leaves a value out (`--no-...`) has the same name and the same environment variable in
   the Linux collector, the Windows collector and the converter.
-- Keep the version constants in step: `RSBOM_BUILDER_VERSION` in both collectors,
-  `CONVERTER_VERSION`, and the version of the three posture scripts.
+- Keep the version constants in step: `RSBOM_BUILDER_VERSION` in both collectors and
+  `CONVERTER_VERSION`. The three posture scripts carry a version of their own, the same in all three
+  ("Output contract and versioning" in [posture/README.md](posture/README.md)).
 - Posture items: follow "Adding or changing an item" in
   [posture/README.md](posture/README.md), including its wording rule, and the item contract in
   [posture/packs/README.md](posture/packs/README.md).

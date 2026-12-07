@@ -4,7 +4,7 @@
 """Validate one results.json of posture_check.sh or posture_check.ps1.
 
 Checks: schema shape (schema/posture-result.schema.json contract, without a schema library; the patterns and
-the pack kinds of the fields added after release 1.0.0 are read from that file and matched against the whole
+the pack kinds of the fields added after version 1.0.0 are read from that file and matched against the whole
 value), every catalog item present exactly once, no ERROR status, expected statuses, and that planted
 secrets or masked addresses do not appear anywhere in the output directory.
 
@@ -34,7 +34,7 @@ SCHEMA = pathlib.Path(__file__).resolve().parent.parent / "schema" / "posture-re
 
 
 def schema_patterns():
-    """Patterns (compiled) and the pack kinds of the fields added after release 1.0.0, from the schema file."""
+    """Patterns (compiled) and the pack kinds of the fields added after version 1.0.0, from the schema file."""
     s = json.loads(SCHEMA.read_text(encoding="utf-8"))
     res = s["properties"]["results"]["items"]["properties"]
     pk = s["properties"]["tool"]["properties"]["build"]["properties"]["packs"]["items"]["properties"]
@@ -79,7 +79,7 @@ def shape_errors(d):
         errs.append("schema is not opsbom-posture/1")
     tool = need(d, "tool", dict, "$") or {}
     need(tool, "name", str, "tool"); need(tool, "version", str, "tool")
-    # fields added after release 1.0.0 are optional; when present they must have their type
+    # fields added after version 1.0.0 are optional; when present they must have their type
     if "build" in tool:
         b = tool["build"] if isinstance(tool["build"], dict) else {}
         if not isinstance(b.get("official"), bool) or not isinstance(b.get("packs"), list) or not all(

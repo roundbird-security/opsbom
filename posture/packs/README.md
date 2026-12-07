@@ -22,7 +22,7 @@ The official packs are listed in `official.txt`: `kisa-2026` and `opsbom-x`.
   `tool.build.packs[].sha256` values of a result can be compared with the values that `--list-packs` prints for
   the released checker.
 - The report tool (`posture_report.py`) uses the Korean catalog texts and the KISA check sets only for results with
-  `tool.build.official: true` and for results of release 1.0.0. For every other result it shows the title recorded
+  `tool.build.official: true` and for results of version 1.0.0. For every other result it shows the title recorded
   in the result, and `report.html` lists the host, pack ids, versions and sha256 values of that build.
 - The static checks of `posturectl pack lint` are a filter for review, not a sandbox. A pack that passes them still
   runs with full rights. Read the code of every pack you build.

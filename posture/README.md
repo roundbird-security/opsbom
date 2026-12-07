@@ -168,8 +168,8 @@ The baseline ids and the notice depend on the packs built into the checker (`src
 A checker built without pack `kisa-2026` writes no KISA text into `results.json`, `results.csv`, `summary.txt`,
 the log on stderr or the `--help` text, and its file holds the string `KISA` nowhere.
 
-Checkers built from the packs layout of this directory write the fields below. Results of release 1.0.0 do not
-have them. The schema file published with release 1.0.0 forbids fields that it does not define, so it rejects a
+Checkers built from the packs layout of this directory write the fields below. Results of version 1.0.0 do not
+have them. The schema file of version 1.0.0 forbids fields that it does not define, so it rejects a
 result that contains them. Validate a result with `schema/posture-result.schema.json` of the same revision as the
 checker that wrote it.
 
@@ -246,7 +246,7 @@ directory every result shows the title recorded in it. A result whose `pack`, `r
 with one line on stderr, and nothing is written.
 
 The Korean item titles, criteria and notes of `catalog/` and the KISA check sets apply only to results of a
-checker that recorded `tool.build.official: true` and to results of release 1.0.0. They are looked up by pack and
+checker that recorded `tool.build.official: true` and to results of version 1.0.0. They are looked up by pack and
 item id. Any other result shows the title recorded in it (English) and has no criterion, caution or apply impact
 text. An item of another pack or of another build that has the id of an official item gets a row of its own. When
 an id appears in more than one row, the row of the official build keeps the plain id and the other rows are
@@ -261,15 +261,15 @@ What the report shows for packs and builds:
   `--profile`.
 - `findings.csv`: the columns 「프로필」, 「점검 묶음」 and 「참조」 are added when some result has `profiles` (not
   empty), `pack` or `refs`.
-- `report.html` carries the KISA notice when a result belongs to pack `kisa-2026` or comes from release 1.0.0.
+- `report.html` carries the KISA notice when a result belongs to pack `kisa-2026` or comes from version 1.0.0.
   Otherwise it carries a notice without the guide.
 - The sentence on the guide's item codes in `report.html` and the guide reference in `posture.cdx.json` appear
   only when the report has a result of pack `kisa-2026` from a checker that recorded `tool.build.official: true`
-  or a result of release 1.0.0.
+  or a result of version 1.0.0.
 
 `posture.cdx.json` is CycloneDX 1.7. Each check set of the official packs is a `definitions.standards` entry owned
 by RoundBird. It holds the items of results from a checker that recorded `tool.build.official: true` and of
-results of release 1.0.0. The KISA check sets cite the guide as an external reference. Items of other packs, and
+results of version 1.0.0. The KISA check sets cite the guide as an external reference. Items of other packs, and
 items of builds with `tool.build.official: false`, go into one standard `std:pack:<id>` per pack. Its description
 lists each version and sha256 recorded for that pack, and its `version` field is set when there is one version.
 Each host run is an attestation in `declarations`: PASS is a claim with conformance score 1, FAIL a counter-claim
@@ -364,8 +364,16 @@ repository; a test fails when it or a pack directory that is not official is com
 ## Output contract and versioning
 
 - `results.json` carries `"schema": "opsbom-posture/1"`; the contract is `schema/posture-result.schema.json`.
-- The tool version (`tool.version`, `--version`) is the opsbom release version. `posture_check.sh`,
-  `posture_check.ps1` and `posture_report.py` carry the same number.
+- The tool version (`tool.version`, `--version`) is the version of opsbom posture. `posture_check.sh`,
+  `posture_check.ps1` and `posture_report.py` carry the same number. It is not the version of the collectors: a
+  change of the result contract changes it, and a change of the collectors does not. A fix is a patch version, an
+  addition to the contract (a field, a wider pattern) a minor version, and a change that needs a new contract id a
+  major version.
+- Version 1.1.0 adds `tool.build`, `profiles`, `results[].pack` and `results[].refs`. `results[].id` takes the item
+  ids of any pack (`[A-Z][A-Z0-9]*(-[A-Z0-9]+)+`; 1.0.0: one capital letter or `PC`, a hyphen and two digits).
+  `baseline.id` is empty without pack `kisa-2026`, and `baseline.extension` is absent without pack `opsbom-x`. A
+  result of version 1.0.0 is valid under the schema of 1.1.0. The apply risk (`risk`) of U-02, U-12, U-17, U-27,
+  U-55 and U-57 is `M` (1.0.0: `L`), so `--risk low` no longer selects them.
 - Within `opsbom-posture/1`, existing fields keep their name, type and meaning, and the item ids of the official
   packs are not reused for another check. The schema is closed (`additionalProperties: false`): a revision that
   adds a field also changes the schema, and a result is validated with the schema of the revision of the checker

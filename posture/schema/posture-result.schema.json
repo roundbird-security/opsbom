@@ -14,7 +14,7 @@
         "name": { "const": "opsbom-posture" }, "version": { "type": "string" },
         "build": {
           "type": "object", "required": ["official", "packs"], "additionalProperties": false,
-          "description": "the packs the checker was built from (tools/build_posture.py); absent in results of release 1.0.0",
+          "description": "the packs the checker was built from (tools/build_posture.py); absent in results of version 1.0.0",
           "properties": {
             "official": { "type": "boolean", "description": "true only for the checker built in place from packs/official.txt" },
             "packs": {
@@ -80,7 +80,7 @@
     },
     "profiles": {
       "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
-      "description": "--profile / -Profile ids that restricted the run; empty without the option; absent in results of release 1.0.0"
+      "description": "--profile / -Profile ids that restricted the run; empty without the option; absent in results of version 1.0.0"
     },
     "results": {
       "type": "array",
@@ -107,7 +107,7 @@
             "items": { "type": "string", "maxLength": 300 },
             "description": "file metadata, setting names and values, account, group and host names; addresses masked unless keepAddresses; no password hashes, SNMP community strings or credential file contents"
           },
-          "pack": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$", "description": "id of the pack the item comes from; absent in results of release 1.0.0" },
+          "pack": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$", "description": "id of the pack the item comes from; absent in results of version 1.0.0" },
           "refs": {
             "type": "object", "minProperties": 1,
             "propertyNames": { "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },

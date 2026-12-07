@@ -18,16 +18,16 @@ Korean item names, check criteria, notes or apply risk reasons, the category ids
 posture.cdx.json has no standard of the common controls.
 
 The newest run per host key wins. Item texts in Korean come from catalog/ next to this file and are used, together
-with the KISA check sets of BASELINES, only for results of a catalog run (see catalog_run): a result of release
+with the KISA check sets of BASELINES, only for results of a catalog run (see catalog_run): a result of version
 1.0.0, which has no tool.build, or of a checker that recorded tool.build.official true. Items are keyed by pack and
 id, so an item of another pack or of another build that reuses an id gets a row of its own and shows its own title.
-Fields that the checkers write since the first release (profiles, the pack and refs of each result, tool.build)
+Fields that the checkers write since version 1.1.0 (profiles, the pack and refs of each result, tool.build)
 are checked against the patterns of schema/posture-result.schema.json and shown when present: a profile column for
 the hosts, pack and reference columns in findings.csv, a line per item and a list of the packs of every build with
 tool.build.official false in report.html, and hexamind:posture: properties and std:pack: standards in
-posture.cdx.json. For results of release 1.0.0, matrix.csv, findings.csv and posture.cdx.json (apart from its
-serial number and time stamp) are identical to those of the report tool of release 1.0.0; report.html differs
-from it in wording only.
+posture.cdx.json. For results of version 1.0.0, matrix.csv, findings.csv and posture.cdx.json (apart from its
+serial number, time stamp and the version of the report tool) are identical to those of the report tool of version
+1.0.0; report.html differs from it in wording and that version only.
 The output directory is created with mode 700 and the files are owner-only (umask 077): they hold
 host evidence. Text from result files is HTML-escaped, and CSV cells that a spreadsheet would read
 as a formula are prefixed with an apostrophe.
@@ -47,7 +47,7 @@ import re
 import sys
 import uuid
 
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.1.0"
 HERE = pathlib.Path(__file__).resolve().parent
 # labels follow the vocabulary of the guide the checks refer to; the footer states that they are automated check results
 STATUS_KO = {"PASS": "양호", "FAIL": "취약", "MANUAL": "수동 확인", "NA": "해당 없음", "ERROR": "오류"}
@@ -153,7 +153,7 @@ def find_results(paths):
 
 
 def load_patterns():
-    """Patterns and the pack kinds of the fields added after release 1.0.0, read from schema/posture-result.schema.json
+    """Patterns and the pack kinds of the fields added after version 1.0.0, read from schema/posture-result.schema.json
     next to this file, so that the values that reach bom-refs, property names and HTML follow the published contract.
     Exits with one line when the schema cannot be read or lacks one of them."""
     try:
@@ -172,7 +172,7 @@ def load_patterns():
 
 
 def check_run(d, f, pat):
-    """Exit with one line when a result file lacks a field the report reads, or a field added after release 1.0.0
+    """Exit with one line when a result file lacks a field the report reads, or a field added after version 1.0.0
     does not match its schema pattern (pat, from load_patterns; matched against the whole value); summary counts
     become integers."""
     def bad(what):
@@ -246,20 +246,20 @@ def load_runs(files, pat):
 
 
 def build_of(r):
-    """tool.build of run r (checked by check_run), or None for a result of release 1.0.0, which has none."""
+    """tool.build of run r (checked by check_run), or None for a result of version 1.0.0, which has none."""
     return r.get("tool", {}).get("build")
 
 
 def catalog_run(r):
     """True when the catalog texts and the KISA check sets of BASELINES apply to the results of run r: a result of
-    release 1.0.0 (no tool.build) or of a checker that recorded tool.build.official true."""
+    version 1.0.0 (no tool.build) or of a checker that recorded tool.build.official true."""
     b = build_of(r)
     return b is None or b["official"] is True
 
 
 def item_key(r, x):
     """Row key of result x of run r: (pack, item id, catalog_run(r)). A result without a pack field in a catalog run
-    (release 1.0.0 had no such field) takes the official pack of its id prefix."""
+    (version 1.0.0 had no such field) takes the official pack of its id prefix."""
     cat = catalog_run(r)
     pack = x.get("pack")
     if pack is None and cat:
@@ -344,7 +344,7 @@ def write_csv(out, runs, rows, items):
             title = catalog_text(items, m).get("title") or m["title"]
             w.writerow([cell(m["_label"]), cell(SEVERITY_KO.get(m["severity"], m["severity"])), RISK_KO.get(m["risk"], ""), cell(title)]
                        + [STATUS_KO.get(idx.get((h, m["_anchor"]), {}).get("status"), "-") for h in hosts])
-    # columns for fields added after release 1.0.0, only when some result has them
+    # columns for fields added after version 1.0.0, only when some result has them
     extra = [("profiles", "프로필")] if any(r.get("profiles") for r in runs) else []
     extra += [(k, h) for k, h in (("pack", "점검 묶음"), ("refs", "참조")) if any(k in x for r in runs for x in r["results"])]
     with open(out / "findings.csv", "w", encoding="utf-8-sig", errors="replace", newline="") as fh:
@@ -394,8 +394,8 @@ def badge(status):
 
 
 def kisa_parts(runs, rows):
-    """(KISA notice, sentence on the guide's item codes) for report.html: the notice when a run of release 1.0.0 is
-    present or a result belongs to the KISA pack; the sentence when a run of release 1.0.0 is present or a row of
+    """(KISA notice, sentence on the guide's item codes) for report.html: the notice when a run of version 1.0.0 is
+    present or a result belongs to the KISA pack; the sentence when a run of version 1.0.0 is present or a row of
     catalog runs belongs to the KISA pack."""
     v100 = any(build_of(r) is None for r in runs)
     return (v100 or any(m["_pack"] == KISA_PACK for m in rows),
@@ -538,7 +538,7 @@ def write_cdx(out, runs, rows, items, controls):
     """CycloneDX 1.7: baseline and common controls as definitions.standards, host results as declarations.
 
     A BASELINES standard holds the rows of catalog runs of its pack and prefix; it is written when it has such a row,
-    or when a run of release 1.0.0 names it in baseline.id or baseline.extension (the 1.0.0 behaviour). Every other
+    or when a run of version 1.0.0 names it in baseline.id or baseline.extension (the 1.0.0 behaviour). Every other
     row goes into a standard std:pack:<pack> whose description lists each version and sha256 that the runs with
     results in it recorded for that pack in tool.build (version: the single version, when there is one)."""
     used = {v for r in runs if build_of(r) is None for v in (r.get("baseline", {}).get("id"), r.get("baseline", {}).get("extension"))}
@@ -546,7 +546,7 @@ def write_cdx(out, runs, rows, items, controls):
     row = row_of(rows)
 
     def req(m):
-        """Requirement of one item; pack and references (fields added after release 1.0.0) as properties when present."""
+        """Requirement of one item; pack and references (fields added after version 1.0.0) as properties when present."""
         props = [{"name": "hexamind:posture:control", "value": m["control"]},
                  {"name": "hexamind:posture:applyRisk", "value": m["risk"]}]
         if m.get("pack"):
@@ -602,7 +602,7 @@ def write_cdx(out, runs, rows, items, controls):
                                           {"name": "hexamind:posture:checkedAsRoot", "value": str(h["root"]).lower()},
                                           {"name": "hexamind:posture:scanMode", "value": r["run"]["mode"]}]
                            + ([{"name": "hexamind:posture:profiles", "value": ",".join(r["profiles"])}] if r.get("profiles") else [])
-                           # build of the checker (absent in results of release 1.0.0): official flag, version@sha256 per pack
+                           # build of the checker (absent in results of version 1.0.0): official flag, version@sha256 per pack
                            + ([{"name": "hexamind:posture:buildOfficial", "value": str(build_of(r)["official"]).lower()}]
                               + [{"name": f"hexamind:posture:pack:{b['id']}", "value": f"{b['version']}@{b['sha256']}"} for b in build_of(r)["packs"]]
                               if build_of(r) else [])})

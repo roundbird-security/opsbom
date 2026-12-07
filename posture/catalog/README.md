@@ -15,7 +15,7 @@ then the column header of `meta.tsv` (`id`, `severity`, `category`, `policy`, `c
 `title_ko`, `criterion_ko`, `note_ko`, `risk_reason_ko`, `flags`) and one row per item, with `-` for empty flags.
 The files are aggregates for the report. Do not edit them by hand. The report tool uses their texts only for
 results of the official packs `kisa-2026` and `opsbom-x` from a checker that recorded `tool.build.official: true`,
-and for results of release 1.0.0.
+and for results of version 1.0.0.
 
 ## Source and attribution
 

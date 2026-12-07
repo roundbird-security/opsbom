@@ -84,7 +84,7 @@ export LC_ALL=C
 umask 077
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
 
-POSTURE_CHECK_VERSION="1.0.0"
+POSTURE_CHECK_VERSION="1.1.0"
 SCHEMA_ID="opsbom-posture/1"
 
 # die MESSAGE [CODE] - message on stderr, exit CODE (default 2, usage error); log - progress line on stderr
