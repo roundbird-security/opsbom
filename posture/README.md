@@ -61,6 +61,9 @@ checked host needs only the checker file.
   - Linux: owner and account lookups go through the name service of the host (for example SSSD or LDAP). A home
     directory on an automounted network file system is mounted when it is checked.
 - They ask for the lowest CPU priority (Linux: also the lowest I/O priority).
+- Linux: shell options and variables of the caller's environment that change how bash expands words, matches
+  patterns, reads input or finds commands (`SHELLOPTS`, `BASHOPTS`, `POSIXLY_CORRECT`, `GLOBIGNORE`, `TMOUT` and
+  others) are reset when the script starts, and the bash that runs each item does not read `BASH_ENV`.
 - **What the tests show**: in containers of the six Linux images of `tests/run-tests.sh`, `docker diff` shows no
   change outside the output directory (root, `--full`, and a normal user). In one container booted with
   systemd, no unit changed state and no file appeared under `/run` or `/tmp` during a run
@@ -493,7 +496,7 @@ one place and overridden in another after the hardened fixture (`tests/fixtures/
 `tests/expect/effective.expect`, one fresh container per step, nothing changed outside the output directory;
 the steps also place symbolic links in a home directory), broken
 inputs and tools (`tests/fixtures/guards.sh` against `tests/expect/guards.expect`: none of them may give
-`PASS`), the output directory rules (a refused parent, a directory replaced by a symbolic link during the
+`PASS`; in a fresh container, shell options and variables of the caller's environment change no result), the output directory rules (a refused parent, a directory replaced by a symbolic link during the
 run) and `--mask-hostname` without a name lookup. Then, unless `SKIP_HOST=1` is set, the checker runs on the test
 machine itself as the current user (items U-43 and U-52, output in a temporary directory) to show that a service
 process inside a container is not a host service. Last, the report over all collected hosts. With

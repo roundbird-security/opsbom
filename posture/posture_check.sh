@@ -67,6 +67,16 @@
 # Exit: 0 finished (findings do not change the exit code), 2 usage error, 3 output error,
 # 130 interrupted (INT, TERM or HUP)
 # shellcheck disable=SC2046  # pam_files_* return file lists that are split on purpose
+# shell options and variables that the caller's environment can set (SHELLOPTS, BASHOPTS, POSIXLY_CORRECT, GLOBIGNORE,
+# BASH_ENV ...) are reset to the bash defaults this file is written for: they change how words are expanded, patterns
+# matched, input read and commands found, and xtrace would copy values into stderr.log. BASH_ENV and ENV are removed
+# before an item is started, so that the bash of the item sources no file. One shopt per option: bash 4.2 knows them all
+set +o allexport +o errexit +o noglob +o keyword +o monitor +o noclobber +o errtrace +o functrace +o physical \
+  +o pipefail +o posix +o verbose +o xtrace -o braceexpand -o hashall 2>/dev/null
+for _o in dotglob expand_aliases extglob failglob globstar lastpipe nocaseglob nocasematch nullglob xpg_echo; do
+  shopt -u "$_o" 2>/dev/null
+done
+unset BASH_COMPAT BASH_ENV CDPATH ENV EXECIGNORE FUNCNEST GLOBIGNORE GLOBSORT POSIXLY_CORRECT TMOUT 2>/dev/null
 set -u
 # byte-wise text handling (cut -c and tr count bytes), owner-only new files, and system directories
 # ahead of the inherited PATH
@@ -163,8 +173,8 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|AGPL-3.0-only|67|f9d346e43a02f8bd53e0dd3560857fc4b15972c7a5c87634607d67ee798187c1
-opsbom-x|1.0.0|baseline|AGPL-3.0-only|5|7f20a23e7f906c7aff43a59af55abe1dc276da3a33d91ee784890e0b5441e901'
+PACKS='kisa-2026|1.0.0|baseline|AGPL-3.0-only|67|bd079f684b842744467b6bec409556a4fd7c3cc0795dc83dd41a857ce52d0134
+opsbom-x|1.0.0|baseline|AGPL-3.0-only|5|5323ba8302d5f48b510d0e01b697549a2a271cc8693cd8cc971f5897a99408fe'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
 MAPPINGS=''

@@ -4,7 +4,7 @@
 # Test fixture: break an input or a tool on purpose so that the affected items end MANUAL (or FAIL), never PASS
 # (expect/guards.expect). Runs only inside a test container (refuses to run elsewhere: /.dockerenv missing).
 # Usage: guards.sh services|journald|exim|passwd-unreadable|passwd-restore|find-unsupported|find-missing|hostile|
-#   hostname (run as root by tests/run-tests.sh with docker exec; each case is followed by a checker run of its items)
+#   hostname|shell-options (run as root by tests/run-tests.sh with docker exec; each case is followed by a checker run of its items)
 # Exit: 0 applied, 1 refused, 2 unknown case.
 set -u
 [ -f /.dockerenv ] || { echo "refusing: not a test container" >&2; exit 1; }
@@ -71,6 +71,14 @@ case "${1:-}" in
     chmod 755 /usr/local/bin/hostname
     printf '127.0.1.1 %s.posture.test %s\n' "$hn" "$hn" >> /etc/hosts
     mkdir -p "/var/log/$hn.posture.test" && touch "/var/log/$hn.posture.test/a.log" && chown 1500 "/var/log/$hn.posture.test/a.log" ;;
-  *) echo "usage: guards.sh services|journald|exim|passwd-unreadable|passwd-restore|find-unsupported|find-missing|hostile|hostname" >&2; exit 2 ;;
+  shell-options)
+    # U-14 and X-04 under shell options and variables inherited from the caller (one checker run each): a PATH with '.'
+    # in a file that the glob /etc/profile.d/*.sh names, a private key readable by others that the glob ~/.ssh/id_*
+    # names, and a file for BASH_ENV that counts how often a bash sources it
+    printf 'PATH=.:$PATH\n' > /etc/profile.d/zz-dot.sh
+    mkdir -p /home/tester/.ssh && echo key > /home/tester/.ssh/id_ed25519 && chmod 644 /home/tester/.ssh/id_ed25519
+    chown -R tester: /home/tester/.ssh
+    printf 'echo sourced >> /var/tmp/bash-env-count\n' > /var/tmp/bash-env.sh ;;
+  *) echo "usage: guards.sh services|journald|exim|passwd-unreadable|passwd-restore|find-unsupported|find-missing|hostile|hostname|shell-options" >&2; exit 2 ;;
 esac
 exit 0

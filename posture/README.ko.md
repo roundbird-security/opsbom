@@ -78,6 +78,7 @@ if ((Get-FileHash posture_check.ps1 -Algorithm SHA256).Hash -eq $want) {
   - Windows 도메인 가입 호스트에서 SID를 이름으로 변환할 때, 네트워크 공유 경로를 읽을 때
   - Linux에서 SSSD, LDAP 같은 이름 서비스를 조회할 때, 자동 마운트되는 홈 디렉터리를 확인할 때
 - 가장 낮은 CPU 우선순위로 실행합니다(Linux는 입출력 우선순위도 가장 낮게 요청).
+- Linux에서는 실행한 환경에서 물려받은 셸 옵션과 변수 중 bash의 단어 확장, 패턴 비교, 입력 읽기, 명령 찾기를 바꾸는 것(`SHELLOPTS`, `BASHOPTS`, `POSIXLY_CORRECT`, `GLOBIGNORE`, `TMOUT` 등)을 시작할 때 기본값으로 되돌리며, 각 항목을 실행하는 bash는 `BASH_ENV`를 읽지 않습니다.
 - **시험으로 확인한 범위**: Linux 이미지 6종의 컨테이너에서 결과 디렉터리 밖의 변경이 없음을 확인했습니다. Windows 가상 머신에서는 점검 전후의 보안 설정 요약이 같고, NTFS 변경 기록에 결과 디렉터리 밖의 쓰기가 없음을 확인했습니다(Windows와 PowerShell이 스스로 기록하는 캐시와 이벤트 로그는 제외). 실제 운영 서버는 시험 환경보다 변수가 많습니다.
 
 ## 결과에 기록되는 내용

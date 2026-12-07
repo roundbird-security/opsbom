@@ -65,6 +65,16 @@
 # Exit: 0 finished (findings do not change the exit code), 2 usage error, 3 output error,
 # 130 interrupted (INT, TERM or HUP)
 # shellcheck disable=SC2046  # pam_files_* return file lists that are split on purpose
+# shell options and variables that the caller's environment can set (SHELLOPTS, BASHOPTS, POSIXLY_CORRECT, GLOBIGNORE,
+# BASH_ENV ...) are reset to the bash defaults this file is written for: they change how words are expanded, patterns
+# matched, input read and commands found, and xtrace would copy values into stderr.log. BASH_ENV and ENV are removed
+# before an item is started, so that the bash of the item sources no file. One shopt per option: bash 4.2 knows them all
+set +o allexport +o errexit +o noglob +o keyword +o monitor +o noclobber +o errtrace +o functrace +o physical \
+  +o pipefail +o posix +o verbose +o xtrace -o braceexpand -o hashall 2>/dev/null
+for _o in dotglob expand_aliases extglob failglob globstar lastpipe nocaseglob nocasematch nullglob xpg_echo; do
+  shopt -u "$_o" 2>/dev/null
+done
+unset BASH_COMPAT BASH_ENV CDPATH ENV EXECIGNORE FUNCNEST GLOBIGNORE GLOBSORT POSIXLY_CORRECT TMOUT 2>/dev/null
 set -u
 # byte-wise text handling (cut -c and tr count bytes), owner-only new files, and system directories
 # ahead of the inherited PATH

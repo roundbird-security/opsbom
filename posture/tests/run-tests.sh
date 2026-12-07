@@ -25,7 +25,9 @@
 #   no-time-limit   the script piped to bash (no file to re-execute, so no time limit): U-15 U-23 U-25 are MANUAL
 #   guards          fixtures/guards.sh breaks an input or a tool (package lists, journald and its drop-in order, dockerd -H, PAM keyboard-interactive,
 #                   exiqgrep, stat, unreadable /etc/passwd and /etc/group, find without -nouser, no find, hostile
-#                   start-up, sshd and rsyslog files that end MANUAL within the time limit): expect/guards.expect
+#                   start-up, sshd and rsyslog files that end MANUAL within the time limit): expect/guards.expect;
+#                   in a fresh container, shell options and variables of the caller's environment (SHELLOPTS, BASHOPTS,
+#                   GLOBIGNORE, POSIXLY_CORRECT, BASH_ENV) change no result and BASH_ENV is not sourced by the items
 #   output-dir      as root a parent directory writable by another user is refused; an output directory renamed and
 #                   replaced by a symbolic link during the run still receives the results (nothing written through the link)
 #   mask-hostname   --mask-hostname makes no name lookup (hostname -f is not called) and masks names from /etc/hosts
@@ -440,13 +442,14 @@ if r['U-16']['status'] not in ('PASS', 'FAIL'): print(' U-16 is %s, want a resul
   # guards: an input that cannot be read or a tool that is missing gives MANUAL, never PASS
   c="$(new_ctr "$img")"; rc=0; v=""
   gx() { docker exec "$c" bash /opt/fixtures/guards.sh "$1" >"$WORK/fixture.log" 2>&1 || v="$v fixture $1 failed: $(tail -2 "$WORK/fixture.log");"; }
-  grun() { # out user ids
-    docker exec -u "$2" -w / "$c" bash /opt/posture_check.sh -o "$1" --only "$3" >/dev/null 2>"$WORK/log"; fetch "$c" "$1"
-    local o; o="$(python3 -I "$HERE/validate_results.py" "$WORK/out" --catalog "$CATALOG" --only "$3" --family "$fam" --expect "$HERE/expect/guards.expect")" || { rc=1; v="$v$o"$'\n'; }
+  grun() { # out user ids [tag [command ...]] - the command (such as env NAME=VALUE) starts the bash of the checker
+    local out="$1" user="$2" ids="$3" tags="$fam${4:+,$4}" o; shift 3; [ $# -gt 0 ] && shift
+    docker exec -u "$user" -w / "$c" "$@" bash /opt/posture_check.sh -o "$out" --only "$ids" >/dev/null 2>"$WORK/log"; fetch "$c" "$out"
+    o="$(python3 -I "$HERE/validate_results.py" "$WORK/out" --catalog "$CATALOG" --only "$ids" --family "$tags" --expect "$HERE/expect/guards.expect")" || { rc=1; v="$v$o"$'\n'; }
   }
   gx services; grun /g-services root U-45,U-49,U-66,X-02,X-03
   gx journald; grun /g-journald root U-66
-  gx exim; grun /g-exim root U-46,X-04
+  gx exim; grun /g-exim root U-46,X-04 exim
   gx passwd-unreadable; grun /tmp/g-passwd tester U-05,U-06,U-09,U-10,U-11,U-31,U-32,X-01; gx passwd-restore
   gx find-unsupported; grun /g-find1 root U-15,U-23,U-25,U-26,U-67
   gx find-missing; grun /g-find2 root U-15,U-23,U-25,U-26,U-67
@@ -455,6 +458,18 @@ if r['U-16']['status'] not in ('PASS', 'FAIL'): print(' U-16 is %s, want a resul
   grep -q 'time limit of' "$WORK/out/results.json" 2>/dev/null && { rc=1; v="$v hostile inputs reached the time limit;"; }
   [ -z "$v" ] || rc=1
   record "$base guards" "$rc" "$v"; finish "$c" "$rc"
+  # shell options and variables of the caller's environment: one run each, the results stay those of a plain run, and
+  # the bash of the items does not source BASH_ENV (only the bash that the caller starts does)
+  c="$(new_ctr "$img")"; rc=0; v=""; n=0
+  gx shell-options
+  for e in SHELLOPTS=noglob BASHOPTS=failglob BASHOPTS=nullglob:dotglob GLOBIGNORE='id_*' POSIXLY_CORRECT=1 \
+           SHELLOPTS=errexit:pipefail:xtrace BASH_ENV=/var/tmp/bash-env.sh; do
+    n=$((n+1)); grun "/g-env$n" root U-14,X-04 shell-options env "$e"
+  done
+  m="$(docker exec "$c" sh -c 'wc -l < /var/tmp/bash-env-count' 2>/dev/null)"
+  [ "$m" = 1 ] || { rc=1; v="$v BASH_ENV sourced ${m:-0} times (want 1, by the bash that the caller starts);"; }
+  [ -z "$v" ] || rc=1
+  record "$base guards shell-options" "$rc" "$v"; finish "$c" "$rc"
 
   # output-dir: refused parent; a swapped output directory does not redirect the writes
   c="$(new_ctr "$img")"; rc=0; v=""

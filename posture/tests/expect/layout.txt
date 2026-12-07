@@ -84,6 +84,9 @@
 -- hostile
 # hostile: start-up files that source each other, a FIFO, a binary, /proc, a 1 MiB line, an open quote; sshd and rsyslog
 # includes of 70 files (MANUAL within the time limit)
+-- shell-options
+# shell-options (fresh container, tag shell-options): one run per shell option or variable of the caller's environment
+# (SHELLOPTS, BASHOPTS, GLOBIGNORE, POSIXLY_CORRECT, BASH_ENV); a PATH with '.' and a key readable by others stay FAIL
 == harden-user.expect
 # Copyright 2026 RoundBird Inc.
 # SPDX-License-Identifier: AGPL-3.0-only

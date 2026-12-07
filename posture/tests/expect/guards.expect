@@ -11,7 +11,7 @@ X-03 MANUAL
 U-66 MANUAL   # a later journald drop-in sets Storage=volatile
 # exim: exim without exiqgrep, a private key whose mode cannot be read
 U-46 MANUAL
-X-04 MANUAL
+X-04 MANUAL exim
 # passwd-unreadable, non-root run: /etc/passwd and /etc/group not readable
 U-05 MANUAL
 U-06 MANUAL
@@ -32,3 +32,7 @@ U-67 MANUAL
 U-01 MANUAL   # an sshd Include of 70 files is not read
 U-12 MANUAL   # start-up files that are not read as text or nest without end
 U-66 MANUAL   # an rsyslog include of 70 files is not read
+# shell-options (fresh container, tag shell-options): one run per shell option or variable of the caller's environment
+# (SHELLOPTS, BASHOPTS, GLOBIGNORE, POSIXLY_CORRECT, BASH_ENV); a PATH with '.' and a key readable by others stay FAIL
+U-14 FAIL shell-options   # a file that the glob /etc/profile.d/*.sh names, whatever the inherited shell options
+X-04 FAIL shell-options   # a key that a glob of ~/.ssh names, whatever the inherited shell options

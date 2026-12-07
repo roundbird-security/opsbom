@@ -1,5 +1,6 @@
 scenario	status	family	note
-guards/exim	MANUAL	-	-
+guards/exim	MANUAL	exim	-
+guards/shell-options	FAIL	shell-options	a key that a glob of ~/.ssh names, whatever the inherited shell options
 harden-user	MANUAL	-	-
 harden	PASS	-	-
 weak	FAIL	-	-
