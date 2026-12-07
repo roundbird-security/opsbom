@@ -258,7 +258,7 @@ function Test-Case {
         if ($got -ne $Expect[$i]) { $problems += "$($Ports[$i].protocol)/$($Ports[$i].port): expected $($Expect[$i]), got $got" }
     }
     if ($Fw -and $res.fw -ne $Fw) { $problems += "firewallEnabled: expected $Fw, got $($res.fw)" }
-    if ($Warn -and @($res.warnings | Where-Object { $_ -match $Warn }).Count -eq 0) { $problems += "no warning matching /$Warn/ (got: $($res.warnings -join ' | '))" }
+    if ($Warn -and @($res.warnings | Where-Object { $_ -cmatch $Warn }).Count -eq 0) { $problems += "no warning matching /$Warn/ (got: $($res.warnings -join ' | '))" }
     if ($NoWarn -and $res.warnings.Count -gt 0) { $problems += "unexpected warning: $($res.warnings -join ' | ')" }
     if ($problems.Count -gt 0) { $script:Failed++; Write-Host "FAIL  $Name"; foreach ($p in $problems) { Write-Host "        $p" } }
 }
@@ -402,7 +402,7 @@ Test-Case 'limit: more than 5000 enabled inbound rules' (New-Fx $many $appProcs)
 Test-Case 'failure: not elevated, profiles not readable' (New-Fx $oneRule $appProcs @{ Throw = @{ 'Get-NetFirewallProfile' = 'Cannot connect to CIM server. Access denied' } }) @((Tcp 8080 100), (Udp 53 100)) @($NOPRIV, $UDPV) -Fw 'unknown' -Warn 'Access denied'
 Test-Case 'failure: rules not readable' (New-Fx $oneRule $appProcs @{ Throw = @{ 'Get-NetFirewallRule' = 'Access denied' } }) $two @($NOPRIV, $NOPRIV) -Fw 'true'
 Test-Case 'failure: one filter kind not readable' (New-Fx $oneRule $appProcs @{ Throw = @{ 'Get-NetFirewallSecurityFilter' = 'Access denied' } }) $two @($NOPRIV, $NOPRIV) -Fw 'true'
-Test-Case 'failure: exception while rules are classified (port number out of range)' (New-Fx @(@{ LocalPort = @('8080') }, @{ LocalPort = @('99999999999') }) $appProcs) @((Tcp 8080 100), (Tcp 9999 100), (Udp 53 100)) @($NOPRIV, $NOPRIV, $UDPV) -Fw 'true' -Warn '^Firewall rules not evaluated'
+Test-Case 'failure: exception while rules are classified (port number out of range)' (New-Fx @(@{ LocalPort = @('8080') }, @{ LocalPort = @('99999999999') }) $appProcs) @((Tcp 8080 100), (Tcp 9999 100), (Udp 53 100)) @($NOPRIV, $NOPRIV, $UDPV) -Fw 'true' -Warn '^firewall rules not evaluated'
 Test-Case 'failure: exception while one port is evaluated' (New-Fx $oneRule $appProcs) @((Tcp 8080 100), (Tcp 9999 @('not-a-pid')), (Tcp 7777 100), (Udp 53 100)) @($NOPRIV, $NOPRIV, $NOPRIV, $UDPV) -Warn '^inbound allowance of a port not evaluated'
 
 # ---------------------------------------------------------------- options checked before collection, help, piped runs
