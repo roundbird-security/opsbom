@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-06: members of the local Administrators group (by SID)
 function c_W_06 {
     $m = GroupMembers $SID_ADMINS

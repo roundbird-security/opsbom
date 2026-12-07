@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-14: PATH, setenv PATH and set path in system-wide start-up files and in the start-up files of root and
 # regular login accounts (read with read_own: a file of root or the account only, no link followed)
 c_U-14() {

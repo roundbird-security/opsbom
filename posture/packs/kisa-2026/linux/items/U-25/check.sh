@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-25: filesystem walk for world-writable regular files
 c_U-25() {
   ev "$(scan_scope)"

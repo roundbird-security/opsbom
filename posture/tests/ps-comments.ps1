@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # opsbom posture tests: prints, as one JSON array, the start offsets of the comments that the PowerShell tokenizer
 # finds in each text of a table (tests/data/ps-comments.json), also the comments inside the subexpressions of

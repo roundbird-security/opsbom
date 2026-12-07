@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-67: owner and mode of the files in /var/log, two levels deep. /var/log/wtmp, btmp and lastlog, and the rotated
 # copies of wtmp and btmp there (.N or -YYYYMMDD, optionally .gz, .xz, .bz2 or .zst), may also be writable by the
 # group when that group is utmp (login programs write them through that group); 664 at most and without an access ACL

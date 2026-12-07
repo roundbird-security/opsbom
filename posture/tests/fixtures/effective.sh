@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Test fixture: after fixtures/harden.sh, write a value in one place that another place overrides or narrows, or in a
 # place that the installed library may not read, so that the effective setting no longer matches the item while the
 # place the checker used to read still does (expect/effective.expect). Runs only inside a test container (refuses to

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # PC-13: signature state of the products in Security Center, else Defender status
 function c_PC_13 {
     $p = AvProducts

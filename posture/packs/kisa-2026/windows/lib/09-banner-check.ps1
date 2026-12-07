@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # BannerCheck (W-57) - LegalNoticeCaption and LegalNoticeText under Policies\System, else under Winlogon (only
 # whether they are set, and the text length, are recorded)
 function BannerCheck {

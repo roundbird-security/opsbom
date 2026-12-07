@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-43: Everyone entries on System32\config, System32\LogFiles and winevt\Logs (below them with -Full)
 function c_W_43 {
     $dirs = @((Join-Path $env:SystemRoot 'System32\config'), (Join-Path $env:SystemRoot 'System32\LogFiles'), (Join-Path $env:SystemRoot 'System32\winevt\Logs')) | Where-Object { Test-Path -LiteralPath $_ }

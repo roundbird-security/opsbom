@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-35: system data sources under ODBC Data Sources (64-bit and 32-bit registry views)
 function c_W_35 {
     $names = @()

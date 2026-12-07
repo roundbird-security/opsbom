@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-01: sshd PermitRootLogin (sshd_opt) and in Match blocks that can apply to root (sshd_match_lines,
 # sshd_match_root); Telnet state, /etc/securetty and pam_securetty in /etc/pam.d/login
 c_U-01() {

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-29: SNMP service state and the number of community strings (names not recorded)
 function c_W_29 {
     ev (SvcText 'SNMP')

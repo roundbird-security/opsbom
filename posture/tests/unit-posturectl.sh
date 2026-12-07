@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Unit cases for tools/posturectl.py (pack list, add, remove, verify, lint, build, new). Each case says what a
 # change to the tool would make it fail:
 #   guard     this tree has no packs.lock and no pack directory other than those of packs/official.txt (fails in CI,
@@ -102,20 +102,20 @@ done
 # cycle
 copy c
 out="$(ctl c pack add "$TP" 2>&1)"; rc=$?
-[ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '^added tst-example 0.1.0 (advisory, Apache-2.0)' && printf '%s\n' "$out" | grep -q 'runs as root' ||
+[ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '^added tst-example 0.1.0 (advisory, AGPL-3.0-only)' && printf '%s\n' "$out" | grep -q 'runs as root' ||
   bad "cycle: pack add: exit $rc [$out]"
 D="$WORK/c/posture/packs/tst-example"
 digest="$(cd "$D" && find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
 row="$(grep -v '^#' "$WORK/c/posture/packs.lock" | sed -n 2p)"
 # the lock records the source directory with symbolic links resolved
 TPR="$(cd "$TP" && pwd -P)"
-[ "$row" = "$(printf 'tst-example\t0.1.0\tadvisory\tApache-2.0\t%s\t-\t%s' "$TPR" "$digest")" ] || bad "cycle: packs.lock row [$row]"
+[ "$row" = "$(printf 'tst-example\t0.1.0\tadvisory\tAGPL-3.0-only\t%s\t-\t%s' "$TPR" "$digest")" ] || bad "cycle: packs.lock row [$row]"
 [ "$(ctl c pack list | awk -F'\t' '$1 == "tst-example" { print $5, $6, $7, $8 }')" = "1 0 $digest $TPR" ] || bad "cycle: pack list [$(ctl c pack list)]"
 [ "$(ctl c pack list | awk -F'\t' '$1 == "kisa-2026" { print $8 }')" = official ] || bad "cycle: pack list does not mark kisa-2026 official"
 out="$(ctl c pack verify 2>&1)" || bad "cycle: pack verify after add: $out"
 if ctl c build --out-dir "$WORK/c-out" >/dev/null 2>&1; then
   C="$WORK/c-out/posture_check.sh"
-  bash "$C" --list-packs | grep -qx "$(printf 'tst-example\t0.1.0\tadvisory\tApache-2.0\t1\t%s' "$digest")" || bad "cycle: --list-packs lacks tst-example"
+  bash "$C" --list-packs | grep -qx "$(printf 'tst-example\t0.1.0\tadvisory\tAGPL-3.0-only\t1\t%s' "$digest")" || bad "cycle: --list-packs lacks tst-example"
   [ "$(bash "$C" --list-packs | cut -f1 | paste -sd, -)" = "kisa-2026,opsbom-x,tst-example" ] || bad "cycle: default build packs are not official then added"
   bash "$C" --list-profiles | grep -qx "$(printf 'tst-example\ttst-example\t1')" || bad "cycle: --list-profiles lacks tst-example"
   bash "$C" --list | grep -q '^TST-2026-0001	' || bad "cycle: --list lacks TST-2026-0001"
@@ -208,10 +208,10 @@ out="$(ctl n new pack kisa-extra --kind baseline --license MIT --dir "$N" 2>&1)"
 # lint-*: base pack = tst-example plus a Windows item; every case copies it and makes one change
 B="$WORK/lintbase/tst-example"
 mkdir -p "$WORK/lintbase"; cp -R "$TP" "$B"; mkdir -p "$B/windows/items/TST-2026-0002"
-printf '# Copyright 2026 RoundBird Inc.\n# SPDX-License-Identifier: Apache-2.0\n# Fragments of the lint base pack.\nitems/TST-2026-0002\n' > "$B/windows/order.txt"
+printf '# Copyright 2026 RoundBird Inc.\n# SPDX-License-Identifier: AGPL-3.0-only\n# Fragments of the lint base pack.\nitems/TST-2026-0002\n' > "$B/windows/order.txt"
 cat > "$B/windows/items/TST-2026-0002/check.ps1" <<'EOF'
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # TST-2026-0002: test item of the lint base pack; reads one registry value.
 function c_TST_2026_0002 {
     $v = RegGet 'HKLM:\SOFTWARE\Example' 'Value'
@@ -303,10 +303,10 @@ LINT_EDIT="printf 'x\\r\\n' >> $W"; lint_case file-ps1 - ''
 LINT_EDIT='ln -s ../order.txt linux/items/TST-2026-0001/link'; lint_case file-type - ''
 LINT_EDIT='mkfifo linux/items/TST-2026-0001/fifo'; lint_case file-type - ''
 LINT_EDIT='head -c 70000 /dev/zero | tr "\000" "#" > linux/items/TST-2026-0001/notes.txt'; lint_case file-size - ''
-LINT_EDIT='sed -i "2s/Apache-2.0/MIT/" '"$L"; lint_case file-header - ''
+LINT_EDIT='sed -i "2s/AGPL-3.0-only/MIT/" '"$L"; lint_case file-header - ''
 LINT_EDIT='sed -i "s/^id\ttst-example$/id\tother-id/" pack.tsv'; lint_case manifest-id - ''
 LINT_EDIT='sed -i "s/^kind\tadvisory$/kind\tscanner/" pack.tsv'; lint_case manifest-kind - ''
-LINT_EDIT='sed -i "s/^license\tApache-2.0$/license\tNONE/; s/Identifier: Apache-2.0/Identifier: NONE/" pack.tsv '"$L $W"; lint_case manifest-license - ''
+LINT_EDIT='sed -i "s/^license\tAGPL-3.0-only$/license\tNONE/; s/Identifier: AGPL-3.0-only/Identifier: NONE/" pack.tsv '"$L $W"; lint_case manifest-license - ''
 LINT_EDIT='sed -i "s/^source\t.*/source\t-/" pack.tsv'; lint_case manifest-source - ''
 LINT_EDIT='sed -i "s/^description\t/description\tSee the CIS Benchmark. /" pack.tsv'; lint_case wording-cis - ''
 LINT_EDIT='sed -i "s/^name\t.*/name\tchecks by cisecurity/" pack.tsv'; lint_case wording-cis - ''

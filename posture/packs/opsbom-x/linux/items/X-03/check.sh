@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # X-03: sshd PasswordAuthentication, PermitEmptyPasswords, KbdInteractiveAuthentication (or
 # ChallengeResponseAuthentication) and UsePAM (sshd_opt), and the Match blocks that set the first three for some
 # connection (sshd_match_lines, sshd_match_any): sshd -T without a connection reads no Match block, and fails on a

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-24: owner and mode of environment files (.profile, .bashrc, .netrc and others) in each home directory of
 # /etc/passwd. A symbolic link is not followed and not judged: root would report a file that the account cannot read
 c_U-24() {

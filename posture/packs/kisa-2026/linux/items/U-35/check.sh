@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-35: vsftpd anonymous_enable, proftpd <Anonymous>, anonymous and ftp accounts in /etc/passwd, Samba guest
 # settings in smb.conf, anonuid and anongid in /etc/exports
 c_U-35() {

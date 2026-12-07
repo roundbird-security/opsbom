@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # PC-14: real-time protection of the products in Security Center, else of Defender
 function c_PC_14 {
     $p = AvProducts

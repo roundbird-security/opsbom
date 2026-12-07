@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-60: RequireSignOrSeal, SealSecureChannel and SignSecureChannel under Netlogon\Parameters
 function c_W_60 {
     $p = 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\Parameters'

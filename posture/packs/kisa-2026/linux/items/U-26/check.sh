@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-26: walk of /dev for regular files (shm, mqueue, hugepages and pts are not walked)
 c_U-26() {
   scan_unusable && return

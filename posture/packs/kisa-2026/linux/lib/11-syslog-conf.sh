@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Configuration of rsyslog and syslog-ng as the daemons read it (U-66): only the files that the main file includes.
 
 # rs_stream FILE - the statements of FILE and of the files that its $IncludeConfig and include(file=...) statements

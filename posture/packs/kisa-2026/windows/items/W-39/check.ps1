@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-39: Defender signature age, else the signature state of the products in Security Center
 function c_W_39 {
     $d = DefenderStatus

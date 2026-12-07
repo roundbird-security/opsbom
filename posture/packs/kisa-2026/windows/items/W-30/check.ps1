@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-30: names of the SNMP community strings under ValidCommunities (only counts are recorded)
 function c_W_30 {
     if (-not (SvcRunning 'SNMP')) { res 'NA' 'The SNMP service is not running'; return }

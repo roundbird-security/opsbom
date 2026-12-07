@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-42: MaxSize (policy, else the EventLog service key) and Retention of the Application, Security and System logs
 function c_W_42 {
     $bad = @(); $unk = @()

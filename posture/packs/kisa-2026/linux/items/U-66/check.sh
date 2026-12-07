@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-66: syslog processes and units; rsyslog and syslog-ng rules (redacted) of the files that the main file includes
 # (rs_stream, ng_files) and whether a rule logs authentication messages (rs_auth, ng_auth); journald Storage=
 c_U-66() {

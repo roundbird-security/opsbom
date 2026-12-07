@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # opsbom posture tests: test helper for the Windows test VM (Windows PowerShell 5.1, elevated). Lists the file
 # system changes on the system volume between two points, from the NTFS change journal (read with fsutil).

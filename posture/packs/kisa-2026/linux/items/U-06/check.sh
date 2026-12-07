@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-06: pam_wheel in /etc/pam.d/su (pam_lines); mode and group of the su binary; regular login accounts in /etc/passwd
 c_U-06() {
   local su; su="$(command -v su || echo /bin/su)"

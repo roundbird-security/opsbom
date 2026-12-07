@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Windows VM test suite for posture_check.ps1. Every scenario group runs in a fresh copy-on-write VM
 # (tests/win/vm.sh) started from a read-only base image, so groups never see each other's changes.
 #   unit             tests/win/unit.sh (PowerShell container): parse, encoding, options, masking, write guard

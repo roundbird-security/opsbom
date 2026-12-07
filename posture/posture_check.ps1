@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # opsbom posture check (Windows): read-only Windows configuration check, written with reference to
 # the KISA guide. Not issued, reviewed or endorsed by KISA or any authority; a result is not a
@@ -169,7 +169,7 @@ PC-17|H|security|1|MEDIA|L|kisa-2026|win-pc|Removable media autorun protection
 PC-18|M|security|0|AUTH-REMOTE-ADMIN|M|kisa-2026|win-pc|Disallow Remote Assistance
 '@
 $PACKS = @'
-kisa-2026|1.0.0|baseline|Apache-2.0|82|96bf4882fc167dd901cf8aa9aadad48f0f0c533f2a6380906ea9febfaf171ca0
+kisa-2026|1.0.0|baseline|AGPL-3.0-only|82|f9d346e43a02f8bd53e0dd3560857fc4b15972c7a5c87634607d67ee798187c1
 '@
 $PROFILES = @'
 kisa-2026-pc|kisa-2026|PC-01,PC-02,PC-03,PC-04,PC-05,PC-06,PC-07,PC-08,PC-09,PC-10,PC-11,PC-12,PC-13,PC-14,PC-15,PC-16,PC-17,PC-18

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-64: /etc/os-release against EOS_TABLE, Ubuntu Pro status, kernels in /boot, the reboot-required flag;
 # Debian family: package list age, apt history, unattended-upgrades and the apt simulation; rpm: last install
 c_U-64() {

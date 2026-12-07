@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-24: allowUnlisted of the FTP IP restrictions, global and per site (IIS configuration)
 function c_W_24 {
     $st = FtpState

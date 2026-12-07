@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Unit cases for tools/build_posture.py (which assembles the two checkers from src/ and packs/ and generates the
 # catalog and expect files) and for the pack features of the checkers (profiles, pack list, flags, result fields):
 #   tree      --check of build_posture.py and build_catalog.py passes on this tree (fails when a checker, catalog or
@@ -102,7 +102,7 @@ cp "$WORK/stale/posture/posture_check.ps1" "$WORK/old.ps1"
 build stale >/dev/null 2>&1 && build stale --check >/dev/null 2>&1 || bad "stale: a build does not make the copy current"
 grep -q '^# U-01;' "$WORK/stale/posture/posture_check.sh" || bad "stale: the rebuilt checker lacks the changed fragment"
 [ "$(diff "$WORK/old.ps1" "$WORK/stale/posture/posture_check.ps1" | grep -c '^[<>]')" = 2 ] &&
-  diff "$WORK/old.ps1" "$WORK/stale/posture/posture_check.ps1" | grep -q '^> kisa-2026|1.0.0|baseline|Apache-2.0|82|' ||
+  diff "$WORK/old.ps1" "$WORK/stale/posture/posture_check.ps1" | grep -q '^> kisa-2026|1.0.0|baseline|AGPL-3.0-only|82|' ||
   bad "stale: a Linux fragment changed more of the Windows checker than the pack digest"
 flip "$WORK/stale/posture/packs/kisa-2026/windows/items/W-01/check.ps1" '# W-01'
 build stale --check 2>&1 | grep -q '^FAIL posture_check.ps1: ' || bad "stale: a Windows item byte does not make posture_check.ps1 stale"
@@ -282,10 +282,10 @@ out="$(bash "$C" -o "$WORK/prof-esc" --profile "$(printf 'a\033[31mb\302\233')" 
   bad "profiles: an unknown profile with control characters: exit $rc, output [$(printf '%s' "$out" | od -c | head -n 3)]"
 
 # lists
-want="$(printf 'kisa-2026\t1.0.0\tbaseline\tApache-2.0\t67\t%s\nopsbom-x\t1.0.0\tbaseline\tApache-2.0\t5\t%s' "$(digest "$ROOT/packs/kisa-2026")" "$(digest "$ROOT/packs/opsbom-x")")"
+want="$(printf 'kisa-2026\t1.0.0\tbaseline\tAGPL-3.0-only\t67\t%s\nopsbom-x\t1.0.0\tbaseline\tAGPL-3.0-only\t5\t%s' "$(digest "$ROOT/packs/kisa-2026")" "$(digest "$ROOT/packs/opsbom-x")")"
 [ "$(bash "$C" --list-packs)" = "$want" ] || bad "lists: --list-packs [$(bash "$C" --list-packs)] (want [$want])"
 [ "$(bash "$C" --list-profiles)" = "$(printf 'kisa-2026-unix\tkisa-2026\t67\nopsbom-x\topsbom-x\t5')" ] || bad "lists: --list-profiles [$(bash "$C" --list-profiles)]"
-grep -qF "kisa-2026|1.0.0|baseline|Apache-2.0|82|$(digest "$ROOT/packs/kisa-2026")" "$ROOT/posture_check.ps1" || bad "lists: the Windows checker lacks the kisa-2026 pack row with 82 items"
+grep -qF "kisa-2026|1.0.0|baseline|AGPL-3.0-only|82|$(digest "$ROOT/packs/kisa-2026")" "$ROOT/posture_check.ps1" || bad "lists: the Windows checker lacks the kisa-2026 pack row with 82 items"
 
 # flags: ids of the CATALOG rows of a checker that carry FLAG (field 8)
 flagged() { awk -v f="$2" '/^# BEGIN CATALOG/ { on = 1; next } /^# END CATALOG/ { on = 0 } on { sub(/^(CATALOG=.|\$CATALOG = @.)/, "") }

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-48: postfix disable_vrfy_command of every smtpd service, master.cf -o overrides included (pf_smtpd); sendmail
 # PrivacyOptions in sendmail.cf
 c_U-48() {

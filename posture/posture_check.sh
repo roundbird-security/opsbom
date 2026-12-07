@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # opsbom posture check for Linux (posture_check.sh)
 # Read-only Linux configuration check, written with reference to the KISA guide
 # (KISA 상세가이드를 참고한 자동 점검 스크립트). Not issued, reviewed or endorsed by KISA or any
@@ -163,8 +163,8 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|Apache-2.0|67|96bf4882fc167dd901cf8aa9aadad48f0f0c533f2a6380906ea9febfaf171ca0
-opsbom-x|1.0.0|baseline|Apache-2.0|5|6fc70e0298aa7df660b2586eb3248f3901a121ec49b463739cdd905d3963458d'
+PACKS='kisa-2026|1.0.0|baseline|AGPL-3.0-only|67|f9d346e43a02f8bd53e0dd3560857fc4b15972c7a5c87634607d67ee798187c1
+opsbom-x|1.0.0|baseline|AGPL-3.0-only|5|7f20a23e7f906c7aff43a59af55abe1dc276da3a33d91ee784890e0b5441e901'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
 MAPPINGS=''

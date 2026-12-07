@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-21: owner and mode of the rsyslog, syslog and syslog-ng configuration files
 c_U-21() {
   local bad=0 seen=0 f

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-37: scheduled tasks outside \Microsoft\ with state and program path (WMI; the arguments are not recorded)
 function c_W_37 {
     try { $t = @(Get-CimInstance -Namespace 'root/Microsoft/Windows/TaskScheduler' -ClassName MSFT_ScheduledTask -ErrorAction Stop) } catch { res 'MANUAL' 'Scheduled tasks are not readable'; return }

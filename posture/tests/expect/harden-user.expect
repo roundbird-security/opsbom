@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # id status [family] - status of a non-root run (user tester) after fixtures/harden.sh, where the root run gives PASS:
 # items that read other accounts' files, root-only spools, walk the filesystem or read an unreadable service
 # configuration end MANUAL without root

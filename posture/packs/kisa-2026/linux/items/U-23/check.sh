@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-23: filesystem walk for SUID and SGID files; owning package of the first 150 (dpkg-query or rpm)
 c_U-23() {
   ev "$(scan_scope)"

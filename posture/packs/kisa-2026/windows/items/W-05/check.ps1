@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-05: ClearTextPassword from the security policy export
 function c_W_05 {
     if (NeedSecPol) { return }

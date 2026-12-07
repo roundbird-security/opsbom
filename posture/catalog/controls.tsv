@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Platform-neutral controls shared by the Unix, Windows and network-device catalogs.
 # default_risk: operational impact of applying the control (L low, M medium, H high), decided by the rule in
 # catalog/README.md. An item may differ from its control's default; the item row then explains why.

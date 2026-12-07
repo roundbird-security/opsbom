@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-40: settings of the AUDIT_REQUIRED subcategories from the audit policy backup
 function c_W_40 {
     if (-not $FACTS.AuditOk) { if (NeedElevated) { return }; res 'MANUAL' ('The audit policy is not readable: ' + $FACTS.AuditError); return }

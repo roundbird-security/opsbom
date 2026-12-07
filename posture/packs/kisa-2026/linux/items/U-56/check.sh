@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-56: owner and mode of the ftpusers and user_list files; vsftpd tcp_wrappers and userlist options with
 # hosts.allow; proftpd Allow and Deny rules
 c_U-56() {

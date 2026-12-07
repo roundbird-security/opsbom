@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ---------------------------------------------------------------- output
 # jstr escapes backslash, quote, tab and newline only; ev, run_item and the main section remove the other
 # control characters from the values they pass

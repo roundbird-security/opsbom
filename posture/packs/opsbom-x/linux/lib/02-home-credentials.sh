@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # x04_file DIR NAME UID - one X-04 record for the file NAME of the working directory (DIR names it in the evidence),
 # from one lstat (stat without -L: a link is reported as a link, never followed): "B<TAB>EVIDENCE" readable by group or
 # others, "U<TAB>EVIDENCE" mode not read, "L<TAB>EVIDENCE" a symbolic link, "C<TAB>PATH" a .pem readable by others that

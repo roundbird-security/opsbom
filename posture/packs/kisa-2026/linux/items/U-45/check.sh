@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-45: mail service package version; pending security updates in the apt simulation (Debian family)
 c_U-45() {
   local m; m="$(mta)"

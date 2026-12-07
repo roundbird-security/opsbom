@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copyright 2026 RoundBird Inc. SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 RoundBird Inc. SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Test-only unattended install for the posture Windows VMs (tests/win/build-base.sh fills the @...@ fields).
      UEFI disk layout, one local administrator "posture", first logon runs posture-setup.ps1 from the seed CD. -->
 <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">

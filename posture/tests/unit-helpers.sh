@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Unit cases for helper functions of posture_check.sh, taken from the checker and run here on sample input:
 # container cgroups, port owners and unlisted owners, bounded glob expansion, sshd Include order and its bounds, sshd
 # Match blocks and their criteria for root (sshd patterns), redaction of logging rules, conf() on FIFOs and large

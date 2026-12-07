@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # last day of security updates available without a paid subscription: os_id version YYYY-MM-DD (as of 2026-10)
 # Ubuntu standard support (ESM needs Ubuntu Pro), Debian LTS (same archive, no subscription),
 # RHEL and rebuilds maintenance support (ELS excluded), Amazon Linux end of support

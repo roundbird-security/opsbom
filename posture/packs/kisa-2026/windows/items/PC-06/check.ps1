@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # PC-06: installed programs by display name or publisher (Uninstall keys of the machine, the 32-bit view and the
 # loaded user hives), app packages of the current user, the Windows Messenger service and its PreventRun policy
 function c_PC_06 {

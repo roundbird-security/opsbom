@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-32: home directory of each login account in /etc/passwd
 c_U-32() {
   need_file /etc/passwd || return

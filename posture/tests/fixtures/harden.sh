@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Test fixture: configure a throwaway container so that the targeted items turn PASS.
 # Runs only inside a test container (refuses to run elsewhere: /.dockerenv missing). Not a hardening guide for
 # real hosts. Run as root by tests/run-tests.sh with docker exec; the comment of each block names the items it

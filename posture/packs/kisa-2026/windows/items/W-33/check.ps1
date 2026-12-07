@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-33: Server and X-Powered-By headers in the IIS configuration, the FTP banner of each site, the SMTP service
 function c_W_33 {
     $f = @(); $manual = @(); $any = $false

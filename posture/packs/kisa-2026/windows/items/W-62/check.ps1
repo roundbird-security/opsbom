@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-62: Run and RunOnce keys (machine, 32-bit view, loaded user hives) and the Startup folders of the machine
 # and the current user; the program path is recorded, the arguments are not
 function c_W_62 {

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-03: deny= of pam_faillock, pam_tally2 or pam_tally in the auth stack, else faillock.conf
 c_U-03() {
   local l deny="" f

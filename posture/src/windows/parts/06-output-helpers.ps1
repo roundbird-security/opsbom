@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ---------------------------------------------------------------- output helpers (the only writers)
 # tests/win/unit.ps1 checks statically that every command or method that can write is inside these functions.
 # Write-OutFile PATH TEXT - UTF-8 without BOM (in Windows PowerShell 5.1, Out-File writes UTF-16 and

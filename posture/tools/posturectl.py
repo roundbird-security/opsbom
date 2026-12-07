@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 """Manage the packs of the posture checkers on a build machine: list, add, remove, verify and lint packs, build a
 checker from a pack selection, and create a new pack or item. Python 3 standard library and the git program (only
 for "pack add" from a git URL). Never needed on a checked host: the checkers carry their packs inside.
@@ -1606,7 +1606,7 @@ def cmd_new_item(args):
         raise Fail(f"give --profile (profiles of pack {pid}: {names})")
     ext = EXT[args.platform]
     publisher, license_id = info.get("publisher", ""), info.get("license", "")
-    header = (bp.HEADER if (publisher, license_id) == ("RoundBird Inc.", "Apache-2.0")
+    header = (bp.HEADER if (publisher, license_id) == ("RoundBird Inc.", "AGPL-3.0-only")
               else f"# Copyright {datetime.date.today().year} {publisher}\n# SPDX-License-Identifier: {license_id}\n")
     if ext == "ps1" and not header.isascii():
         raise Fail("the publisher in pack.tsv is not ASCII; .ps1 fragments are ASCII only")

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # PC-10: installed updates and the automatic update policy
 function c_PC_10 {
     HotfixEvidence

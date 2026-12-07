@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-36: MaxIdleTime of Remote Desktop (policy key, else RDP-Tcp when fInheritMaxIdleTime is 0)
 function c_W_36 {
     if (-not (RdpEnabled)) { res 'NA' 'Remote Desktop is not enabled'; return }

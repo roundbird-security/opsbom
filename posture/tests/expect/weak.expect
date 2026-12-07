@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # id status [family] - status after fixtures/weak.sh; family limits the line to debian or rhel images
 U-01 FAIL
 U-02 FAIL

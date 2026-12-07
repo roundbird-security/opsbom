@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ---------------------------------------------------------------- item runner
 # New-ItemRunspace - runspace with the library functions (LibFunctions) and the script-level variables that items
 # read: the core ones listed here and PACK_VARIABLES (the vars.txt names of the packs, generated). A variable missing

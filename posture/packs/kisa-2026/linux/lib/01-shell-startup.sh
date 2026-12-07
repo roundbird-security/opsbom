@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Statements of the system-wide bash start-up files in the order bash reads them (U-12 TMOUT, U-30 umask). The files
 # are read as text; nothing is sourced or run.
 #

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # TimeSyncCheck (W-41) - W32Time Type and NtpServer (policy key first) and the W32Time service
 function TimeSyncCheck {
     $p = 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters'

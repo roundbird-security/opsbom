@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-12: TMOUT that an interactive bash login shell ends with: /etc/environment (pam_env), then /etc/profile and the
 # files it sources, then /etc/bashrc (sh_startup); readonly honoured; root's own files as evidence. Statements that
 # only interactive non-login shells run are evidence, not counted: the item is the idle timeout of the login session.

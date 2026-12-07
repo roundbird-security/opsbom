@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-54: vsftpd ssl_enable; proftpd TLSEngine and TLSRequired
 c_U-54() {
   if vsftpd_on; then local s; s="$(vs_opt ssl_enable)"; ev "vsftpd ssl_enable=${s:-NO}"

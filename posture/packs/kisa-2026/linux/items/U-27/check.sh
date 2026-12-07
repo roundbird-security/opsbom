@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-27: owner, mode and '+' entries of /etc/hosts.equiv and each account's .rhosts (read with read_own: a file of root
 # or the account only, no link followed; owner and mode of a .rhosts are read from the path itself, so that a link
 # swapped in after the check reports the link, not its target); r-service state

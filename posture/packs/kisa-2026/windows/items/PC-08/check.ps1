@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # PC-08: entries of the Windows Boot Manager display order, from the BCD store that Windows keeps loaded as
 # HKLM\BCD00000000 (no hive is loaded); elevated only
 function c_PC_08 {

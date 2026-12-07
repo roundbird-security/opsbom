@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-53: vsftpd banner: the file of banner_file when it is set (it replaces ftpd_banner), else ftpd_banner; proftpd
 # ServerIdent
 c_U-53() {

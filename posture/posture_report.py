@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 """Combine posture_check.sh / posture_check.ps1 results from many hosts into one report.
 
 Usage: python3 posture_report.py RESULTS... [-o OUT_DIR] [--title TEXT] [--cdx]

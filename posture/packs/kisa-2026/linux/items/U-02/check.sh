@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-02: password stack of each PAM file, its lines assembled as Linux-PAM assembles them (pam_lines: a backslash at
 # the end continues a line) and split into words as Linux-PAM splits them (pam_pw_stack: bracketed words); pam_pwquality
 # or pam_cracklib, judged per file, with its control and the later modules that could set a password it rejects

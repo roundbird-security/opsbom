@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-23: SMB null session values, anonymous authentication of each FTP site, NFS and WDS (TFTP) services
 function c_W_23 {
     $f = @()

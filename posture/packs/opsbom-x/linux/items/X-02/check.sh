@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # X-02: dockerd command line from the process snapshot, hosts and tlsverify in /etc/docker/daemon.json, tcp/2375
 c_X-02() {
   local exposed="" unread="" tls="" dj=/etc/docker/daemon.json h

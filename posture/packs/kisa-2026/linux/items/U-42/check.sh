@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-42: legacy RPC daemons, rpcbind and rpc.statd; NFS server state and NFS mounts in /proc/mounts
 c_U-42() {
   local legacy="rpc.cmsd rpc.ttdbserverd sadmind rpc.rusersd rpc.walld rpc.sprayd rpc.rstatd rpc.nisd rpc.rexd rpc.pcnfsd rpc.ypupdated rpc.rquotad kcms_server cachefsd"

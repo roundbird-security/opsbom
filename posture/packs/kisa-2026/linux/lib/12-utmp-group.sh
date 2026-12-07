@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # acl_state PATH - "acl" when PATH (a symbolic link is followed) has access ACL entries beyond the owner, group and
 # other entries of its mode, "none" when it has none, "unknown" when this is not read. getfacl when installed (a named
 # user or group entry, or a mask), else the character that ls -lLd prints after the mode ("+" for an ACL or another

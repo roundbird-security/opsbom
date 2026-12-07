@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # PC-18: fAllowToGetHelp and fAllowUnsolicited (policy key first, else Control\Remote Assistance)
 function c_PC_18 {
     $pol = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services'

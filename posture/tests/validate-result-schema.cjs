@@ -1,5 +1,5 @@
 // Copyright 2026 RoundBird Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: AGPL-3.0-only
 // Validate results.json files against schema/posture-result.schema.json (JSON Schema 2020-12) with ajv.
 // Usage: node tests/validate-result-schema.cjs NODE_MODULES_DIR FILE...
 //   NODE_MODULES_DIR must contain ajv. Strict mode (strict: true) also checks the schema itself.

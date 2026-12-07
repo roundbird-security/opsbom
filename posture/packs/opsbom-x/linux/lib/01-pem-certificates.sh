@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # pem_certs_only FILE UID - status 0 when FILE holds PEM blocks only and every block is a CERTIFICATE or TRUSTED
 # CERTIFICATE (public data); 1 when it holds another block (a private key), no block, a NUL byte, a broken or
 # unterminated block, or a line outside the blocks that is not blank (PuTTY, RFC 4716 and other key formats are not

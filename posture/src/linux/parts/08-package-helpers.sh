@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ---------------------------------------------------------------- package helpers
 # apt_sim runs once per run: each item runs in its own child, so the output is kept in the work directory
 APT_SIM=""

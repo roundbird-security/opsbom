@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-44: RemoteRegistry service state and start mode
 function c_W_44 {
     $s = Svc 'RemoteRegistry'

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # X-01: members of the docker, podman, lxd, incus and libvirt groups in /etc/group
 c_X-01() {
   need_file /etc/group || return

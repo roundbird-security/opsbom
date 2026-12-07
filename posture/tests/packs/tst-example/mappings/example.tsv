@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Mapping of the test pack to the made-up framework "example" (test data, not a real framework).
 item	ref
 TST-2026-0001	EX-1

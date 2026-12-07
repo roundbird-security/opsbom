@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Test fixture: break an input or a tool on purpose so that the affected items end MANUAL (or FAIL), never PASS
 # (expect/guards.expect). Runs only inside a test container (refuses to run elsewhere: /.dockerenv missing).
 # Usage: guards.sh services|journald|exim|passwd-unreadable|passwd-restore|find-unsupported|find-missing|hostile|

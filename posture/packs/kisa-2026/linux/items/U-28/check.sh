@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-28: loaded nftables and iptables rulesets (root, only when the kernel module is already loaded: listing
 # the rules otherwise loads it), ufw.conf, firewalld default zone and zone files, hosts.deny and hosts.allow,
 # libwrap in the sshd binary

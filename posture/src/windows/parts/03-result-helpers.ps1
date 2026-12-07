@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ---------------------------------------------------------------- result helpers (item runspace)
 # Reset-Result - empty result of the current item in $global:R; res and ev fill it, Invoke-PostureItem reads it.
 # Global scope: the item function and every helper it calls write the same object in the item runspace.

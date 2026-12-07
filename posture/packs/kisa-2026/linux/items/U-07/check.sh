@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-07: login accounts in /etc/passwd; lastlog output
 c_U-07() {
   local legacy="" n uid g h s

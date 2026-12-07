@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-63: owner and mode of /etc/sudoers and /etc/sudoers.d entries; count of NOPASSWD lines (root)
 c_U-63() {
   [ -e /etc/sudoers ] || { res NA "sudo is not installed"; return; }

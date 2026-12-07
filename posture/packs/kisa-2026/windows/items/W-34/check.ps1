@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-34: Telnet server service and its SecurityMechanism value
 function c_W_34 {
     $s = Svc 'TlntSvr'

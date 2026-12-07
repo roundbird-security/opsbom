@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ---------------------------------------------------------------- filesystem scans
 # scan_roots - directories to walk: system directories (default) or every local filesystem (--full)
 scan_roots() {

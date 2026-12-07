@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ---------------------------------------------------------------- catalog
 # CATALOG: id|severity(H/M/L)|category|policy(1 = needs interview beyond the technical check)|control|risk(L/M/H)|
 #          pack|flags|title

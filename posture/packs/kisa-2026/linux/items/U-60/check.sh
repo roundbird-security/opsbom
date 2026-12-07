@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-60: community strings of the snmpd configuration (the evidence holds counts only, never a value)
 c_U-60() {
   snmp_on || { none_na "No SNMP service"; return; }

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Service names (not display names) from the guide's list of services that are generally not needed;
 # CONDITIONAL_SERVICES are reported as evidence only
 $UNNEEDED_SERVICES = @('Alerter', 'ClipSrv', 'Browser', 'TrkWks', 'TrkSvr', 'ERSvc', 'WerSvc', 'hidserv', 'ImapiService', 'Irmon',

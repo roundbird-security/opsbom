@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-09: complexity, length, ages and history from PwPolicy
 function c_W_09 {
     $p = PwPolicy

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # src_restricted - stdin: firewall source tokens one per line; true when one names a specific address
 src_restricted() { grep -Evq '^(0\.0\.0\.0/0|::/0|any|anywhere|)$'; }
 # ipt_input_eval - stdin: iptables-save -t filter; prints "POLICY RULES DEFAULT-DROP ACCEPT-FROM-SOURCE" for INPUT

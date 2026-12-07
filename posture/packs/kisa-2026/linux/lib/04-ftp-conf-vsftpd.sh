@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ftp_conf_vsftpd / ftp_conf_proftpd - path of the first readable configuration file
 ftp_conf_vsftpd() { for f in /etc/vsftpd.conf /etc/vsftpd/vsftpd.conf; do [ -r "$f" ] && { echo "$f"; return; }; done; }
 ftp_conf_proftpd() { for f in /etc/proftpd/proftpd.conf /etc/proftpd.conf; do [ -r "$f" ] && { echo "$f"; return; }; done; }

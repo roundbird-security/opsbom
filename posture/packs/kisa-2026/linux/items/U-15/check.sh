@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-15: filesystem walk for files without an owner or group (find -nouser -nogroup)
 c_U-15() {
   ev "$(scan_scope)"

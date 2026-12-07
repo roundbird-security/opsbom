@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-31: SNMP PermittedManagers
 function c_W_31 {
     if (-not (SvcRunning 'SNMP')) { res 'NA' 'The SNMP service is not running'; return }

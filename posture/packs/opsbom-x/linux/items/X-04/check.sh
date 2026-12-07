@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # X-04: mode of private keys and credential files in the home directories of /etc/passwd (x04_home: each home entered
 # once, each credential directory entered with pin_dir, one lstat per file); a .pem file readable by others that holds
 # certificates only (pem_certs_only, read as the account's own file) is public and not counted. A symbolic link in a

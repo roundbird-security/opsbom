@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-09: groups in /etc/group without members that are no account's primary group (/etc/passwd); GID_MIN
 c_U-09() {
   need_file /etc/passwd && need_file /etc/group || return

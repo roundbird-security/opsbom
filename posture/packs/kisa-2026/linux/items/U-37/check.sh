@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-37: owner and mode of the crontab and at commands, the cron and at configuration files and the spool files
 c_U-37() {
   local bad="" f m o u

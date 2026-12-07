@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # X-05: sockets listening on all interfaces and their owning processes (port snapshot)
 c_X-05() {
   local inv=""

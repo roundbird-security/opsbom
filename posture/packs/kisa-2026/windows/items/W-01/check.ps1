@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-01: name of the built-in Administrator account (RID 500) from the local accounts
 function c_W_01 {
     $adm = LocalUsers | Where-Object { (Rid $_.SID) -eq '500' } | Select-Object -First 1

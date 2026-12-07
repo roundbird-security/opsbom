@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-22: Everyone entries on the root directory of each FTP site (below it with -Full)
 function c_W_22 {
     $st = FtpState

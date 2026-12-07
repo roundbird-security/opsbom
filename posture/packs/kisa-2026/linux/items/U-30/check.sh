@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-30: the umask that sessions start with (UMASK and USERGROUPS_ENAB in login.defs, pam_umask in the session stacks
 # read with pam_lines, and whether its module applies USERGROUPS_ENAB), the umask that an interactive bash login shell ends with and the
 # one that an interactive non-login shell started from it ends with (sh_startup: /etc/profile and the files it

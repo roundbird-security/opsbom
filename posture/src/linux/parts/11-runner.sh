@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ---------------------------------------------------------------- runner
 # an item without a function, or one that ends without calling res, is ERROR; the summary is masked and cut
 # at 1000 bytes

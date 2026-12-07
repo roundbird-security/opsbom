@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-65: time synchronization processes and units, server lines of chrony, ntp and timesyncd configuration,
 # the timesyncd synchronized marker
 c_U-65() {

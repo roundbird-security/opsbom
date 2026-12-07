@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-61: source field of the community lines of the snmpd configuration
 c_U-61() {
   snmp_on || { none_na "No SNMP service"; return; }

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ================================================================ main
 $OUT_DIR = ''; $ASSET_ID = ''; $ONLY = ''; $SKIP = ''; $SEVERITY = ''; $RISK = ''; $BASELINE = 'auto'
 $FULL = $false; $KEEP_ADDR = $false; $MASK_HOST = $false; $MASK_HOST_RE = ''; $TIMEOUT = '120'; $LIST = $false

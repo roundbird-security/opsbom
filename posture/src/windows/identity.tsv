@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Result identifiers and notices of posture_check.ps1 that belong to an official pack: tools/build_posture.py writes
 # the value of a row into the checker only when the pack of the row is selected; pack - gives the value when no
 # selected pack has the key (a key without either is empty). \n in a value is a line break; values are ASCII

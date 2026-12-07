@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Fragments of posture_check.sh in output order (src/linux/parts/); @packs inserts the selected packs.
 01-header.sh
 02-catalog.sh

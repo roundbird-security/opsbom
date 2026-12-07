@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-13: ENCRYPT_METHOD in login.defs; hash option of pam_unix; hash prefixes in /etc/shadow, counted per
 # algorithm (root)
 c_U-13() {

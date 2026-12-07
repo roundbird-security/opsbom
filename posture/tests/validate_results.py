@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 """Validate one results.json of posture_check.sh or posture_check.ps1.
 
 Checks: schema shape (schema/posture-result.schema.json contract, without a schema library; the patterns and

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-31: owner and mode of the home directories of root and regular login accounts
 c_U-31() {
   need_file /etc/passwd || return

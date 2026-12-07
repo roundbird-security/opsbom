@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # dns_on - BIND unit or named process
 dns_on() { svc_on "named.service bind9.service" "named" ""; }
 # named_conf - BIND configuration with include files followed (depth 3); comments removed

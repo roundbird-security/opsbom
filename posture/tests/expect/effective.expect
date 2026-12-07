@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # id status step - status after fixtures/harden.sh and then one step of fixtures/effective.sh, each step in a fresh
 # container; the third field is the step or a tag of the step (tests/run-tests.sh passes --family <family>,<step>, and
 # for pwq-dir and pwq-root also <step>-read or <step>-unread), and tests/run-tests.sh selects the items of a step per

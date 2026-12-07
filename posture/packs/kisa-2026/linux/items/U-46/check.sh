@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-46: sendmail PrivacyOptions restrictqrun in sendmail.cf; mode of postsuper or exiqgrep
 c_U-46() {
   local m; m="$(mta)"

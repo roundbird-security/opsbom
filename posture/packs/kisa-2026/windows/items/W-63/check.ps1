@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-63: MaxClockSkew of the Kerberos policy (domain controllers only)
 function c_W_63 {
     if (-not $FACTS.IsDC) { res 'NA' 'Not a domain controller'; return }

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ---------------------------------------------------------------- JSON / CSV
 # results.json is assembled as text with J and JB, so field order and escaping do not depend on the PowerShell
 # version (ConvertTo-Json differs between 5.1 and 7, and a hashtable has no fixed order).

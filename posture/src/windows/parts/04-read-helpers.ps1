@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ---------------------------------------------------------------- read helpers
 # RegGet PATH NAME - the value, $null when it cannot be read; in an item, access denied stops the item as MANUAL.
 # Denied is kept apart from absent because callers read $null as "not set" and use the OS default; outside an

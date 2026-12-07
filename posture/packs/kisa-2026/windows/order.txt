@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Fragments of pack kisa-2026 for posture_check.ps1 in output order: lib/<file> or items/<ID>.
 lib/01-items-windows-server.ps1
 items/W-01

@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # opsbom posture tests: unit tests for posture_check.ps1 that need no Windows host (PowerShell 7 anywhere;
 # tests/win/unit.sh runs them in the pinned PowerShell container): parse, encoding, the top level of the Windows pack
@@ -103,7 +103,7 @@ if ($r.Code -eq 0 -and $got -eq $want -and $want -gt 0) { Ok "-Profile AND -Seve
 $r = Run @('-ListProfiles')
 if ($r.Code -eq 0 -and $r.Out.Trim() -eq "kisa-2026-pc`tkisa-2026`t18`nkisa-2026-windows`tkisa-2026`t64") { Ok '-ListProfiles' } else { Bad '-ListProfiles' "code $($r.Code): $($r.Out)" }
 $r = Run @('-ListPacks')
-if ($r.Code -eq 0 -and $r.Out.Trim() -match "^kisa-2026`t1\.0\.0`tbaseline`tApache-2\.0`t82`t[0-9a-f]{64}$") { Ok '-ListPacks' } else { Bad '-ListPacks' "code $($r.Code): $($r.Out)" }
+if ($r.Code -eq 0 -and $r.Out.Trim() -match "^kisa-2026`t1\.0\.0`tbaseline`tAGPL-3\.0-only`t82`t[0-9a-f]{64}$") { Ok '-ListPacks' } else { Bad '-ListPacks' "code $($r.Code): $($r.Out)" }
 $r = Run @('-List', '-Baseline', 'server', '-Only', 'W-01,W-18', '-Skip', 'W-18')
 if ($r.Code -eq 0 -and $r.Out.Trim() -match "^W-01`t") { Ok '-Only minus -Skip' } else { Bad '-Only/-Skip' $r.Out }
 foreach ($case in @(

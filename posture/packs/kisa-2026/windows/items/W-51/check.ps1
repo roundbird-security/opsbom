@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-51: RestrictAnonymous and RestrictAnonymousSAM under Lsa
 function c_W_51 {
     $lsa = 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa'

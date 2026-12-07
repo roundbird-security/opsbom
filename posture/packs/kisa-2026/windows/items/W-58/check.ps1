@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-58: Everyone entries on the profile directories of S-1-5-21 accounts in ProfileList (below them with -Full)
 function c_W_58 {
     $dirs = @()

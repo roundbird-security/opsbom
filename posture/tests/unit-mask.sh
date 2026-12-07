@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Unit cases for address masking in posture_check.sh: addresses are masked, versions and times are kept;
 # --mask-hostname masks this host's names only where they stand alone.
 # Usage: bash tests/unit-mask.sh   (no docker). mask() and mask_prefix() are taken from the checker by their

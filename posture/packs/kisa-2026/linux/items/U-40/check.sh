@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-40: owner, mode and export lines of /etc/exports
 c_U-40() {
   if ! nfs_server_on && [ -z "$(conf /etc/exports 2>/dev/null)" ]; then none_na "NFS server is not in use"; return; fi

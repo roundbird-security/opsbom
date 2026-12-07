@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ---------------------------------------------------------------- service detection
 # Snapshots taken once per run in the work directory, so every item sees the same state and
 # /proc is walked once. Processes of containers on this host are left out: their cgroup names a

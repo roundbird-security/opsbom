@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # DefaultShareCheck VALUE (W-17, PC-04) - AutoShareServer or AutoShareWks under LanmanServer\Parameters and the
 # administrative disk shares other than IPC$; @{RegOk; Shares}, Shares -1 when the share list cannot be read
 function DefaultShareCheck([string]$Value) {

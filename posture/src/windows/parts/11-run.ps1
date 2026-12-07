@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # ---------------------------------------------------------------- run
 $HOST_RAW = [string]$env:COMPUTERNAME
 if (-not $HOST_RAW) { $HOST_RAW = [System.Net.Dns]::GetHostName() }

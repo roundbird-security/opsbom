@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-57: root in the ftpusers and vsftpd user_list files; proftpd RootLogin
 c_U-57() {
   if vsftpd_on; then

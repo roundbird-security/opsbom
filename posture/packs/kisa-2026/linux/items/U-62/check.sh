@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-62: /etc/issue, /etc/issue.net and /etc/motd; sshd Banner, also in Match blocks (sshd_match_lines); vsftpd banner
 # (banner_file replaces ftpd_banner); postfix smtpd_banner of every smtpd service (pf_smtpd); SMTP and DNS banner
 # settings

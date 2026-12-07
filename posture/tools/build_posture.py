@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 """Assemble posture_check.sh and posture_check.ps1 from their source fragments and packs, and generate the
 catalog files and test expect files of the official packs.
 
@@ -98,7 +98,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-HEADER = "# Copyright 2026 RoundBird Inc.\n# SPDX-License-Identifier: Apache-2.0\n"
+HEADER = "# Copyright 2026 RoundBird Inc.\n# SPDX-License-Identifier: AGPL-3.0-only\n"
 # header of a pack fragment: a copyright line (group 1 the year) and the SPDX line (group 2 the license id)
 PACK_HEADER = re.compile(r"# Copyright ([0-9]{4}(?:-[0-9]{4})?) [^\n]+\n# SPDX-License-Identifier: ([^\n]*)\n")
 # platform: checker file name, fragment extension, check function name of an item id, pattern of item

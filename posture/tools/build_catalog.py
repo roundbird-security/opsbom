@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 """Compatibility entry point: build or check every generated posture file with tools/build_posture.py.
 
 Usage: python3 tools/build_catalog.py          write the checkers, catalog files and expect files of the official packs

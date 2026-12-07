@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # AccountReview (W-03) - local accounts (WMI or SAM) with last logon and password-set dates from the SAM API
 function AccountReview {
     $users = LocalUsers

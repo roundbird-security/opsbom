@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # W-25: zone transfer setting (SecureSecondaries) of each primary DNS zone
 function c_W_25 {
     ev (SvcText 'DNS')

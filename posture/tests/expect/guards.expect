@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # id status [family] - status after a step of fixtures/guards.sh (each run selects its items with --only)
 # services: package lists missing, journald Storage=none, dockerd -H host:port, keyboard-interactive with PAM
 U-45 MANUAL debian

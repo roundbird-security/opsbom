@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # U-04: password field of /etc/passwd; presence of /etc/shadow
 c_U-04() {
   [ -r /etc/passwd ] || { res MANUAL "/etc/passwd not readable"; return; }

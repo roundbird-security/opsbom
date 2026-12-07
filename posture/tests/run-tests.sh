@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Container test suite for posture_check.sh. Every scenario runs in a fresh throwaway container.
 #   readonly-root   root run (quick and --full): container filesystem changes only under the output dirs
 #   readonly-user   non-root run: same guarantee, items needing root fall back to MANUAL (no ERROR)
