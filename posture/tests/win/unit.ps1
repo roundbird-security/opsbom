@@ -73,7 +73,7 @@ $w = @(TsvRows 'kisa-windows-2026.tsv'); $pc = @(TsvRows 'kisa-pc-2026.tsv')
 
 # ---- options and exit codes
 $r = Run @('-Version')
-if ($r.Code -eq 0 -and $r.Out -match '^opsbom-posture 1\.0\.0') { Ok '-Version' } else { Bad '-Version' "$($r.Code) $($r.Out)" }
+if ($r.Code -eq 0 -and $r.Out -match '^opsbom-posture 1\.1\.0') { Ok '-Version' } else { Bad '-Version' "$($r.Code) $($r.Out)" }
 $r = Run @('-Help')
 if ($r.Code -eq 0 -and $r.Out -match '-Severity LIST' -and $r.Out -notmatch 'end of help') { Ok '-Help' } else { Bad '-Help' "$($r.Code)" }
 $r = Run @('-List', '-Baseline', 'server')
