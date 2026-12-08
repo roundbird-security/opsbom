@@ -1,0 +1,11 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: AGPL-3.0-only
+# Throwaway pack for tests/unit-build.sh: one Linux item with an id of the general form, a profile and a mapping.
+id	tst-example
+name	Test pack for the build tool
+version	0.1.0
+kind	advisory
+license	AGPL-3.0-only
+publisher	RoundBird Inc.
+source	None (test data)
+description	One Linux item that reads /etc/os-release, used to test packs other than the official ones end to end.

@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-61	H	service	0	SVC-SHARED-INFRA	M	SNMP access control	SNMP Access Control 설정	SNMP 접근을 지정 주소로 제한		허용 목록 밖 모니터링 서버의 수집이 중단됨	-

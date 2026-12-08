@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-34	H	service	0	SVC-LEGACY	L	Finger service disabled	Finger 서비스 비활성화	Finger 서비스를 사용하지 않음		현재 실사용 사례가 거의 없는 서비스	-

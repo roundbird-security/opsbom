@@ -1,69 +1,70 @@
 # Windows server items (W-xx): automated checks written with reference to the 2026 edition of the KISA critical information
 # infrastructure technical vulnerability analysis and evaluation guide (Ministry of Science and ICT, KISA). Item codes, title_ko and
 # severity are the guide's; every other column is written by RoundBird. Guide target: Windows Server up to 2022 (2025 uses the same criteria).
-# risk: operational impact of applying the fix (L/M/H); control: catalog/controls.tsv. Source of the CATALOG block in the .ps1 scripts.
-id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko
-W-01	H	account	0	ACCT-LIFECYCLE	M	Rename the built-in Administrator account	Administrator 계정 이름 변경 등 보안성 강화	기본 관리자 계정(RID 500)의 이름을 기본값에서 바꿈. 기본 이름을 그대로 쓰면 비밀번호 강도를 사람이 확인	비밀번호 강도는 자동으로 판정할 수 없어 이름을 바꾸지 않았으면 수동 확인. 기본 이름은 영어·한국어판의 Administrator 기준(다른 언어판은 기본 이름이 달라 양호로 보일 수 있음)	계정 이름으로 접속하는 스크립트·도구의 설정 변경 필요
-W-02	H	account	0	ACCT-LIFECYCLE	M	Disable the Guest account	Guest 계정 비활성화	RID 501 계정이 사용 중지 상태		Guest로 익명 접근하던 공유·연동이 막힘
-W-03	H	account	1	ACCT-LIFECYCLE	M	Remove unneeded accounts	불필요한 계정 제거	기본 제공 계정 외에 사용 중인 로컬 계정이 없음. 있으면 계정별 필요 여부를 사람이 확인	계정 목록·최근 로그온·비밀번호 변경 시각을 근거로 담당자 확인 필요	제거한 계정을 쓰던 작업이 멈출 수 있어 사용 여부 확인 필요
-W-04	H	account	0	AUTH-LOCKOUT	M	Account lockout threshold	계정 잠금 임계값 설정	로그인 실패로 계정이 잠기는 횟수가 1~5회 범위	0(잠그지 않음)은 취약	잘못된 비밀번호를 쓰는 서비스·자동화 계정이 잠길 수 있음
-W-05	H	account	0	AUTH-PW	L	Do not store passwords using reversible encryption	해독 가능한 암호화를 사용하여 암호 저장 해제	비밀번호를 되돌릴 수 있는 형태로 저장하는 정책 값(ClearTextPassword)이 0		다음 비밀번호 변경부터 적용
-W-06	H	account	1	PRIV-ADMIN	M	Keep the Administrators group minimal	관리자 그룹에 최소한의 사용자 포함	Administrators 그룹에서 사용 중인 구성원이 한 명. 더 있으면 각 계정의 필요 여부를 사람이 확인	2명 이상이면 구성원 목록으로 담당자 확인. 활성 구성원을 하나도 읽지 못하면 수동 확인	권한을 줄인 계정의 운영 작업이 막힐 수 있음
-W-07	M	account	0	ANON-ACCESS	M	Do not let Everyone permissions apply to anonymous users	Everyone 사용 권한을 익명 사용자에 적용	레지스트리 EveryoneIncludesAnonymous 값이 0		익명 접근에 기대던 구형 시스템 연동이 끊길 수 있음
-W-08	M	account	0	AUTH-LOCKOUT	M	Account lockout duration	계정 잠금 기간 설정	잠금 유지 시간과 실패 횟수 초기화 시간이 각각 60분 이상	잠금 임계값이 0이면 두 값이 없으므로 취약	잠긴 계정이 풀릴 때까지 오래 기다려야 함
-W-09	H	account	0	AUTH-PW	L	Password policy	비밀번호 관리 정책 설정	복잡성 요구 켜짐, 길이 8자 이상, 변경 주기 1~90일, 이전 비밀번호 4개 이상 기억		다음 비밀번호 변경부터 적용
-W-10	M	account	0	NOTICE	L	Do not display the last user name	마지막 사용자 이름 표시 안 함	로그인 화면에 직전 사용자 이름을 남기지 않도록 설정		로그온 화면 표시만 바뀜
-W-11	M	account	0	PRIV-ADMIN	M	Allow log on locally	로컬 로그온 허용	콘솔 로그인 권한 보유자가 Administrators와 IIS 익명 계정(IUSR)뿐		콘솔에 로그온하던 다른 계정·그룹이 로그온할 수 없게 됨
-W-12	M	account	0	ANON-ACCESS	M	Do not allow anonymous SID/name translation	익명 SID/이름 변환 허용 해제	익명 사용자의 SID와 이름 상호 조회가 꺼져 있음		익명 조회에 기대던 구형 시스템 연동이 끊길 수 있음
-W-13	M	account	0	AUTH-PW	M	Limit local use of blank passwords to console logon only	콘솔 로그온 시 로컬 계정에서 빈 암호 사용 제한	비밀번호가 없는 로컬 계정은 콘솔에서만 로그인하도록 제한(LimitBlankPasswordUse 1)		빈 비밀번호 로컬 계정의 네트워크 로그온이 막혀 그 계정으로 공유·원격 접속하던 작업이 멈춤
-W-14	M	account	1	AUTH-REMOTE-ADMIN	M	Restrict the Remote Desktop users group	원격터미널 접속 가능한 사용자 그룹 제한	원격 접속은 관리자 계정이 아닌 전용 계정으로 하고, Remote Desktop Users 그룹에는 필요한 계정만 둠	Remote Desktop Users 그룹이 비어 있으면 관리자 계정만 원격 접속하므로 취약, 구성원이 있으면 담당자 확인. 원격 데스크톱 미사용이면 해당 없음	원격 접속 사용자를 바꾸면 그 계정의 원격 작업이 멈춤
-W-15	H	service	0	CRED-PROTECT	M	Prompt for a password when a user private key is used	사용자 개인키 사용 시 암호 입력	컴퓨터에 저장된 사용자 키를 쓸 때마다 비밀번호를 묻도록 설정		TLS·서명용 개인키를 쓰는 자동화·서비스가 암호 입력 대기로 멈출 수 있음
-W-16	H	service	0	SVC-SHARED-INFRA	H	Share permissions and user groups	공유 권한 및 사용자 그룹 설정	관리용 기본 공유 외의 공유가 없거나 그 공유 권한에 Everyone이 없음	기본 관리 공유(C$, ADMIN$, IPC$)는 W-17에서 점검	공유 폴더 접근 범위가 바뀌어 누락된 사용자·시스템이 즉시 차단됨
-W-17	H	service	0	SVC-SHARED-INFRA	H	Remove default administrative shares	하드디스크 기본 공유 제거	관리용 기본 공유 자동 생성 값이 0이고(서버 AutoShareServer, PC AutoShareWks) 드라이브·ADMIN$ 공유가 남아 있지 않음	IPC$는 제거 대상이 아님	기본 공유에 기대는 관리·백업·배포 도구가 멈추고 Server 서비스 재시작이 필요
-W-18	H	service	1	SVC-LEGACY	M	Remove unneeded services	불필요한 서비스 제거	점검기에 내장된 불필요 서비스 목록의 서비스가 실행 중이 아님	목록의 서비스가 실행 중이면 용도 확인 필요. Windows Update, DHCP Client, DNS Client는 가이드가 조건부로 든 서비스라 증거로만 기록. Cryptographic Services는 가이드 목록에 있으나 업데이트 설치·서명 확인에 필요한 서비스라 증거로만 기록(실행 중이어도 취약으로 판정하지 않음)	사용 중인 곳이 남아 있을 수 있어 중지 전 사용 여부 확인 필요
-W-19	H	service	1	SVC-LEGACY	M	Unneeded IIS service	불필요한 IIS 서비스 구동 점검	IIS를 쓰지 않음. 쓰는 경우 업무상 필요한지 확인	IIS가 실행 중이면 용도 확인 필요	중지하면 그 서버의 웹 서비스가 멈춤
-W-20	H	service	0	NET-ACCESS	H	NetBIOS over TCP/IP binding	NetBIOS 바인딩 서비스 구동 점검	사용 중인 모든 네트워크 어댑터에서 NetBIOS over TCP/IP가 꺼져 있음		NetBIOS 이름 해석·구형 파일 공유에 기대는 통신이 즉시 끊김
-W-21	H	service	0	NET-CRYPTO	H	Disable unencrypted FTP	암호화되지 않는 FTP 서비스 비활성화	모든 FTP 사이트가 제어·데이터 채널에서 SSL(FTPS)을 필수로 요구. FTP를 쓰지 않으면 해당 없음		모든 FTP 사용자·연동 시스템이 암호화 방식으로 함께 전환해야 함
-W-22	H	service	0	SVC-CONFIG	M	FTP home directory permissions	FTP 디렉토리 접근권한 설정	FTP 사이트 루트 폴더의 ACL에 Everyone 허용 항목이 없음		Everyone 권한에 기대던 FTP 업로드·내려받기가 막힐 수 있음
-W-23	H	service	0	ANON-ACCESS	M	Restrict anonymous access to sharing services	공유 서비스에 대한 익명 접근 제한 설정	FTP 등 공유 서비스를 쓰지 않거나 익명 로그인이 꺼져 있음	SMB 널 세션과 IIS FTP 익명 로그인을 판정. NFS 서버(Server for NFS)·TFTP(Windows 배포 서비스)가 실행 중이면 익명 접근은 수동 확인	익명 연결을 쓰는 응용프로그램이 있으면 멈춤
-W-24	H	service	0	SVC-CONFIG	M	FTP access control	FTP 접근 제어 설정	FTP 접속을 지정한 IP 주소에서만 받도록 제한		허용 목록에서 빠진 FTP 사용자가 접속할 수 없게 됨
-W-25	H	service	0	SVC-CONFIG	M	DNS zone transfer	DNS Zone Transfer 설정	각 주 영역의 전송이 꺼져 있거나 이름 서버 또는 지정한 서버로만 한정. DNS 서버를 쓰지 않으면 해당 없음		보조 DNS 서버의 영역 동기화가 멈출 수 있음
-W-26	H	service	0	SVC-LEGACY	M	Remove RDS (Remote Data Services)	RDS(Remote Data Services)제거	IIS를 쓰지 않거나 Windows 2008 이상이거나, MSADC 가상 디렉터리와 관련 레지스트리가 남아 있지 않음	가이드 대상은 Windows 2003 이하라 현행 OS는 해당 없음	RDS를 쓰는 구형 웹 응용프로그램이 멈춤
-W-27	H	service	1	PATCH	H	Supported and current OS build	최신 Windows OS Build 버전 적용	보안 업데이트가 제공되는 OS 빌드이고 최신 누적 업데이트를 적용하는 절차가 있음	지원 종료 기준은 Microsoft 수명 주기(일반 지원 또는 확장 지원 종료일, LTSC는 해당 채널 종료일). 적용 절차는 면담으로 확인	OS 빌드 갱신에 재부팅이 필요하고 응용프로그램 호환 확인이 필요
-W-28	M	service	0	NET-CRYPTO	M	Remote Desktop encryption level	터미널 서비스 암호화 수준 설정	원격 데스크톱을 쓰지 않거나 연결 암호화 수준이 중간(클라이언트 호환) 이상		현행 클라이언트는 모두 지원하며 아주 오래된 원격 데스크톱 클라이언트만 접속이 막힘
-W-29	M	service	0	SVC-SHARED-INFRA	H	Unneeded SNMP service	불필요한 SNMP 서비스 구동 점검	SNMP를 쓰지 않음. 쓰는 경우 커뮤니티 이름을 지정해 사용	SNMP가 실행 중이면 필요 여부를 담당자가 확인(수동 확인)	SNMP로 이 서버를 감시하는 모니터링이 멈춤
-W-30	M	service	0	SVC-SHARED-INFRA	M	SNMP community string complexity	SNMP Community String 복잡성 설정	SNMP를 쓰지 않거나 커뮤니티 이름에 public·private이 없음	Community String 값은 결과에 기록하지 않음	모니터링 서버의 Community String도 함께 바꿔야 함
-W-31	M	service	0	SVC-SHARED-INFRA	M	SNMP access control	SNMP Access Control 설정	SNMP를 쓰지 않거나 패킷을 받을 관리 호스트를 지정		허용 목록에서 빠진 모니터링 서버의 수집이 멈춤
-W-32	M	service	0	SVC-CONFIG	M	DNS dynamic update	DNS 서비스 구동 점검	DNS 서버를 쓰지 않거나 모든 영역에서 동적 갱신이 꺼져 있음	보안 업데이트만 허용은 수동 확인	동적 등록에 기대는 클라이언트의 DNS 기록 갱신이 멈춤
-W-33	L	service	0	SVC-CONFIG	L	Hide HTTP/FTP/SMTP banners	HTTP/FTP/SMTP 배너 차단	웹·FTP·SMTP 접속 응답에 제품 이름과 버전이 드러나지 않음	HTTP는 Server 헤더 제거(removeServerHeader)와 X-Powered-By 헤더를 판정. URL Rewrite 아웃바운드 규칙으로 Server 헤더를 바꾼 경우는 수동 확인	배너 문구만 바뀜
-W-34	M	service	0	SVC-LEGACY	M	Disable Telnet service	Telnet 서비스 비활성화	Telnet 서버를 쓰지 않음. 쓰는 경우 NTLM 방식만 허용	가이드 대상은 Windows 2012 이하이며 이후 OS에는 Telnet 서버가 없음	Telnet으로 접속하던 사용자가 다른 방식으로 전환해야 함
-W-35	M	service	1	SVC-CONFIG	M	Remove unneeded ODBC/OLE-DB data sources	불필요한 ODBC/OLE-DB 데이터 소스와 드라이브 제거	시스템 DSN에 쓰지 않는 데이터 원본이 남아 있지 않음	DSN 목록으로 담당자 확인	그 데이터 소스를 쓰는 응용프로그램의 DB 연결이 끊김
-W-36	M	service	0	AUTH-SESSION	L	Remote terminal session timeout	원격터미널 접속 타임아웃 설정	원격 데스크톱 유휴 세션을 30분 이내에 끊도록 제한		입력 대기 중인 유휴 세션에만 적용
-W-37	M	service	1	FILE-HYGIENE	M	Suspicious scheduled tasks	예약된 작업에 의심스러운 명령이 등록되어 있는지 점검	예약 작업에 필요 없거나 수상한 명령이 없으며 정기적으로 살핌	Microsoft 기본 작업 외 목록을 근거로 담당자 확인. 관리자 권한이 아니면 다른 사용자의 작업이 보이지 않아, 작업이 하나도 보이지 않아도 수동 확인	삭제한 작업이 맡던 정기 처리가 멈출 수 있음
-W-38	H	patch	1	PATCH	H	Apply security patches and vendor advisories	주기적 보안 패치 및 벤더 권고사항 적용	패치 절차를 정해 두고 보안 업데이트를 정기적으로 확인·설치	최근 업데이트 설치일을 근거로 기록하고 절차는 면담으로 확인	Windows 누적 업데이트는 대부분 재부팅이 필요
-W-39	H	patch	1	MALWARE	L	Antivirus updates	백신 프로그램 업데이트	백신 엔진과 정의 파일이 최신. 폐쇄망이면 갱신 절차가 있음	Microsoft Defender 정의가 7일 이내면 양호, 그보다 오래되면 망 분리 환경의 업데이트 절차 확인(수동 확인)	정의 파일 갱신만 하며 서비스 재시작이 없음
-W-40	M	log	0	LOG-POLICY	L	Audit policy	정책에 따른 시스템 로깅 설정	감사 정책이 가이드 권고 항목(계정 관리, 로그온, 권한 사용, 정책 변경 등)의 성공·실패를 기록	고급 감사 정책(하위 범주)이 설정되어 있으면 그 값으로 판정	기록 항목 추가(저장 용량 확인)
-W-41	M	log	0	LOG-TIME	L	NTP and time synchronization	NTP 및 시각 동기화 설정	시각 동기화 원본이 지정되어 있고 시간 서비스가 동작		기록 시각 기준만 맞춤
-W-42	L	log	0	LOG-POLICY	L	Event log size and retention	이벤트 로그 관리 설정	응용 프로그램·보안·시스템 로그의 최대 크기가 각각 10,240KB 이상이고 90일분을 보관	최대 크기로 판정. 현행 Windows에는 「90일 이후 덮어씀」 선택지가 없어 덮어쓰기 설정을 기록하고 보존 기간은 담당자 확인	로그 저장 용량만 늘어남
-W-43	M	log	0	LOG-PROTECT	L	Event log directory permissions	이벤트 로그 파일 접근 통제 설정	이벤트 로그 폴더 등 로그 위치의 ACL에 Everyone 허용 항목이 없음		로그 디렉터리의 권한만 바뀜
-W-44	H	security	0	SVC-SHARED-INFRA	H	Remote Registry service	원격으로 액세스할 수 있는 레지스트리 경로	Remote Registry 서비스가 실행 중이 아님	시작 유형이 「사용 안 함」이어야 양호. 중지되어 있어도 자동(트리거 시작)·수동이면 요청 시 시작되므로 취약	원격 성능 감시·관리 도구와 계정으로 접속하는 취약점 점검 도구가 멈출 수 있음
-W-45	H	security	1	MALWARE	M	Antivirus installed	백신 프로그램 설치	백신 제품이 설치되어 동작	Microsoft Defender 외 백신은 서버에서 자동 확인이 어려워 수동 확인	백신 설치는 제품 배포와 성능 영향 확인이 필요
-W-46	H	security	0	CRED-PROTECT	L	SAM file permissions	SAM 파일 접근 통제 설정	SAM 파일의 접근 권한에 SYSTEM과 Administrators 외 계정이 없음		자격증명 파일의 권한만 바뀜
-W-47	L	security	0	AUTH-SESSION	L	Screen saver	화면 보호기 설정	화면 보호기를 쓰고 10분 이내에 시작하며 해제할 때 비밀번호를 요구	컴퓨터 비활성 한도(InactivityTimeoutSecs) 600초 이하면 양호. 아니면 로그온 중인 사용자의 화면 보호기 설정(정책 값 우선)으로 판정	입력 대기 중인 유휴 화면에만 적용
-W-48	H	security	0	PRIV-ADMIN	L	Do not allow shutdown without logon	로그온하지 않고 시스템 종료 허용	로그인 화면에서 시스템을 끌 수 없도록 설정(ShutdownWithoutLogon 0)		로그온 화면의 종료 단추만 숨겨짐
-W-49	H	security	0	PRIV-ADMIN	M	Force shutdown from a remote system	원격 시스템에서 강제로 시스템 종료	원격 종료 권한 보유자가 Administrators뿐		원격 종료 권한이 있던 다른 계정의 운영 작업이 막힘
-W-50	H	security	0	LOG-POLICY	L	Do not shut down when security audits cannot be logged	보안 감사를 로그 할 수 없는 경우 즉시 시스템 종료	감사 기록을 남기지 못할 때 시스템을 멈추는 설정이 꺼져 있음(CrashOnAuditFail 0)		감사 로그가 가득 찰 때 시스템이 멈추지 않게 될 뿐임
-W-51	H	security	0	ANON-ACCESS	M	Do not allow anonymous enumeration of SAM accounts and shares	SAM 계정과 공유의 익명 열거 허용 안 함	익명 사용자가 계정과 공유 목록을 조회할 수 없도록 설정		익명 열거에 기대던 구형 시스템 연동이 끊길 수 있음
-W-52	H	security	0	CRED-PROTECT	M	Automatic logon	Autologon 기능 제어	자동 로그인 값(AutoAdminLogon)이 없거나 0	AutoAdminLogon이 꺼져 있어도 저장된 비밀번호 값(DefaultPassword)이 남아 있으면 삭제가 필요해 수동 확인. 값 자체는 결과에 기록하지 않으며 적용 도구도 이 값을 지우지 않음	자동 로그온에 기대는 전용 단말·키오스크가 멈춤
-W-53	H	security	0	MEDIA	L	Format and eject removable media	이동식 미디어 포맷 및 꺼내기 허용	이동식 매체 포맷과 꺼내기를 Administrators만 할 수 있음	Windows Server는 정책이 설정되지 않으면 OS 기본값(Administrators)이라 양호. 가이드는 Administrators로 설정할 것을 요구	일반 사용자의 이동식 NTFS 매체 포맷·꺼내기만 막힘
-W-54	M	security	0	SVC-CONFIG	H	DoS protection registry settings	Dos 공격 방어 레지스트리 설정	TCP/IP 보호 값 4개: SynAttackProtect≥1, EnableDeadGWDetect=0, KeepAliveTime=300000, NoNameReleaseOnDemand=1	SynAttackProtect는 Windows 2008 이후 OS가 무시하는 값으로 기록만 함	TCP/IP 동작이 바뀌고 반영에 재부팅이 필요
-W-55	M	security	0	PRIV-EXEC	M	Prevent users from installing printer drivers	사용자가 프린터 드라이버를 설치할 수 없게 함	프린터 드라이버 설치를 관리자만 할 수 있도록 설정		일반 사용자의 프린터 추가가 막힘
-W-56	M	security	0	AUTH-SESSION	L	SMB session idle disconnect	SMB 세션 중단 관리 설정	로그온 허용 시간이 끝난 SMB 연결을 끊고(EnableForcedLogOff 1), 유휴 세션은 15분 이내에 끊음		유휴 SMB 세션에만 적용되며 다시 연결됨
-W-57	L	security	0	NOTICE	L	Logon warning message	로그온 시 경고 메시지 설정	로그인 전 안내문의 제목과 본문이 모두 비어 있지 않음		경고 문구 표시만 추가
-W-58	M	security	0	FILE-SYSCONF	L	User home directory permissions	사용자별 홈 디렉터리 권한 설정	사용자 프로필 폴더의 ACL에 Everyone 허용 항목이 없음(공용·기본 프로필 제외)		홈 디렉터리의 권한만 바뀌고 즉시 되돌릴 수 있음
-W-59	M	security	0	AUTH-REMOTE-METHOD	H	LAN Manager authentication level	LAN Manager 인증 수준	LAN Manager 호환 수준이 NTLMv2 응답만 보내는 단계 이상	값이 없으면 OS 기본값 3(NTLMv2 응답만 보냄)으로 양호	LM·NTLMv1만 지원하는 구형 장비·응용프로그램의 로그인이 즉시 실패
-W-60	M	security	0	NET-CRYPTO	H	Secure channel encryption and signing	보안 채널 데이터 디지털 암호화 또는 서명	도메인 구성원 보안 채널의 서명·암호화 정책 세 가지가 모두 켜져 있음		보안 채널 서명을 지원하지 않는 구형 도메인 컨트롤러와의 통신이 실패
-W-61	M	security	0	FILE-SYSCONF	H	File and directory protection (NTFS)	파일 및 디렉토리 보호	로컬 고정 디스크가 전부 NTFS 또는 ReFS		파일 시스템 변환은 데이터 작업이며 재부팅이 필요
-W-62	M	security	1	FILE-HYGIENE	M	Startup program list	시작 프로그램 목록 분석	시작할 때 자동 실행되는 프로그램을 주기적으로 살피고 필요 없는 항목을 끔	Run 키와 시작 폴더 목록을 근거로 담당자 확인	비활성화한 프로그램이 맡던 기능이 멈출 수 있음
-W-63	M	security	0	LOG-TIME	M	Domain controller clock skew tolerance	도메인 컨트롤러-사용자의 시간 동기화	도메인 컨트롤러에서 Kerberos 시계 오차 허용값이 5분 이내	도메인 컨트롤러가 아니면 해당 없음	시계가 어긋난 클라이언트의 로그인이 실패할 수 있음
-W-64	M	security	0	NET-ACCESS	H	Windows Firewall	윈도우 방화벽 설정	Windows 방화벽이 도메인·개인·공용 프로필 모두에서 켜져 있음		허용 규칙에서 빠진 통신이 즉시 차단됨
+# risk: operational impact of applying the fix (L/M/H); control: catalog/controls.tsv; flags: tools/build_posture.py.
+# Generated by tools/build_posture.py from the item metas (packs/<pack>/<platform>/items/<ID>/meta.tsv); do not edit.
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-01	H	account	0	ACCT-LIFECYCLE	M	Rename the built-in Administrator account	Administrator 계정 이름 변경 등 보안성 강화	기본 관리자 계정(RID 500)의 이름을 기본값에서 변경. 기본 이름을 그대로 사용하면 비밀번호 강도를 담당자가 확인	비밀번호 강도는 자동으로 판정할 수 없어 이름을 변경하지 않았으면 수동 확인. 기본 이름은 영어·한국어판의 Administrator 기준(다른 언어판은 기본 이름이 달라 양호로 판정될 수 있음)	계정 이름으로 접속하는 스크립트·도구의 설정 변경 필요	win-server
+W-02	H	account	0	ACCT-LIFECYCLE	M	Disable the Guest account	Guest 계정 비활성화	RID 501 계정이 사용 중지 상태		Guest로 익명 접근하던 공유와 연동이 차단됨	win-server
+W-03	H	account	1	ACCT-LIFECYCLE	M	Remove unneeded accounts	불필요한 계정 제거	기본 제공 계정 외에 사용 중인 로컬 계정이 없음. 있으면 계정별 필요 여부를 담당자가 확인	계정 목록, 최근 로그온 시각, 비밀번호 변경 시각을 근거로 담당자 확인 필요	삭제한 계정을 사용하던 작업이 중단될 수 있어 사용 여부 확인 필요	win-server
+W-04	H	account	0	AUTH-LOCKOUT	M	Account lockout threshold	계정 잠금 임계값 설정	로그인 실패로 계정이 잠기는 횟수가 1~5회 범위	0(잠그지 않음)은 취약	잘못된 비밀번호를 사용하는 서비스 계정과 자동화 계정이 잠길 수 있음	win-server
+W-05	H	account	0	AUTH-PW	L	Do not store passwords using reversible encryption	해독 가능한 암호화를 사용하여 암호 저장 해제	비밀번호를 되돌릴 수 있는 형태로 저장하는 정책 값(ClearTextPassword)이 0		다음 비밀번호 변경부터 적용	win-server
+W-06	H	account	1	PRIV-ADMIN	M	Keep the Administrators group minimal	관리자 그룹에 최소한의 사용자 포함	Administrators 그룹에서 사용 중인 구성원이 한 명. 더 있으면 각 계정의 필요 여부를 담당자가 확인	2명 이상이면 구성원 목록으로 담당자 확인. 활성 구성원을 하나도 읽지 못하면 수동 확인	권한을 줄인 계정은 운영 작업을 수행하지 못할 수 있음	win-server
+W-07	M	account	0	ANON-ACCESS	M	Do not let Everyone permissions apply to anonymous users	Everyone 사용 권한을 익명 사용자에 적용	레지스트리 EveryoneIncludesAnonymous 값이 0		익명 접근에 의존하던 구형 시스템 연동이 실패할 수 있음	win-server
+W-08	M	account	0	AUTH-LOCKOUT	M	Account lockout duration	계정 잠금 기간 설정	잠금 유지 시간과 실패 횟수 초기화 시간이 각각 60분 이상	잠금 임계값이 0이면 두 값이 없으므로 취약	잠긴 계정이 해제될 때까지 대기 시간이 길어짐	win-server
+W-09	H	account	0	AUTH-PW	L	Password policy	비밀번호 관리 정책 설정	복잡성 요구 활성화, 길이 8자 이상, 변경 주기 1~90일, 이전 비밀번호 4개 이상 기억		다음 비밀번호 변경부터 적용	win-server
+W-10	M	account	0	NOTICE	L	Do not display the last user name	마지막 사용자 이름 표시 안 함	로그인 화면에 직전 사용자 이름을 남기지 않도록 설정		로그온 화면 표시만 변경됨	win-server
+W-11	M	account	0	PRIV-ADMIN	M	Allow log on locally	로컬 로그온 허용	콘솔 로그인 권한 보유자가 Administrators와 IIS 익명 계정(IUSR)뿐		콘솔에 로그온하던 다른 계정·그룹이 로그온할 수 없게 됨	win-server
+W-12	M	account	0	ANON-ACCESS	M	Do not allow anonymous SID/name translation	익명 SID/이름 변환 허용 해제	익명 사용자의 SID와 이름 상호 조회가 비활성화되어 있음		익명 조회에 의존하던 구형 시스템 연동이 실패할 수 있음	win-server
+W-13	M	account	0	AUTH-PW	M	Limit local use of blank passwords to console logon only	콘솔 로그온 시 로컬 계정에서 빈 암호 사용 제한	비밀번호가 없는 로컬 계정은 콘솔에서만 로그인하도록 제한(LimitBlankPasswordUse 1)		빈 비밀번호 로컬 계정의 네트워크 로그온이 차단되어 해당 계정으로 공유나 원격 접속을 사용하던 작업이 중단됨	win-server
+W-14	M	account	1	AUTH-REMOTE-ADMIN	M	Restrict the Remote Desktop users group	원격터미널 접속 가능한 사용자 그룹 제한	원격 접속은 관리자 계정이 아닌 전용 계정으로 하고, Remote Desktop Users 그룹에는 필요한 계정만 포함	Remote Desktop Users 그룹이 비어 있으면 관리자 계정만 원격 접속하므로 취약, 구성원이 있으면 담당자 확인. 원격 데스크톱 미사용이면 해당 없음	원격 접속 계정을 변경하면 기존 계정의 원격 작업이 중단됨	win-server
+W-15	H	service	0	CRED-PROTECT	M	Prompt for a password when a user private key is used	사용자 개인키 사용 시 암호 입력	컴퓨터에 저장된 사용자 키를 사용할 때마다 비밀번호를 묻도록 설정		TLS나 서명용 개인 키를 사용하는 자동화 작업과 서비스가 암호 입력 대기로 중단될 수 있음	win-server
+W-16	H	service	0	SVC-SHARED-INFRA	H	Share permissions and user groups	공유 권한 및 사용자 그룹 설정	관리용 기본 공유 외의 공유가 없거나 그 공유 권한에 Everyone이 없음	기본 관리 공유(C$, ADMIN$, IPC$)는 W-17에서 점검	공유 폴더 접근 범위가 변경되어 누락된 사용자와 시스템이 즉시 차단됨	win-server
+W-17	H	service	0	SVC-SHARED-INFRA	H	Remove default administrative shares	하드디스크 기본 공유 제거	관리용 기본 공유 자동 생성 값이 0이고(서버 AutoShareServer, PC AutoShareWks) 드라이브·ADMIN$ 공유가 남아 있지 않음	IPC$는 제거 대상이 아님	기본 공유에 의존하는 관리, 백업, 배포 도구가 실패. Server 서비스 재시작 필요	win-server
+W-18	H	service	1	SVC-LEGACY	M	Remove unneeded services	불필요한 서비스 제거	점검기에 내장된 불필요 서비스 목록의 서비스가 실행 중이 아님	목록의 서비스가 실행 중이면 용도 확인 필요. Windows Update, DHCP Client, DNS Client는 가이드가 조건부로 제시한 서비스라 증적으로만 기록. Cryptographic Services는 가이드 목록에 있으나 업데이트 설치와 서명 확인에 필요한 서비스라 증적으로만 기록(실행 중이어도 취약으로 판정하지 않음)	사용 중인 곳이 남아 있을 수 있어 중지 전 사용 여부 확인 필요	win-server
+W-19	H	service	1	SVC-LEGACY	M	Unneeded IIS service	불필요한 IIS 서비스 구동 점검	IIS를 사용하지 않음. 사용하는 경우 업무상 필요 여부 확인	IIS가 실행 중이면 용도 확인 필요	IIS를 중지하면 해당 서버의 웹 서비스가 중단됨	win-server
+W-20	H	service	0	NET-ACCESS	H	NetBIOS over TCP/IP binding	NetBIOS 바인딩 서비스 구동 점검	사용 중인 모든 네트워크 어댑터에서 NetBIOS over TCP/IP가 비활성화되어 있음		NetBIOS 이름 해석과 구형 파일 공유에 의존하는 통신이 즉시 실패	win-server
+W-21	H	service	0	NET-CRYPTO	H	Disable unencrypted FTP	암호화되지 않는 FTP 서비스 비활성화	모든 FTP 사이트가 제어·데이터 채널에서 SSL(FTPS)을 필수로 요구. FTP를 사용하지 않으면 해당 없음		모든 FTP 사용자·연동 시스템이 암호화 방식으로 함께 전환해야 함	win-server
+W-22	H	service	0	SVC-CONFIG	M	FTP home directory permissions	FTP 디렉토리 접근권한 설정	FTP 사이트 루트 폴더의 ACL에 Everyone 허용 항목이 없음		Everyone 권한에 의존하던 FTP 업로드와 내려받기가 실패할 수 있음	fs-scan,win-server
+W-23	H	service	0	ANON-ACCESS	M	Restrict anonymous access to sharing services	공유 서비스에 대한 익명 접근 제한 설정	FTP 등 공유 서비스를 사용하지 않거나 익명 로그인이 비활성화되어 있음	SMB 널 세션과 IIS FTP 익명 로그인을 판정. NFS 서버(Server for NFS)·TFTP(Windows 배포 서비스)가 실행 중이면 익명 접근은 수동 확인	익명 연결을 사용하는 응용프로그램이 실패	win-server
+W-24	H	service	0	SVC-CONFIG	M	FTP access control	FTP 접근 제어 설정	FTP 접속을 지정한 IP 주소에서만 받도록 제한		허용 목록에 없는 FTP 사용자는 접속할 수 없음	win-server
+W-25	H	service	0	SVC-CONFIG	M	DNS zone transfer	DNS Zone Transfer 설정	각 주 영역의 전송이 비활성화되어 있거나 이름 서버 또는 지정한 서버로만 한정. DNS 서버를 사용하지 않으면 해당 없음		보조 DNS 서버의 영역 동기화가 중단될 수 있음	win-server
+W-26	H	service	0	SVC-LEGACY	M	Remove RDS (Remote Data Services)	RDS(Remote Data Services)제거	IIS를 사용하지 않거나 Windows 2008 이상이거나, MSADC 가상 디렉터리와 관련 레지스트리가 남아 있지 않음	가이드 대상은 Windows 2003 이하라 현행 OS는 해당 없음	RDS를 사용하는 구형 웹 응용프로그램이 동작하지 않음	win-server
+W-27	H	service	1	PATCH	H	Supported and current OS build	최신 Windows OS Build 버전 적용	보안 업데이트가 제공되는 OS 빌드이고 최신 누적 업데이트를 적용하는 절차가 있음	지원 종료 기준은 Microsoft 수명 주기(일반 지원 또는 확장 지원 종료일, LTSC는 해당 채널 종료일). 적용 절차는 면담으로 확인	OS 빌드 갱신에 재부팅과 응용프로그램 호환 확인 필요	win-server
+W-28	M	service	0	NET-CRYPTO	M	Remote Desktop encryption level	터미널 서비스 암호화 수준 설정	원격 데스크톱을 사용하지 않거나 연결 암호화 수준이 중간(클라이언트 호환) 이상		현행 클라이언트는 모두 지원하며 아주 오래된 원격 데스크톱 클라이언트만 접속할 수 없음	win-server
+W-29	M	service	0	SVC-SHARED-INFRA	H	Unneeded SNMP service	불필요한 SNMP 서비스 구동 점검	SNMP를 사용하지 않음. 사용하는 경우 커뮤니티 이름을 지정해 사용	SNMP가 실행 중이면 필요 여부를 담당자가 확인(수동 확인)	SNMP로 해당 서버를 감시하는 모니터링이 중단됨	win-server
+W-30	M	service	0	SVC-SHARED-INFRA	M	SNMP community string complexity	SNMP Community String 복잡성 설정	SNMP를 사용하지 않거나 커뮤니티 이름에 public, private이 없음	Community String 값은 결과에 기록하지 않음	모니터링 서버에 설정된 Community String도 함께 변경 필요	win-server
+W-31	M	service	0	SVC-SHARED-INFRA	M	SNMP access control	SNMP Access Control 설정	SNMP를 사용하지 않거나 패킷을 받을 관리 호스트를 지정		허용 목록에 없는 모니터링 서버는 수집할 수 없음	win-server
+W-32	M	service	0	SVC-CONFIG	M	DNS dynamic update	DNS 서비스 구동 점검	DNS 서버를 사용하지 않거나 모든 영역에서 동적 갱신이 비활성화되어 있음	보안 업데이트만 허용은 수동 확인	동적 등록에 의존하는 클라이언트의 DNS 레코드 갱신이 중단됨	win-server
+W-33	L	service	0	SVC-CONFIG	L	Hide HTTP/FTP/SMTP banners	HTTP/FTP/SMTP 배너 차단	웹, FTP, SMTP 접속 응답에 제품 이름과 버전이 드러나지 않음	HTTP는 Server 헤더 제거(removeServerHeader)와 X-Powered-By 헤더를 판정. URL Rewrite 아웃바운드 규칙으로 Server 헤더를 변경한 경우는 수동 확인	배너 문구만 변경됨	win-server
+W-34	M	service	0	SVC-LEGACY	M	Disable Telnet service	Telnet 서비스 비활성화	Telnet 서버를 사용하지 않음. 사용하는 경우 NTLM 방식만 허용	가이드 대상은 Windows 2012 이하이며 이후 OS에는 Telnet 서버가 없음	Telnet으로 접속하던 사용자가 다른 방식으로 전환해야 함	win-server
+W-35	M	service	1	SVC-CONFIG	M	Remove unneeded ODBC/OLE-DB data sources	불필요한 ODBC/OLE-DB 데이터 소스와 드라이브 제거	시스템 DSN에 사용하지 않는 데이터 원본이 남아 있지 않음	DSN 목록으로 담당자 확인	삭제한 데이터 원본을 사용하던 응용프로그램의 DB 연결이 실패	win-server
+W-36	M	service	0	AUTH-SESSION	L	Remote terminal session timeout	원격터미널 접속 타임아웃 설정	원격 데스크톱 유휴 세션을 30분 이내에 끊도록 제한		입력 대기 중인 유휴 세션에만 적용	win-server
+W-37	M	service	1	FILE-HYGIENE	M	Suspicious scheduled tasks	예약된 작업에 의심스러운 명령이 등록되어 있는지 점검	예약 작업에 필요 없거나 수상한 명령이 없으며 정기적으로 점검	Microsoft 기본 작업 외 목록을 근거로 담당자 확인. 관리자 권한으로 실행하지 않으면 다른 사용자의 작업이 보이지 않으므로, 보이는 작업이 하나도 없어도 수동 확인	삭제한 작업이 수행하던 정기 처리가 중단될 수 있음	win-server
+W-38	H	patch	1	PATCH	H	Apply security patches and vendor advisories	주기적 보안 패치 및 벤더 권고사항 적용	패치 절차를 정해 두고 보안 업데이트를 정기적으로 확인·설치	최근 업데이트 설치일을 증적으로 기록하고 절차는 면담으로 확인	Windows 누적 업데이트는 대부분 재부팅이 필요	win-server
+W-39	H	patch	1	MALWARE	L	Antivirus updates	백신 프로그램 업데이트	백신 엔진과 정의 파일이 최신. 폐쇄망이면 갱신 절차가 있음	Microsoft Defender 정의가 7일 이내면 양호, 그보다 오래되면 망 분리 환경의 업데이트 절차 확인(수동 확인)	정의 파일 갱신만 하며 서비스 재시작이 없음	win-server
+W-40	M	log	0	LOG-POLICY	L	Audit policy	정책에 따른 시스템 로깅 설정	감사 정책이 가이드 권고 항목(계정 관리, 로그온, 권한 사용, 정책 변경 등)의 성공·실패를 기록	고급 감사 정책(하위 범주)이 설정되어 있으면 그 값으로 판정	기록 항목 추가(저장 용량 확인)	win-server
+W-41	M	log	0	LOG-TIME	L	NTP and time synchronization	NTP 및 시각 동기화 설정	시각 동기화 원본이 지정되어 있고 시간 서비스가 동작		기록 시각 기준만 맞춤	win-server
+W-42	L	log	0	LOG-POLICY	L	Event log size and retention	이벤트 로그 관리 설정	응용 프로그램, 보안, 시스템 로그의 최대 크기가 각각 10,240KB 이상이고 90일분을 보관	최대 크기로 판정. 현행 Windows에는 「90일 이후 덮어씀」 선택지가 없어 덮어쓰기 설정을 기록하고 보존 기간은 담당자 확인	로그 저장 용량만 늘어남	win-server
+W-43	M	log	0	LOG-PROTECT	L	Event log directory permissions	이벤트 로그 파일 접근 통제 설정	이벤트 로그 폴더 등 로그 위치의 ACL에 Everyone 허용 항목이 없음		로그 디렉터리의 권한만 변경됨	fs-scan,win-server
+W-44	H	security	0	SVC-SHARED-INFRA	H	Remote Registry service	원격으로 액세스할 수 있는 레지스트리 경로	Remote Registry 서비스가 실행 중이 아님	시작 유형이 「사용 안 함」이어야 양호. 중지되어 있어도 자동(트리거 시작)·수동이면 요청 시 시작되므로 취약	원격 성능 감시·관리 도구와 계정으로 접속하는 취약점 점검 도구가 실패할 수 있음	win-server
+W-45	H	security	1	MALWARE	M	Antivirus installed	백신 프로그램 설치	백신 제품이 설치되어 동작	Microsoft Defender 외 백신은 서버에서 자동 확인이 어려워 수동 확인	백신 설치는 제품 배포와 성능 영향 확인이 필요	win-server
+W-46	H	security	0	CRED-PROTECT	L	SAM file permissions	SAM 파일 접근 통제 설정	SAM 파일의 접근 권한에 SYSTEM과 Administrators 외 계정이 없음		SAM 파일의 권한만 변경됨	win-server
+W-47	L	security	0	AUTH-SESSION	L	Screen saver	화면 보호기 설정	화면 보호기를 사용하고 10분 이내에 시작하며 해제할 때 비밀번호를 요구	컴퓨터 비활성 한도(InactivityTimeoutSecs) 600초 이하면 양호. 아니면 로그온 중인 사용자의 화면 보호기 설정(정책 값 우선)으로 판정	입력 대기 중인 유휴 화면에만 적용	win-server
+W-48	H	security	0	PRIV-ADMIN	L	Do not allow shutdown without logon	로그온하지 않고 시스템 종료 허용	로그인 화면에서 시스템을 종료할 수 없도록 설정(ShutdownWithoutLogon 0)		로그온 화면의 종료 버튼만 표시되지 않음	win-server
+W-49	H	security	0	PRIV-ADMIN	M	Force shutdown from a remote system	원격 시스템에서 강제로 시스템 종료	원격 종료 권한 보유자가 Administrators뿐		원격 종료 권한이 있던 다른 계정은 원격 종료를 할 수 없음	win-server
+W-50	H	security	0	LOG-POLICY	L	Do not shut down when security audits cannot be logged	보안 감사를 로그 할 수 없는 경우 즉시 시스템 종료	감사 기록을 남기지 못할 때 시스템을 중지하는 설정이 비활성화되어 있음(CrashOnAuditFail 0)		감사 로그가 가득 차도 시스템이 중지되지 않음	win-server
+W-51	H	security	0	ANON-ACCESS	M	Do not allow anonymous enumeration of SAM accounts and shares	SAM 계정과 공유의 익명 열거 허용 안 함	익명 사용자가 계정과 공유 목록을 조회할 수 없도록 설정		익명 열거에 기대던 구형 시스템 연동이 끊길 수 있음	win-server
+W-52	H	security	0	CRED-PROTECT	M	Automatic logon	Autologon 기능 제어	자동 로그인 값(AutoAdminLogon)이 없거나 0	AutoAdminLogon이 비활성화되어 있어도 저장된 비밀번호 값(DefaultPassword)이 남아 있으면 삭제가 필요해 수동 확인. 값 자체는 결과에 기록하지 않음	자동 로그온에 의존하는 전용 단말과 키오스크가 동작하지 않음	win-server
+W-53	H	security	0	MEDIA	L	Format and eject removable media	이동식 미디어 포맷 및 꺼내기 허용	이동식 매체 포맷과 꺼내기를 Administrators에게만 허용	Windows Server는 정책이 설정되지 않으면 OS 기본값(Administrators)이라 양호. 가이드는 Administrators로 설정할 것을 요구	일반 사용자의 이동식 NTFS 매체 포맷과 꺼내기만 제한됨	win-server
+W-54	M	security	0	SVC-CONFIG	H	DoS protection registry settings	Dos 공격 방어 레지스트리 설정	TCP/IP 보호 값 4개: SynAttackProtect≥1, EnableDeadGWDetect=0, KeepAliveTime=300000, NoNameReleaseOnDemand=1	SynAttackProtect는 Windows 2008 이후 OS가 무시하는 값으로 기록만 함	TCP/IP 동작이 변경되고 반영에 재부팅이 필요	win-server
+W-55	M	security	0	PRIV-EXEC	M	Prevent users from installing printer drivers	사용자가 프린터 드라이버를 설치할 수 없게 함	프린터 드라이버 설치를 관리자에게만 허용		일반 사용자는 프린터를 추가할 수 없음	win-server
+W-56	M	security	0	AUTH-SESSION	L	SMB session idle disconnect	SMB 세션 중단 관리 설정	로그온 허용 시간이 끝난 SMB 연결을 종료하고(EnableForcedLogOff 1), 유휴 세션은 15분 이내에 종료		유휴 SMB 세션에만 적용되며 다시 연결됨	win-server
+W-57	L	security	0	NOTICE	L	Logon warning message	로그온 시 경고 메시지 설정	로그인 전 안내문의 제목과 본문이 모두 비어 있지 않음		경고 문구 표시만 추가	win-server
+W-58	M	security	0	FILE-SYSCONF	L	User home directory permissions	사용자별 홈 디렉터리 권한 설정	사용자 프로필 폴더의 ACL에 Everyone 허용 항목이 없음(공용·기본 프로필 제외)		사용자 프로필 폴더의 권한만 변경되며 즉시 원복 가능	fs-scan,win-server
+W-59	M	security	0	AUTH-REMOTE-METHOD	H	LAN Manager authentication level	LAN Manager 인증 수준	LAN Manager 호환 수준이 NTLMv2 응답만 보내는 단계 이상	값이 없으면 OS 기본값 3(NTLMv2 응답만 보냄)으로 양호	LM이나 NTLMv1만 지원하는 구형 장비와 응용프로그램의 로그인이 즉시 실패	win-server
+W-60	M	security	0	NET-CRYPTO	H	Secure channel encryption and signing	보안 채널 데이터 디지털 암호화 또는 서명	도메인 구성원 보안 채널의 서명·암호화 정책 세 가지가 모두 활성화되어 있음		보안 채널 서명을 지원하지 않는 구형 도메인 컨트롤러와의 통신이 실패	win-server
+W-61	M	security	0	FILE-SYSCONF	H	File and directory protection (NTFS)	파일 및 디렉토리 보호	로컬 고정 디스크가 전부 NTFS 또는 ReFS		파일 시스템 변환은 데이터 작업이며 재부팅이 필요	win-server
+W-62	M	security	1	FILE-HYGIENE	M	Startup program list	시작 프로그램 목록 분석	시작할 때 자동 실행되는 프로그램을 주기적으로 점검하고 필요 없는 항목을 비활성화	Run 키와 시작 폴더 목록을 근거로 담당자 확인	비활성화한 프로그램이 수행하던 기능이 중단될 수 있음	win-server
+W-63	M	security	0	LOG-TIME	M	Domain controller clock skew tolerance	도메인 컨트롤러-사용자의 시간 동기화	도메인 컨트롤러에서 Kerberos 시계 오차 허용값이 5분 이내	도메인 컨트롤러가 아니면 해당 없음	시계가 어긋난 클라이언트의 로그인이 실패할 수 있음	win-server
+W-64	M	security	0	NET-ACCESS	H	Windows Firewall	윈도우 방화벽 설정	Windows 방화벽이 도메인, 개인, 공용 프로필 모두에서 활성화되어 있음		허용 규칙에 없는 통신이 즉시 차단됨	win-server

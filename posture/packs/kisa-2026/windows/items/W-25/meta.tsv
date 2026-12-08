@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-25	H	service	0	SVC-CONFIG	M	DNS zone transfer	DNS Zone Transfer 설정	각 주 영역의 전송이 비활성화되어 있거나 이름 서버 또는 지정한 서버로만 한정. DNS 서버를 사용하지 않으면 해당 없음		보조 DNS 서버의 영역 동기화가 중단될 수 있음	win-server

@@ -24,10 +24,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # ShellCheck 0.11.0, image pinned by digest
+      # ShellCheck 0.11.0, image pinned by digest. The fragments under posture/src and posture/packs are not
+      # complete scripts; the checkers generated from them are linted.
       - name: shellcheck (warning level)
         run: |
-          git ls-files -z '*.sh' | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt \
+          git ls-files -z '*.sh' ':(exclude)posture/src' ':(exclude)posture/packs' | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt \
             koalaman/shellcheck@sha256:bb596a0d169b85ddd81d8b6d3a2ff6d5baf5fca10b97f575ebc647c3dff62b3d \
             -S warning
 
@@ -39,7 +40,8 @@ jobs:
             Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
           }
           Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0
-          $files = @(git ls-files '*.ps1')
+          # fragments under posture/src and posture/packs are not complete scripts; the generated checker is linted
+          $files = @(git ls-files '*.ps1' ':(exclude)posture/src' ':(exclude)posture/packs')
           # test fixtures create throwaway local accounts in disposable VMs
           $found = @($files | ForEach-Object {
             $opt = @{ Path = $_; Severity = 'Error', 'ParseError' }
@@ -63,8 +65,41 @@ jobs:
       - name: Windows collector allowance logic (stubbed cmdlets)
         run: bash tests/ps1/run.sh
 
+      # Python 3.9 is the oldest Python the posture tools run on; it is installed beside the runner's python3,
+      # which the other steps keep using (update-environment: false)
+      - name: Python 3.9 for the posture tools
+        id: py39
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.9'
+          update-environment: false
+
+      - name: posture tools under Python 3.9
+        env:
+          PY39: ${{ steps.py39.outputs.python-path }}
+        run: |
+          "$PY39" -I -c 'import sys; [compile(open(f, encoding="utf-8").read(), f, "exec") for f in sys.argv[1:]]' posture/tools/*.py
+          "$PY39" -I posture/tools/build_posture.py --check
+          "$PY39" -I posture/tools/posturectl.py pack list
+          "$PY39" -I posture/tools/posturectl.py pack lint kisa-2026
+          "$PY39" -I posture/tools/posturectl.py pack lint opsbom-x
+
       - name: posture catalog blocks are current
         run: python3 posture/tools/build_catalog.py --check
+
+      - name: posture checkers match their fragments
+        run: python3 posture/tools/build_posture.py --check
+
+      - name: posture checker build tool
+        run: bash posture/tests/unit-build.sh
+
+      - name: posture pack tool
+        run: bash posture/tests/unit-posturectl.sh
+
+      - name: posture static checks of the official packs
+        run: |
+          python3 posture/tools/posturectl.py pack lint kisa-2026
+          python3 posture/tools/posturectl.py pack lint opsbom-x
 
       - name: posture address masking
         run: bash posture/tests/unit-mask.sh

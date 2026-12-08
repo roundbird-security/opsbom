@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-47	H	service	0	SVC-CONFIG	H	Mail relay restriction	스팸 메일 릴레이 제한	허가하지 않은 발신자의 메일 릴레이 차단		릴레이로 메일을 보내던 응용프로그램과 장비의 발송이 실패할 수 있음	-

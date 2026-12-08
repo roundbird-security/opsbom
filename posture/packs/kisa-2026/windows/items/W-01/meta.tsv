@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-01	H	account	0	ACCT-LIFECYCLE	M	Rename the built-in Administrator account	Administrator 계정 이름 변경 등 보안성 강화	기본 관리자 계정(RID 500)의 이름을 기본값에서 변경. 기본 이름을 그대로 사용하면 비밀번호 강도를 담당자가 확인	비밀번호 강도는 자동으로 판정할 수 없어 이름을 변경하지 않았으면 수동 확인. 기본 이름은 영어·한국어판의 Administrator 기준(다른 언어판은 기본 이름이 달라 양호로 판정될 수 있음)	계정 이름으로 접속하는 스크립트·도구의 설정 변경 필요	win-server

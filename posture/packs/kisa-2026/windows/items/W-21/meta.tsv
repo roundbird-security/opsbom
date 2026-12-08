@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-21	H	service	0	NET-CRYPTO	H	Disable unencrypted FTP	암호화되지 않는 FTP 서비스 비활성화	모든 FTP 사이트가 제어·데이터 채널에서 SSL(FTPS)을 필수로 요구. FTP를 사용하지 않으면 해당 없음		모든 FTP 사용자·연동 시스템이 암호화 방식으로 함께 전환해야 함	win-server

@@ -1,0 +1,4 @@
+scenario	status	family	note
+harden-user	MANUAL	-	-
+harden	PASS	-	-
+weak	FAIL	-	-

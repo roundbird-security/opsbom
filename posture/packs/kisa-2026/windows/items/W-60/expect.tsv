@@ -1,0 +1,3 @@
+scenario	status	family	note
+win-harden	PASS	-	-
+win-weak	PASS	-	-

@@ -1,0 +1,21 @@
+scenario	status	family	note
+harden	PASS	-	-
+weak	FAIL	-	-
+effective/pwq-dir	PASS	pwq-dir-read	the complexity values only in pwquality.conf.d, which this libpwquality reads
+effective/pwq-dir	FAIL	pwq-dir-unread	the complexity values only in pwquality.conf.d, which libpwquality before 1.3.0 does not read
+effective/pwq-root	PASS	pwq-root-read	enforce_for_root only in pwquality.conf, which this libpwquality applies
+effective/pwq-root	FAIL	pwq-root-unread	enforce_for_root only in pwquality.conf, which libpwquality before 1.4.2 does not apply
+effective/pwq-unknown	MANUAL	pwq-unknown	the complexity values only in pwquality.conf.d and the libpwquality version not readable
+effective/crack	FAIL	crack	pam_cracklib does not read the values of pwquality.conf
+effective/crack-root	FAIL	crack-root	pam_cracklib without enforce_for_root lets root set any password
+effective/crack-args	PASS	crack-args	pam_cracklib with the values and enforce_for_root as arguments
+effective/crack-mixed	FAIL	crack-mixed	the pam_cracklib stack of password-auth has no values of its own
+effective/pwq-abort	FAIL	pwq-abort-read	the reading ends at the unknown setting, pwquality.conf is not read
+effective/pwq-abort	PASS	pwq-abort-unread	pwquality.conf.d is not read by libpwquality before 1.3.0
+effective/pwq-junk	FAIL	pwq-junk	the reading ends at dcredit = -1x
+effective/pwq-enforcing	FAIL	pwq-enforcing-read	enforcing = 0: weak passwords are only warned about
+effective/pwq-enforcing	PASS	pwq-enforcing-unread	the reading ends at enforce_for_root above enforcing = 0
+effective/pwq-mixed	FAIL	pwq-mixed	the pam_pwquality arguments of password-auth are weak
+effective/pwq-cont	FAIL	pwq-cont	weak arguments on a line that a backslash joins to the pam_pwquality line
+effective/pwq-optional	FAIL	pwq-optional	pam_unix without use_authtok sets a password that an optional pam_pwquality rejects
+effective/pwq-bracket	FAIL	pwq-bracket	weak bracketed arguments of pam_pwquality

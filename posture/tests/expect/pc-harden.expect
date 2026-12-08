@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # id status [family] - status after tests/win/fixtures/harden.ps1 on a Windows 10/11 base; family limits the
 # line to bases with that tag (base name, server/pc, en/ko). PC-13 depends on the signature date and is left out.
 PC-01 PASS

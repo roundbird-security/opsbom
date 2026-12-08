@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-62	L	service	0	NOTICE	L	Login warning banners	로그인 시 경고 메시지 설정	서버와 사용 중인 서비스(SSH, Telnet, FTP, SMTP, DNS) 로그인 시 경고 문구 표시	sshd Match 블록의 Banner, vsftpd banner_file, postfix master.cf의 서비스별 smtpd_banner도 점검	경고 문구 표시만 추가	-

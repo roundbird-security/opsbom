@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-53	H	security	0	MEDIA	L	Format and eject removable media	이동식 미디어 포맷 및 꺼내기 허용	이동식 매체 포맷과 꺼내기를 Administrators에게만 허용	Windows Server는 정책이 설정되지 않으면 OS 기본값(Administrators)이라 양호. 가이드는 Administrators로 설정할 것을 요구	일반 사용자의 이동식 NTFS 매체 포맷과 꺼내기만 제한됨	win-server

@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-04	H	account	0	AUTH-PW	L	Protect password file (shadow passwords)	비밀번호 파일 보호	비밀번호를 /etc/shadow에 분리 저장하고 /etc/passwd 비밀번호 필드가 비어 있지 않음		대부분 기본 적용 상태	-

@@ -1,0 +1,3 @@
+scenario	status	family	note
+guards/passwd-unreadable	MANUAL	-	-
+weak	MANUAL	-	-

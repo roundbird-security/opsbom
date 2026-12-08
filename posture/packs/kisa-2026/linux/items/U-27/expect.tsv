@@ -1,0 +1,4 @@
+scenario	status	family	note
+weak	FAIL	-	-
+guards/home	FAIL	home-open	a .rhosts with '+' while r-services run
+guards/home	MANUAL	home-closed	a home directory that cannot be entered is not read

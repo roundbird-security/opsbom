@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+PC-10	H	patch	1	PATCH	H	Apply security patches and vendor advisories	주기적 보안 패치 및 벤더 권고사항 적용	보안 업데이트가 설치되어 있고 자동 업데이트가 활성화되어 있으며 관리 절차가 있음		Windows 누적 업데이트는 대부분 재부팅이 필요	win-pc

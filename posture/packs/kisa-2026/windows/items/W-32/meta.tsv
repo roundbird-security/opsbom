@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-32	M	service	0	SVC-CONFIG	M	DNS dynamic update	DNS 서비스 구동 점검	DNS 서버를 사용하지 않거나 모든 영역에서 동적 갱신이 비활성화되어 있음	보안 업데이트만 허용은 수동 확인	동적 등록에 의존하는 클라이언트의 DNS 레코드 갱신이 중단됨	win-server

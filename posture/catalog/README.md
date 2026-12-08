@@ -2,11 +2,20 @@
 
 | File | Content |
 |---|---|
-| `kisa-unix-2026.tsv` | Unix items U-01..U-67 and extension items X-01..X-05. Source of the `CATALOG` block in `posture_check.sh` |
-| `kisa-windows-2026.tsv` | Windows server items W-01..W-64 (guide target up to Windows Server 2022; 2025 is checked with the same criteria) |
-| `kisa-pc-2026.tsv` | Windows PC items PC-01..PC-18 (guide target Windows 10 and 11). With the Windows server items, source of the `CATALOG` block in `posture_check.ps1` |
+| `kisa-unix-2026.tsv` | Unix items U-01..U-67 and extension items X-01..X-05 (generated) |
+| `kisa-windows-2026.tsv` | Windows server items W-01..W-64 (guide target up to Windows Server 2022; 2025 is checked with the same criteria; generated) |
+| `kisa-pc-2026.tsv` | Windows PC items PC-01..PC-18 (guide target Windows 10 and 11; generated) |
+| `aggregates.txt` | Which profiles go into which of the three files above, and their head comments |
 | `controls.tsv` | Platform-neutral controls with a default apply risk and NIST SP 800-53 Rev.5 references, shared by all catalogs |
 | `categories.ko.tsv` | Korean category names for the report |
+
+The rows of the three `kisa-*.tsv` files live in the item metas of the packs
+(`packs/<pack>/<platform>/items/<ID>/meta.tsv`). Each generated file has the head comments of `aggregates.txt`,
+then the column header of `meta.tsv` (`id`, `severity`, `category`, `policy`, `control`, `risk`, `title_en`,
+`title_ko`, `criterion_ko`, `note_ko`, `risk_reason_ko`, `flags`) and one row per item, with `-` for empty flags.
+The files are aggregates for the report. Do not edit them by hand. The report tool uses their texts only for
+results of the official packs `kisa-2026` and `opsbom-x` from a checker that recorded `tool.build.official: true`,
+and for results of version 1.0.0.
 
 ## Source and attribution
 
@@ -18,9 +27,10 @@ Every other column (`title_en`, `criterion_ko`, `note_ko`, `risk`, `risk_reason_
 by RoundBird and describes what the script checks; it is not the guide's wording and does not replace it.
 The catalog is not issued, reviewed or endorsed by KISA.
 
-`python3 tools/build_catalog.py` writes the blocks; `--check` (run by the test suites) fails when a block is
-stale, a row is malformed or a check function is missing. A later catalog (for example `kisa-network-2026.tsv`
-for N-xx) reuses the same control ids, so its items get the same apply risk rule.
+`python3 tools/build_posture.py` (or `tools/build_catalog.py`) writes these files from the item metas. It also
+writes the `CATALOG` blocks of the checkers from the item metas, the pack descriptions, profiles and mappings, and
+the result identifiers and notices of `src/linux/identity.tsv` and `src/windows/identity.tsv`. `--check` (run by
+the test suites and by CI) fails when a generated file is stale, a row is malformed or a check function is missing.
 
 ## Two independent axes
 
@@ -37,9 +47,15 @@ Take the first tier whose question is answered yes:
 | Medium | Does it change what particular accounts, groups, privileges, scheduled jobs or clients can do? Must use be confirmed before applying? Does it need a package update or a service restart? Does it delete data? |
 | Low | Does it apply from the next event (next password change, next login), or change only permissions, wording or records of administrative files, and can it be undone at once by restoring the file? |
 
-An item's risk is its control's default unless the item row says otherwise and why
-(`risk_reason_ko` explains the impact for every item). The tier is for a typical host where the item
-fails and the standard fix is applied; adjust per asset in the apply plan (for example NFS on a NAS).
+An item's risk is the default of its control unless the item row sets another value.
+`risk_reason_ko` explains the impact for every item. The tier describes a typical host where the item
+fails and the standard fix is applied. Adjust it per asset in the apply plan (for example NFS on a NAS).
+A fix that takes effect at a later event (the next password change or login, the end of a password age) is
+medium, not low, when from then on it stops particular accounts, scheduled jobs, scripts or clients (U-02, U-12,
+U-55). Narrowing which particular accounts or hosts one service admits or trusts (root login U-01 and U-57, the FTP
+user list U-56, `+` entries in trust files U-27) is medium; the high question covers the listening addresses and
+host-wide access lists (U-28, X-05), the method every user authenticates with (X-03) and services other systems rely
+on (U-40).
 
 Procedure per tier, for the hardening plan:
 
@@ -53,9 +69,10 @@ The checker only reports the tier (`risk` in each result, `--risk` to select); i
 
 ## How to cite it
 
-No primary standard defines a three-tier operational-impact classification, so this is our own
-classification. Cite it as "an operational-impact classification defined with reference to the CIS
-Benchmarks Level 1/Level 2 profile concept and per-recommendation impact statements, NIST SP 800-128
-§3.2.2, and NIST SP 800-53 Rev.5 CM-3(2), CM-4 and SI-2". Do not write "CIS Level 1 = low", "NIST high"
-or "based on STIG CAT" (STIG CAT I..III rate the severity of a weakness, not the impact of its fix).
+No primary standard defines a three-tier operational-impact classification. This classification is
+defined by this project. Cite it as "an operational-impact classification defined with reference to NIST SP 800-128
+§3.2.2 (testing secure configurations for their functional impact before production) and §3.3.2 (pre-approved
+changes), and NIST SP 800-53 Rev.5 CM-3(2), CM-4 and SI-2". Do not equate a tier with a level or profile of a published
+hardening benchmark, and do not write "NIST high" or equate a tier with a severity category of a weakness (such a
+category rates the severity of a weakness, not the impact of its fix).
 NIST SP 800-70 Rev.4 was withdrawn on 2026-05-08; cite Rev.5.

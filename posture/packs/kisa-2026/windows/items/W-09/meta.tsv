@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-09	H	account	0	AUTH-PW	L	Password policy	비밀번호 관리 정책 설정	복잡성 요구 활성화, 길이 8자 이상, 변경 주기 1~90일, 이전 비밀번호 4개 이상 기억		다음 비밀번호 변경부터 적용	win-server

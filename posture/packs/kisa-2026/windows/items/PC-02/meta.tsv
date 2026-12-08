@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+PC-02	H	account	0	AUTH-PW	L	Password complexity policy	비밀번호 관리정책 설정	복잡성 요구를 활성화하고 길이를 8자 이상으로 설정		다음 비밀번호 변경부터 적용	win-pc

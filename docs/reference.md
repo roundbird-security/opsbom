@@ -7,7 +7,7 @@ The overview is in the [README](../README.md); the posture checks are described 
 ## Options
 
 Each collector runs once, writes one file and exits. `--help` (Linux) and `-Help` (Windows) print
-the command-line options; the settings that exist only as environment variables are listed in the
+the command-line options. Settings that exist only as environment variables are listed in the
 table below and in the script header. An option overrides its environment variable. An unknown
 option stops the run before anything is collected.
 
@@ -53,13 +53,13 @@ Notes:
 - The OS name and version, kernel version, installed packages, listening ports, firewall state
   and last patch date are always recorded. Package names and versions can still point to the
   organization that built them.
-- With no host name, no fingerprint and no asset ID, the result is not uploaded, because the
-  receiver could not tell two hosts apart. The file is still written and the exit code is `1`.
+- A result with no host name, no fingerprint and no asset ID is not uploaded: Hexamind Platform
+  could not tell two such hosts apart. The file is still written and the exit code is `1`.
 
-The options work without Hexamind Platform; only the upload settings in the
-[upload section](#upload-to-hexamind-platform) need it. The Linux collector and
-the converter read the upload key from the environment or a file, never from an option. The
-Windows collector has `-ApiKey`, which puts the key on the command line; use the environment
+The options work without Hexamind Platform. Only the settings in
+[Upload to Hexamind Platform](#upload-to-hexamind-platform) need it. The Linux collector and the
+converter read the collection key from the environment or a file, never from an option. The
+Windows collector has `-ApiKey`, which puts the key on the command line. Use the environment
 variable instead.
 
 ## Privileges on Linux
@@ -85,7 +85,7 @@ firewall state is `unknown` unless an active ufw or firewalld service already sh
   `0.0.0.0` for scope `any`, `127.0.0.1` for `loopback`, nothing for `interface`.
 - Without an upload target the collectors make no network requests, except the opt-in public
   address check.
-- The output still describes the host, so treat it as sensitive.
+- The output still describes the host. Treat it as sensitive.
 - Packages inside container images are out of scope.
 - The machine fingerprint is the SHA-256 of the machine ID (`/etc/machine-id` or
   `/var/lib/dbus/machine-id`; `MachineGuid` on Windows) with a fixed prefix, plus a second hash
@@ -111,10 +111,10 @@ allowance with a short reason code:
 | `open-any` | An accept rule for any source covers the port, or an address family in use has no default deny |
 | `unknown` | Everything the collector cannot decide |
 
-**A verdict describes the host firewall rules the collector could read.** It says nothing about
-reachability through cloud security groups, upstream firewalls or NAT. Expect many `unknown`
-values on hosts with complex rulesets; `unknown` is the intended answer whenever a rule is outside
-what the collector evaluates. UDP ports are always `unknown`.
+A verdict describes the host firewall rules the collector could read. It says nothing about
+reachability through cloud security groups, upstream firewalls or NAT. Hosts with complex rulesets
+get many `unknown` values: a rule outside what the collector evaluates gives `unknown`. UDP ports
+are always `unknown`.
 
 On Linux, `unknown` includes: no privilege, or a root process that cannot read the ruleset (no
 `CAP_NET_ADMIN`); rules for only one of IPv4 and IPv6 while the host has a non-loopback IPv6
@@ -135,8 +135,8 @@ the Windows Firewall rules alone.
 
 ## Security agent state
 
-**The state is a name match, not a product inventory.** `network.edrXdrEnabled` and
-`network.ipsIdsEnabled` are `true`, `false` or `unknown`; the product name is not recorded.
+The state is a name match, not a product inventory. `network.edrXdrEnabled` and
+`network.ipsIdsEnabled` are `true`, `false` or `unknown`. The product name is not recorded.
 
 - Linux, `edrXdrEnabled`: systemd units and process names of CrowdStrike Falcon, SentinelOne,
   Microsoft Defender for Endpoint, Carbon Black, Trend Micro Deep Security, Sophos, Wazuh, Elastic
@@ -197,8 +197,8 @@ holds no packages, and that means "not measured", not "nothing installed".
 
 ### Reading the output with other tools
 
-Observations of 2026-12-05, with outputs from containers of 15 Linux distributions; other versions
-of these tools may behave differently:
+Observed on 2026-12-05 with output from containers of 15 Linux distributions. Other versions of
+these tools may behave differently.
 
 - Every output validated against the official CycloneDX 1.7 JSON schema. The 30 outputs also
   checked with `cyclonedx-cli` 0.33.1 passed.
@@ -275,25 +275,27 @@ encrypted with the key, and the local output file is deleted after a successful 
 osquery converter uploads with `--sink hexamind`. Revoke a key in Hexamind Platform as soon as
 it is exposed.
 
-Exit codes of the Linux collector: `0` when the OBOM was written and, if an upload was asked for,
-sent. `1` with the local file kept when `HX_API_KEY_FILE` is unreadable, empty, not a regular
-file, owned by a user other than root or the current user, or writable by group or others, the
-address is
-not `https://`, OpenSSL or curl is older than the upload needs, encryption fails, or the server
-does not answer 200 or 201. When the key is set but the address is not, or `openssl` or `curl` is
-not installed at all, the upload is skipped with a warning and the exit code is `0`. A result
-with no host name, no fingerprint and no asset ID is not sent and the exit code is `1`. The
-converter's `--sink hexamind` stops with an error and sends nothing when the key file fails the
-same checks.
+Exit codes of the Linux collector:
+
+- `0`: the OBOM was written and, if an upload was asked for, uploaded.
+- `0` with a warning: the key is set but the address is not, or `openssl` or `curl` is not
+  installed. The upload is skipped.
+- `1`, local file kept: `HX_API_KEY_FILE` is not readable, empty, not a regular file, owned by a
+  user other than root or the current user, or writable by group or others; the address is not
+  `https://`; OpenSSL or curl is older than the upload needs; encryption fails; the server does
+  not answer 200 or 201; or the result has no host name, no fingerprint and no asset ID.
+
+The converter's `--sink hexamind` stops with an error and uploads nothing when the key file fails
+the same checks.
 
 Exit codes of the Windows collector, when it is run from a file: `1` when the address is not
 valid for upload, .NET is too old for the upload, the upload fails, or the result has no host
-name, no fingerprint and no asset ID; `0` otherwise. A key file
-that cannot be read gives a warning, the result is saved locally, and the exit code is `0`.
+name, no fingerprint and no asset ID. `0` otherwise. A key file that cannot be read gives a
+warning and exit code `0`, and the result is saved locally.
 
 The output file is readable only by the user who ran the collector on Linux (mode 600). Run
-through `sudo`, that user is root; the collector prints the `chown` command that hands the file
-to your account, and `sudo bash rsbom_builder.sh -o - > cdx.json` writes it as your own file. On
+through `sudo`, that user is root. The collector then prints the `chown` command that gives the
+file to your account. `sudo bash rsbom_builder.sh -o - > cdx.json` writes it as your own file. On
 Windows it is restricted to the current user, Administrators and SYSTEM on local drives; on a UNC
 or network path the folder's access control applies.
 
@@ -334,15 +336,15 @@ users of that host.
 **How Hexamind Platform handles uploads from many hosts** (observed on 2026-12-05):
 
 - One reusable collection key works on many hosts.
-- With `--asset-id`, the receiver updates the environment that has that asset ID. Pre-registered
-  assets are matched by it.
-- Without an asset ID, the receiver matches by machine fingerprint, then by name.
+- With `--asset-id`, Hexamind Platform updates the environment that has that asset ID.
+  Pre-registered assets are matched by it.
+- Without an asset ID, Hexamind Platform matches by machine fingerprint, then by name.
 - Two machines with the same fingerprint (cloned images) update one environment.
 - The same asset ID on a second machine with a different fingerprint still updates that
   environment, and the collector prints an asset key conflict warning.
-- When the receiver matched an existing environment whose name differs from this host's name, the
-  collector prints a note.
-- The receiver limits uploads per source address per minute and may limit the number of
+- When Hexamind Platform matched an existing environment whose name differs from this host's
+  name, the collector prints a warning.
+- Hexamind Platform limits uploads per source address per minute and may limit the number of
   environments per plan. A refused upload prints the server's message, exits with `1`, keeps the
   local file and is not retried. Stagger runs of hosts that leave through one NAT address.
 - A revoked or expired key gives HTTP 401.
@@ -356,7 +358,24 @@ addresses in the README keep working. A release that does not carry them is not 
 The posture check scripts (`posture_check.sh`, `posture_check.ps1`) are published in the same
 release with their signatures.
 
+## Requirements
+
+| Script | Required | For upload |
+|---|---|---|
+| Linux collector | bash 4.2, jq 1.5; for listening ports `ss` (iproute2) or `netstat` (net-tools) | OpenSSL 1.1.1, curl 7.55 |
+| Windows collector | PowerShell 5.1 | .NET Framework 4.7.2 |
+| osquery converter | osquery, bash, jq | OpenSSL 1.1.1, curl 7.55 |
+
+Versions are minimums. Without `ss` and `netstat`, the collector warns and records listening ports
+as not measured. Every host that runs the Linux collector needs jq. On CentOS 7, jq is available
+only from EPEL. The release check in the README Quick start needs OpenSSL and curl, which minimal
+container images do not include. The posture checker and the report tool upload nothing; their
+requirements are in [posture/README.md](../posture/README.md#requirements).
+
 ## Tested platforms
+
+Tests ran in containers and virtual machines, not on production, domain-joined or EDR-protected
+hosts.
 
 Linux collector, in containers: Ubuntu 18.04 to 24.04, Rocky Linux 9, Amazon
 Linux 2 and 2023, Alpine 3.20, openSUSE Leap 15.6. Windows collector, with Windows PowerShell 5.1:

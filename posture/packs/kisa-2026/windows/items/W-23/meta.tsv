@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-23	H	service	0	ANON-ACCESS	M	Restrict anonymous access to sharing services	공유 서비스에 대한 익명 접근 제한 설정	FTP 등 공유 서비스를 사용하지 않거나 익명 로그인이 비활성화되어 있음	SMB 널 세션과 IIS FTP 익명 로그인을 판정. NFS 서버(Server for NFS)·TFTP(Windows 배포 서비스)가 실행 중이면 익명 접근은 수동 확인	익명 연결을 사용하는 응용프로그램이 실패	win-server

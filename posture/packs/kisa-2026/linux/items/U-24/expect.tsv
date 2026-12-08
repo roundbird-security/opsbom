@@ -1,0 +1,6 @@
+scenario	status	family	note
+harden-user	MANUAL	-	-
+weak	FAIL	-	-
+effective/home-links	MANUAL	home-links	a link in a home directory is not followed and not judged
+guards/home	FAIL	home-open	a start-up file of the home writable by others
+guards/home	MANUAL	home-closed	a home directory that cannot be entered is not read

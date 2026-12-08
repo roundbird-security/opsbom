@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-16	H	service	0	SVC-SHARED-INFRA	H	Share permissions and user groups	공유 권한 및 사용자 그룹 설정	관리용 기본 공유 외의 공유가 없거나 그 공유 권한에 Everyone이 없음	기본 관리 공유(C$, ADMIN$, IPC$)는 W-17에서 점검	공유 폴더 접근 범위가 변경되어 누락된 사용자와 시스템이 즉시 차단됨	win-server

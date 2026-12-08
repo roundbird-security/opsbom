@@ -1,0 +1,7 @@
+scenario	status	family	note
+harden	PASS	-	-
+weak	FAIL	-	-
+effective/order	FAIL	order	Match User root sets PermitRootLogin yes
+effective/forms	FAIL	forms	Match Address block in an included file sets PermitRootLogin yes
+effective/cond	PASS	cond	Match blocks for another user, for [r]oot (literal) and with "no" do not allow root
+guards/hostile	MANUAL	-	an sshd Include of 70 files is not read

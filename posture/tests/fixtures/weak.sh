@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Test fixture: make a throwaway container insecure so that each targeted item turns FAIL/MANUAL.
 # Runs only inside a test container (refuses to run elsewhere). Planted secrets must never
 # appear in checker output: PLANTED.MD5.HASH, PLANTEDSHADOWHASH, S3cretCommunity99!, PLANTEDKEYMATERIAL,

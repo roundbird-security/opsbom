@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Runs tests/win/unit.ps1 in the PowerShell container (no Windows host needed), with PSScriptAnalyzer.
 # The analyzer module (PSScriptAnalyzer 1.25.0) is installed once from the PowerShell Gallery into
 # ~/.cache/posture-pwsh-modules. The image is pinned by digest (PowerShell 7 on Linux); POSTURE_PWSH_IMAGE replaces it.

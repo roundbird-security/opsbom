@@ -1,0 +1,25 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: AGPL-3.0-only
+# Result identifiers and notices of posture_check.ps1 that belong to an official pack: tools/build_posture.py writes
+# the value of a row into the checker only when the pack of the row is selected; pack - gives the value when no
+# selected pack has the key (a key without either is empty). \n in a value is a line break; values are ASCII
+# (Korean text as \u escapes, which the checker unescapes).
+#   baseline-server, baseline-pc  results.json baseline.id and the first line of summary.txt for -Baseline server / pc
+#   notice-en, notice-ko          the last lines of summary.txt (notice-ko in parentheses, left out when empty)
+#   help                          the lines of -Help after the license lines
+#   help-only, help-baseline, help-full  the text of {{help-only}}, {{help-baseline}} and {{help-full}} in the
+#                                 -Help lines of src/windows/parts/01-header.ps1 (one line each)
+pack	key	value
+kisa-2026	baseline-server	OPSBOM-KISA-REF-WIN-2026
+kisa-2026	baseline-pc	OPSBOM-KISA-REF-PC-2026
+kisa-2026	notice-en	Automated checks written with reference to the KISA guide.\nNot issued or endorsed by KISA. A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme.
+-	notice-en	A result is the outcome of an automated check, not a determination under any law, regulation or evaluation scheme.
+kisa-2026	notice-ko	KISA \uC0C1\uC138\uAC00\uC774\uB4DC\uB97C \uCC38\uACE0\uD55C \uC790\uB3D9 \uC810\uAC80 \uC2A4\uD06C\uB9BD\uD2B8
+kisa-2026	help	opsbom posture check (Windows): read-only Windows configuration check, written with reference to\nthe KISA guide. Not issued, reviewed or endorsed by KISA or any authority; a result is not a\ndetermination under any law, regulation or evaluation scheme.
+-	help	opsbom posture check (Windows): read-only Windows configuration check. A result is the outcome of\nan automated check, not a determination under any law, regulation or evaluation scheme.
+kisa-2026	help-only	(e.g. W-01,W-18)
+-	help-only	(ids as -List prints them)
+kisa-2026	help-baseline	auto (default), server (W-xx) or pc (PC-xx)
+-	help-baseline	auto (default), server or pc (items flagged win-server or win-pc run in that baseline only)
+kisa-2026	help-full	also check files below the log, FTP and home directories (W-22, W-43, W-58)
+-	help-full	full mode for the items that walk directories (flagged fs-scan)

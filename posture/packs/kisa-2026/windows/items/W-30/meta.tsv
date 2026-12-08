@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-30	M	service	0	SVC-SHARED-INFRA	M	SNMP community string complexity	SNMP Community String 복잡성 설정	SNMP를 사용하지 않거나 커뮤니티 이름에 public, private이 없음	Community String 값은 결과에 기록하지 않음	모니터링 서버에 설정된 Community String도 함께 변경 필요	win-server

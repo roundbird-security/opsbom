@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-63	M	security	0	LOG-TIME	M	Domain controller clock skew tolerance	도메인 컨트롤러-사용자의 시간 동기화	도메인 컨트롤러에서 Kerberos 시계 오차 허용값이 5분 이내	도메인 컨트롤러가 아니면 해당 없음	시계가 어긋난 클라이언트의 로그인이 실패할 수 있음	win-server

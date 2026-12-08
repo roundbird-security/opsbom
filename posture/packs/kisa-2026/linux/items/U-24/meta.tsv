@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-24	H	file	0	FILE-SYSCONF	L	User environment file owner and permissions	사용자, 시스템 환경변수 파일 소유자 및 권한 설정	홈 디렉터리 환경 파일의 소유자가 root나 해당 계정이며 다른 사용자에게 쓰기 권한이 없음		환경 파일 쓰기 권한 제거	-

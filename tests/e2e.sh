@@ -71,20 +71,20 @@ ok "an option overrides its environment variable" "from-arg" "$(jq -r '.metadata
 HX_NO_FINGERPRINT=1 OUTPUT_FILE="$W/h.json" bash "$BUILDER" 2>/dev/null
 ok "HX_NO_FINGERPRINT=1 equals --no-fingerprint" "[]" "[$(hp "$W/h.json" asset.fingerprint)]"
 HX_API_KEY=e2e-key HX_ENDPOINT=https://192.0.2.1 bash "$BUILDER" -o "$W/i.json" --no-hostname --no-fingerprint 2>"$W/i.err"; rc=$?
-ok "no hostname, no fingerprint, no asset ID: not sent, exit 1, file kept" "1 yes 1" "$rc $([ -f "$W/i.json" ] && echo yes || echo no) $(grep -c '^\[!\] Not sent' "$W/i.err")"
+ok "no hostname, no fingerprint, no asset ID: not uploaded, exit 1, file kept" "1 yes 1" "$rc $([ -f "$W/i.json" ] && echo yes || echo no) $(grep -c '^\[!\] not uploaded: no host name' "$W/i.err")"
 
 SUDO_USER=alice HX_API_KEY=e2e-key HX_ENDPOINT=https://192.0.2.1 bash "$BUILDER" -o "$W/j.json" --env-name unnamed-host --no-fingerprint 2>"$W/j.err"; rc=$?
-ok "placeholder name without --no-hostname, no fingerprint, no asset ID: not sent, exit 1, file kept, ownership hint last" "1 yes 1 1" "$rc $([ -f "$W/j.json" ] && echo yes || echo no) $(grep -c '^\[!\] Not sent' "$W/j.err") $(tail -n 1 "$W/j.err" | grep -c 'owned by root')"
+ok "placeholder name without --no-hostname, no fingerprint, no asset ID: not uploaded, exit 1, file kept, ownership hint last" "1 yes 1 1" "$rc $([ -f "$W/j.json" ] && echo yes || echo no) $(grep -c '^\[!\] not uploaded: no host name' "$W/j.err") $(tail -n 1 "$W/j.err" | grep -c 'owned by root')"
 
 # Run through sudo: a hint line for the invoking user; none on a plain run
 SUDO_USER=alice bash "$BUILDER" -o "$W/o.json" 2>"$W/o.err"
-ok "run through sudo: one ownership hint naming the user and the file" "1 0" "$(grep -cxF "[*] The file is owned by root. To read it as alice: sudo chown alice $W/o.json" "$W/o.err") $(grep -c 'owned by root' "$W/a.err")"
+ok "run through sudo: one ownership hint naming the user and the file" "1 0" "$(grep -cxF "[*] $W/o.json is owned by root; to read it as alice, run: sudo chown alice $W/o.json" "$W/o.err") $(grep -c 'owned by root' "$W/a.err")"
 
 # Standard output: the document goes to stdout and nothing is written to disk
 mkdir "$W/so"; cd "$W/so" || exit 2
 SUDO_USER=alice bash "$BUILDER" -o - > "$W/so.out" 2>"$W/so.err"; rc=$?
 ok "-o -: exit 0, valid JSON on stdout, no file written" "0 CycloneDX 0" "$rc $(jq -r '.bomFormat' "$W/so.out" 2>/dev/null) $(ls -A "$W/so" | wc -l | tr -d ' ')"
-ok "-o -: the generated-at line is on stderr and names standard output; no ownership hint" "1 0 0" "$(grep -c 'generated at standard output' "$W/so.err") $(grep -c '^\[+\]' "$W/so.out") $(grep -c 'owned by root' "$W/so.err")"
+ok "-o -: the written-to line is on stderr and names standard output; no ownership hint" "1 0 0" "$(grep -c 'written to standard output' "$W/so.err") $(grep -c '^\[+\]' "$W/so.out") $(grep -c 'owned by root' "$W/so.err")"
 cd "$W" || exit 2
 
 # Upload with a stub curl that keeps the request body; the body is decrypted with the key

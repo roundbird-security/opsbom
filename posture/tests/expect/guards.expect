@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # id status [family] - status after a step of fixtures/guards.sh (each run selects its items with --only)
 # services: package lists missing, journald Storage=none, dockerd -H host:port, keyboard-interactive with PAM
 U-45 MANUAL debian
@@ -7,9 +7,11 @@ U-49 MANUAL debian
 U-66 MANUAL
 X-02 FAIL
 X-03 MANUAL
+# journald (after services): a vendor journald drop-in later in file name order sets Storage=volatile
+U-66 MANUAL   # a later journald drop-in sets Storage=volatile
 # exim: exim without exiqgrep, a private key whose mode cannot be read
 U-46 MANUAL
-X-04 MANUAL
+X-04 MANUAL exim
 # passwd-unreadable, non-root run: /etc/passwd and /etc/group not readable
 U-05 MANUAL
 U-06 MANUAL
@@ -25,3 +27,24 @@ U-23 MANUAL
 U-25 MANUAL
 U-26 MANUAL
 U-67 MANUAL
+# hostile: start-up files that source each other, a FIFO, a binary, /proc, a 1 MiB line, an open quote; sshd and rsyslog
+# includes of 70 files (MANUAL within the time limit)
+U-01 MANUAL   # an sshd Include of 70 files is not read
+U-12 MANUAL   # start-up files that are not read as text or nest without end
+U-66 MANUAL   # an rsyslog include of 70 files is not read
+# shell-options (fresh container, tag shell-options): one run per shell option or variable of the caller's environment
+# (SHELLOPTS, BASHOPTS, GLOBIGNORE, POSIXLY_CORRECT, BASH_ENV); a PATH with '.' and a key readable by others stay FAIL
+U-14 FAIL shell-options   # a file that the glob /etc/profile.d/*.sh names, whatever the inherited shell options
+X-04 FAIL shell-options   # a key that a glob of ~/.ssh names, whatever the inherited shell options
+# home (fresh container): files that give FAIL in a home directory of mode 700 (tag home-open: a root run, FAIL); the same
+# home for root without CAP_DAC_OVERRIDE and CAP_DAC_READ_SEARCH, which cannot enter it (tag home-closed: not read,
+# MANUAL); the home and .ssh of mode 711, .ssh not listed (tag home-unlisted, X-04 only: MANUAL)
+U-14 FAIL home-open   # a PATH with '.' in a start-up file of the home
+U-14 MANUAL home-closed   # a home directory that cannot be entered is not read
+U-24 FAIL home-open   # a start-up file of the home writable by others
+U-24 MANUAL home-closed   # a home directory that cannot be entered is not read
+U-27 FAIL home-open   # a .rhosts with '+' while r-services run
+U-27 MANUAL home-closed   # a home directory that cannot be entered is not read
+X-04 FAIL home-open   # a private key of the home readable by others
+X-04 MANUAL home-closed   # a home directory that cannot be entered is not read
+X-04 MANUAL home-unlisted   # a .ssh that cannot be listed is not read

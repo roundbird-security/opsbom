@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-51	M	service	0	SVC-CONFIG	M	DNS dynamic update restriction	DNS 서비스의 취약한 동적 업데이트 설정 금지	DNS 동적 업데이트 비활성 또는 지정 주소로 제한		DHCP 연동 동적 등록이 중단될 수 있음	-

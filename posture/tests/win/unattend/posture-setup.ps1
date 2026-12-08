@@ -1,5 +1,5 @@
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # opsbom posture tests: test-only first-logon setup of a posture Windows base image (run by autounattend
 # FirstLogonCommands as the local administrator "posture"; Windows PowerShell 5.1).

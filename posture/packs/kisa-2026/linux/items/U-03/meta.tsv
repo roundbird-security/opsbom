@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-03	H	account	0	AUTH-LOCKOUT	M	Account lockout threshold	계정 잠금 임계값 설정	로그인 실패 10회 이하에서 계정 잠금	PAM 모듈 경로 오류 시 전 계정 로그인 불가. 콘솔 접속을 확보한 뒤 변경	비밀번호가 틀린 자동화·서비스 계정이 잠길 수 있음. PAM 설정 오류 시 전체 로그인 불가(콘솔 확보 후 적용)	-

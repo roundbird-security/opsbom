@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+PC-13	H	security	1	MALWARE	M	Antivirus installed and updated	바이러스 백신 프로그램 설치 및 주기적 업데이트	백신이 설치되어 있고 정의 파일이 최신	보안 센터에 등록된 백신의 정의 상태로 판정. 등록 제품이 없으면 Microsoft Defender 정의가 7일 이내인지로 판정	백신 설치는 제품 배포와 성능 영향 확인이 필요	win-pc

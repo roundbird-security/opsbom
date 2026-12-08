@@ -1,0 +1,10 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: AGPL-3.0-only
+# Fragments of pack opsbom-x for posture_check.sh in output order: lib/<file> or items/<ID>.
+items/X-01
+items/X-02
+items/X-03
+lib/01-pem-certificates.sh
+lib/02-home-credentials.sh
+items/X-04
+items/X-05

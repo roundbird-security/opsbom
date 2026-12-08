@@ -1,5 +1,5 @@
 // Copyright 2026 RoundBird Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: AGPL-3.0-only
 // Validate a CycloneDX document against the official 1.7 JSON schema with ajv.
 // Usage: node tests/validate-cdx.cjs FILE NODE_MODULES_DIR
 //   NODE_MODULES_DIR must contain ajv, ajv-formats and @cyclonedx/cyclonedx-library (bundled schemas)

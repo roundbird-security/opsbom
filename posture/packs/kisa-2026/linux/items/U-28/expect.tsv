@@ -1,0 +1,3 @@
+scenario	status	family	note
+harden	MANUAL	-	ufw is configured but no ruleset is loaded in the container: configuration files alone are not a PASS
+weak	MANUAL	-	-

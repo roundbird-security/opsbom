@@ -1,0 +1,3 @@
+scenario	status	family	note
+win-harden	PASS	ws2019	-
+win-weak	MANUAL	-	-

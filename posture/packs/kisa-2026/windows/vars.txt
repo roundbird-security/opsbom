@@ -1,0 +1,9 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: AGPL-3.0-only
+# Script-level variables of this pack that the item functions read; tools/build_posture.py adds them to the
+# variables copied into the item runspace (every such variable assigned at column 0 in a fragment must be listed).
+UNNEEDED_SERVICES
+CONDITIONAL_SERVICES
+AUDIT_REQUIRED
+MESSENGERS
+MESSENGER_PUBLISHERS

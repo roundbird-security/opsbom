@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-36	M	service	0	AUTH-SESSION	L	Remote terminal session timeout	원격터미널 접속 타임아웃 설정	원격 데스크톱 유휴 세션을 30분 이내에 끊도록 제한		입력 대기 중인 유휴 세션에만 적용	win-server

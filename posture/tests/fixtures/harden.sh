@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Test fixture: configure a throwaway container so that the targeted items turn PASS.
 # Runs only inside a test container (refuses to run elsewhere: /.dockerenv missing). Not a hardening guide for
 # real hosts. Run as root by tests/run-tests.sh with docker exec; the comment of each block names the items it
@@ -30,6 +30,10 @@ else
   grep -q pam_pwquality "$PW" || sed -i '1i password requisite pam_pwquality.so retry=3' "$PW"
 fi
 sed -i '1i password required pam_pwhistory.so remember=4 use_authtok' "$PW"
+# enforce_for_root also as an argument of every password stack: libpwquality before 1.4.2 does not apply it from
+# pwquality.conf (fixtures/effective.sh pwq-root removes the argument)
+sed -i -E '/^password[[:space:]].*pam_pwquality\.so/ s/$/ enforce_for_root/' "$PW"
+[ "$FAM" = rhel ] && sed -i -E '/^password[[:space:]].*pam_pwquality\.so/ s/$/ enforce_for_root/' "$(readlink -f /etc/pam.d/password-auth)"
 sed -i '1i auth required pam_faillock.so preauth silent deny=5 unlock_time=120' "$AU"
 
 # su, session timeout, umask (U-06 U-12 U-30)
@@ -39,6 +43,11 @@ echo 'TMOUT=600; readonly TMOUT; export TMOUT' > /etc/profile.d/tmout.sh
 for f in /etc/profile /etc/bashrc /etc/bash.bashrc /etc/csh.cshrc /etc/csh.login; do [ -f "$f" ] && sed -i 's/umask[[:space:]]\+00[0-2]/umask 027/' "$f"; done
 echo 'umask 027' >> /etc/profile
 sed -i 's/^UMASK.*/UMASK 027/' /etc/login.defs
+# pam_umask of Debian and Ubuntu reads USERGROUPS_ENAB: yes would give accounts with a user-private group the group bits
+# of the owner (027 -> 007) in every session, also in those that do not read /etc/profile. USERGROUPS_ENAB no removes
+# that on Ubuntu 20.04, 22.04 and 24.04; the umask= option of pam_umask does so on 20.04 and 22.04 only, and the
+# nousergroups option does not (U-30 remedy note)
+sed -i 's/^USERGROUPS_ENAB.*/USERGROUPS_ENAB no/' /etc/login.defs
 
 # files (U-18 U-21 U-37 U-67); U-23 stays PASS because every SUID/SGID file belongs to a package
 chmod 400 /etc/shadow
@@ -98,4 +107,10 @@ command -v rsyslogd >/dev/null 2>&1 && { rsyslogd >/dev/null 2>&1 || true; }
 sleep 2
 # after the daemons have created their log files
 find /var/log -maxdepth 2 -type f -exec chown root {} \; -exec chmod u-x,go-wx {} \;
+# wtmp, btmp and lastlog as Ubuntu and RHEL ship them, and rotated copies as logrotate leaves them: writable by the
+# group utmp (U-67)
+for f in wtmp:664 btmp:660 lastlog:664 wtmp.1:664 btmp-20261101.gz:660; do touch "/var/log/${f%:*}" && chgrp utmp "/var/log/${f%:*}" && chmod "${f#*:}" "/var/log/${f%:*}"; done
+# a certificate file in a home directory, readable by others: public, not a private key (X-04)
+mkdir -p /home/tester/.ssh && printf -- '-----%s CERTIFICATE-----\nQUJD\n-----%s CERTIFICATE-----\n' BEGIN END > /home/tester/.ssh/ca.pem
+chmod 700 /home/tester/.ssh && chmod 644 /home/tester/.ssh/ca.pem && chown -R tester:tester /home/tester/.ssh
 exit 0

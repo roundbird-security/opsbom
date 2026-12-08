@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-04	H	account	0	AUTH-LOCKOUT	M	Account lockout threshold	계정 잠금 임계값 설정	로그인 실패로 계정이 잠기는 횟수가 1~5회 범위	0(잠그지 않음)은 취약	잘못된 비밀번호를 사용하는 서비스 계정과 자동화 계정이 잠길 수 있음	win-server

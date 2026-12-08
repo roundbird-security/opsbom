@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+PC-11	H	patch	1	PATCH	H	Supported Windows OS build	지원이 종료되지 않은 Windows OS Build 적용	보안 업데이트가 제공되는 Windows 빌드이고 최신 누적 업데이트와 관리 절차가 있음	지원 종료 기준은 Microsoft 수명 주기(에디션별 종료일). Windows 10 22H2 일반 판은 2025-10-14 종료. 지원 중인 빌드여도 최신 업데이트 적용과 관리 절차는 수동 확인	OS 빌드 갱신·업그레이드에 재부팅과 호환 확인이 필요	win-pc

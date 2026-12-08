@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-37	M	service	1	FILE-HYGIENE	M	Suspicious scheduled tasks	예약된 작업에 의심스러운 명령이 등록되어 있는지 점검	예약 작업에 필요 없거나 수상한 명령이 없으며 정기적으로 점검	Microsoft 기본 작업 외 목록을 근거로 담당자 확인. 관리자 권한으로 실행하지 않으면 다른 사용자의 작업이 보이지 않으므로, 보이는 작업이 하나도 없어도 수동 확인	삭제한 작업이 수행하던 정기 처리가 중단될 수 있음	win-server

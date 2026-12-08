@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-48	M	service	0	SVC-CONFIG	L	EXPN and VRFY restriction	expn, vrfy 명령어 제한	SMTP EXPN·VRFY 명령 제한	master.cf에서 서비스별 -o 옵션으로 지정한 값도 점검	정상 메일 송수신과 무관	-

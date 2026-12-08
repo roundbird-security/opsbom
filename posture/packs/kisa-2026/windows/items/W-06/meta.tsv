@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-06	H	account	1	PRIV-ADMIN	M	Keep the Administrators group minimal	관리자 그룹에 최소한의 사용자 포함	Administrators 그룹에서 사용 중인 구성원이 한 명. 더 있으면 각 계정의 필요 여부를 담당자가 확인	2명 이상이면 구성원 목록으로 담당자 확인. 활성 구성원을 하나도 읽지 못하면 수동 확인	권한을 줄인 계정은 운영 작업을 수행하지 못할 수 있음	win-server

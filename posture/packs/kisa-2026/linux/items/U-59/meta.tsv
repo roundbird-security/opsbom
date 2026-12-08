@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-59	H	service	0	SVC-SHARED-INFRA	H	SNMP version 3	안전한 SNMP 버전 사용	SNMP는 v3만 사용		모니터링 시스템도 v3 사용자 방식으로 함께 변경해야 함	-

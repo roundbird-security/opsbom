@@ -1,0 +1,4 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: AGPL-3.0-only
+# Fragments of pack tst-example for posture_check.sh in output order.
+items/TST-2026-0001

@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-14	H	file	0	FILE-SYSCONF	L	root PATH does not include the current directory	root 홈, 패스 디렉터리 권한 및 패스 설정	root와 사용자 PATH(sh, bash, csh, ksh 환경 파일)의 맨 앞이나 중간에 현재 디렉터리(.)나 빈 항목이 없음		현재 디렉터리 실행에 기대는 스크립트는 드묾	-

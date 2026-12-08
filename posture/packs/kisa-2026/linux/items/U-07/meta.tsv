@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-07	L	account	1	ACCT-LIFECYCLE	M	Remove unnecessary accounts	불필요한 계정 제거	업무에 사용하지 않는 계정이 없음(퇴사자, 기본 계정 등)	계정 목록을 인사·서비스 담당자와 대조하는 확인이 필요	삭제한 계정을 사용하던 작업과 서비스가 중단됨	-

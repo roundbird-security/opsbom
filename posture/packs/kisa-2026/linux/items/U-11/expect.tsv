@@ -1,0 +1,4 @@
+scenario	status	family	note
+guards/passwd-unreadable	MANUAL	-	-
+harden	PASS	-	-
+weak	FAIL	-	-

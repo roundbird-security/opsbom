@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-22	H	service	0	SVC-CONFIG	M	FTP home directory permissions	FTP 디렉토리 접근권한 설정	FTP 사이트 루트 폴더의 ACL에 Everyone 허용 항목이 없음		Everyone 권한에 의존하던 FTP 업로드와 내려받기가 실패할 수 있음	fs-scan,win-server

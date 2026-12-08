@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Opt-in test: run posture_check.sh as root in one container booted with systemd and show that the run
 # changes no unit state and writes nothing outside its output directory (also not under /run or /tmp).
 # The container tests of run-tests.sh have no systemd, so the systemctl paths are exercised only here.

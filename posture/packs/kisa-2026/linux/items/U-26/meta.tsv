@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-26	H	file	0	FILE-HYGIENE	L	Non-device files in /dev	/dev에 존재하지 않는 device 파일 점검	/dev에 장치가 아닌 일반 파일이 없음	검출 시 정상 파일 여부 판단이 필요해 수동 확인. mqueue, shm, hugepages, pts는 제외	장치가 아닌 일반 파일 정리	-

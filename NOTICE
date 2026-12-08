@@ -1,12 +1,14 @@
 opsbom
 Copyright 2026 RoundBird Inc. (주식회사 라운드버드)
 
-This product is licensed under the Apache License, Version 2.0 (see the LICENSE file).
+The posture module (the posture/ directory) is licensed under the GNU Affero General Public
+License, version 3 only (AGPL-3.0-only; see posture/LICENSE). Everything else in this product is
+licensed under the Apache License, Version 2.0 (see the LICENSE file), except as noted below.
 It embeds no third-party code.
 
 The names opsbom, Hexamind and RoundBird and their logos are trademarks of RoundBird Inc.
-The license does not grant permission to use them, except as needed to describe the origin
-of the software (Apache License 2.0, section 6).
+Neither of the two licenses above grants permission to use these names or logos, except as
+needed to describe the origin of the software.
 
 Reference material for the posture module (posture/)
 ----------------------------------------------------
@@ -15,15 +17,16 @@ The posture module is a set of automated checks written with reference to the KI
 (KISA 상세가이드를 참고한 자동 점검 스크립트).
 
   Guide:     「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」
-  Published: 2025-12-24
+  Edition:   2026 (the year printed on the guide's cover)
+  Posted:    2025-12-24 (registration date on the KISA website)
   Source:    https://www.kisa.or.kr/2060204/form?postSeq=22
   Authors:   Korea Internet & Security Agency (KISA, 한국인터넷진흥원) and the
              Ministry of Science and ICT (과학기술정보통신부)
 
 - The item catalog under posture/ uses the item codes, item names and importance grades of the
   guide. Copyright in the guide belongs to its original authors.
-- The guide itself is not redistributed here. The Apache License 2.0 applies to what RoundBird
-  wrote and grants no rights in the guide.
+- The guide itself is not redistributed here. The GNU AGPL version 3 applies to what RoundBird
+  wrote under posture/ and grants no rights in the guide.
 - The check logic, the English titles and the criterion texts are written by RoundBird. They are
   not the guide's wording and do not replace it.
 
@@ -44,4 +47,5 @@ establish anything beyond the settings that were read.
 
 CODE_OF_CONDUCT.md is the Contributor Covenant, version 2.1
 (https://www.contributor-covenant.org/version/2/1/code_of_conduct.html), used under the
-Creative Commons Attribution 4.0 International license. It is not covered by the Apache License.
+Creative Commons Attribution 4.0 International license. It is not covered by the Apache License
+or the GNU AGPL.

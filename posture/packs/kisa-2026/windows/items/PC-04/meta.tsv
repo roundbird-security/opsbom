@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+PC-04	H	service	1	SVC-SHARED-INFRA	H	Remove shared folders	공유 폴더 제거	일반 공유와 관리용 기본 공유가 모두 없음(AutoShareWks 0). Everyone 권한이 있는 공유는 취약, 그 밖의 공유는 필요 여부를 담당자가 확인	기본 관리 공유 외 공유 목록으로 담당자 확인	공유를 사용하던 사용자가 즉시 파일에 접근할 수 없음	win-pc

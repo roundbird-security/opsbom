@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-57	L	security	0	NOTICE	L	Logon warning message	로그온 시 경고 메시지 설정	로그인 전 안내문의 제목과 본문이 모두 비어 있지 않음		경고 문구 표시만 추가	win-server

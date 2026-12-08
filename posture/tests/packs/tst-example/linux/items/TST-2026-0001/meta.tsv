@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+TST-2026-0001	L	ext	0	FILE-SYSCONF	L	Test item: /etc/os-release is readable	시험 항목: /etc/os-release 읽기	/etc/os-release 파일을 읽을 수 있음		시험용 항목이므로 조치 없음	fs-scan

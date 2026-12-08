@@ -1,0 +1,83 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: AGPL-3.0-only
+# id status step - status after fixtures/harden.sh and then one step of fixtures/effective.sh, each step in a fresh
+# container; the third field is the step or a tag of the step (tests/run-tests.sh passes --family <family>,<step>, and
+# for pwq-dir and pwq-root also <step>-read or <step>-unread), and tests/run-tests.sh selects the items of a step per
+# family. The fixture writes a value in one place that another place overrides, or in a place that the installed
+# library may not read.
+# order: a later file, line or Match block overrides the value read before
+U-01 FAIL order   # Match User root sets PermitRootLogin yes
+U-12 FAIL order   # TMOUT=0 in the file read after /etc/profile.d
+U-30 FAIL order   # umask 002 for uid above 199 in an && list
+U-48 FAIL order   # master.cf -o disable_vrfy_command=no for submission
+U-62 FAIL order   # a Match block sets Banner none
+U-66 FAIL order   # the remaining rules only exclude authpriv
+# forms: read-only, symbolic, included-file and master.cf forms
+U-01 FAIL forms   # Match Address block in an included file sets PermitRootLogin yes
+U-12 FAIL forms   # readonly TMOUT=3600 at the top of /etc/profile
+U-30 FAIL forms   # symbolic umask u=rwx,g=rwx,o=rx
+U-62 FAIL forms   # master.cf -o smtpd_banner with $mail_name for submission
+U-66 FAIL forms   # the authentication rule is in a file that rsyslog.conf does not include
+# cond: conditions that are not decided (MANUAL) and a Match block that does not apply to root
+U-01 PASS cond   # Match blocks for another user, for [r]oot (literal) and with "no" do not allow root
+U-12 MANUAL cond   # TMOUT=0 under a condition that is not decided
+U-30 MANUAL cond   # umask 007 under a condition that is not decided
+U-53 MANUAL cond   # vsftpd banner_file does not exist
+U-62 MANUAL cond   # vsftpd banner_file does not exist (vsftpd refuses each connection)
+U-66 MANUAL cond   # an rsyslog script filter on authpriv in place of the selector rules
+# upg (debian): pam_umask with USERGROUPS_ENAB yes; a file that /etc/profile reads before /etc/profile.d
+U-12 PASS upg   # /etc/bash.bashrc is read before the read-only TMOUT of /etc/profile.d
+U-30 FAIL upg   # pam_umask with USERGROUPS_ENAB yes gives 007 to accounts with a user-private group
+# pwq-dir: the complexity values only in pwquality.conf.d; the tag tells whether the libpwquality of the image reads
+# that directory (1.3.0 and later)
+U-02 PASS pwq-dir-read   # the complexity values only in pwquality.conf.d, which this libpwquality reads
+U-02 FAIL pwq-dir-unread   # the complexity values only in pwquality.conf.d, which libpwquality before 1.3.0 does not read
+# pwq-root: enforce_for_root only in pwquality.conf; the tag tells whether the libpwquality of the image applies it
+# (1.4.2 and later)
+U-02 PASS pwq-root-read   # enforce_for_root only in pwquality.conf, which this libpwquality applies
+U-02 FAIL pwq-root-unread   # enforce_for_root only in pwquality.conf, which libpwquality before 1.4.2 does not apply
+# pwq-unknown: as pwq-dir, and the libpwquality version cannot be read from the package database
+U-02 MANUAL pwq-unknown   # the complexity values only in pwquality.conf.d and the libpwquality version not readable
+# pwq-abort: a setting no libpwquality knows in pwquality.conf.d; the tag tells whether the image reads that directory
+U-02 FAIL pwq-abort-read   # the reading ends at the unknown setting, pwquality.conf is not read
+U-02 PASS pwq-abort-unread   # pwquality.conf.d is not read by libpwquality before 1.3.0
+# pwq-junk: dcredit = -1x in pwquality.conf
+U-02 FAIL pwq-junk   # the reading ends at dcredit = -1x
+# pwq-enforcing: enforcing = 0 at the end of pwquality.conf; the tag tells whether the image knows the setting (1.4.0)
+U-02 FAIL pwq-enforcing-read   # enforcing = 0: weak passwords are only warned about
+U-02 PASS pwq-enforcing-unread   # the reading ends at enforce_for_root above enforcing = 0
+# pwq-mixed (rhel): weak values as arguments of pam_pwquality in password-auth only
+U-02 FAIL pwq-mixed   # the pam_pwquality arguments of password-auth are weak
+# pwq-cont: weak arguments on a continuation line of the pam_pwquality line
+U-02 FAIL pwq-cont   # weak arguments on a line that a backslash joins to the pam_pwquality line
+# pwq-optional: pam_pwquality optional and pam_unix without use_authtok
+U-02 FAIL pwq-optional   # pam_unix without use_authtok sets a password that an optional pam_pwquality rejects
+# pwq-bracket: weak bracketed arguments of pam_pwquality
+U-02 FAIL pwq-bracket   # weak bracketed arguments of pam_pwquality
+# crack: pam_cracklib in place of pam_pwquality, the values only in pwquality.conf
+U-02 FAIL crack   # pam_cracklib does not read the values of pwquality.conf
+# crack-root: pam_cracklib with the values as arguments, without enforce_for_root
+U-02 FAIL crack-root   # pam_cracklib without enforce_for_root lets root set any password
+# crack-args: pam_cracklib with the values and enforce_for_root as arguments
+U-02 PASS crack-args   # pam_cracklib with the values and enforce_for_root as arguments
+# crack-mixed (rhel): pam_cracklib in password-auth only, the values in pwquality.conf (each stack is judged)
+U-02 FAIL crack-mixed   # the pam_cracklib stack of password-auth has no values of its own
+# utmp-member: the account tester is a member of the group utmp
+U-67 FAIL utmp-member   # a member of the group utmp can write wtmp, btmp and lastlog
+# utmp-dup: a second group named utmp with a member, and wtmp given its gid
+U-67 FAIL utmp-dup   # wtmp belongs to a second group named utmp that has a member
+# utmp-acl: an access ACL entry lets the account tester write wtmp (mode 664)
+U-67 FAIL utmp-acl   # an access ACL entry lets tester write wtmp
+# utmp-nss: nsswitch.conf names, for group, a source whose groups getent may not list
+U-67 MANUAL utmp-nss   # a source that getent may not list decides whether only login programs write through the group utmp
+# home-links: links in a home directory to files that only root can reach
+U-24 MANUAL home-links   # a link in a home directory is not followed and not judged
+X-04 MANUAL home-links   # a link in a home directory is not followed and not judged
+# home-dir-link: a credential directory in a home is a link to a directory that only root can reach
+X-04 MANUAL home-dir-link   # the files under a linked directory are not read and not judged
+# ssh-lport: Match LocalPort 2222 (a listening port) turns PasswordAuthentication on
+X-03 FAIL ssh-lport   # Match LocalPort 2222 turns password login on for a listening port
+# ssh-idle: the same Match block for port 2223, where sshd does not listen
+X-03 PASS ssh-idle   # the Match block names a port where sshd does not listen
+# ssh-cmdport: Match LocalPort 2222 without a Port line, and sshd -p 2222 listening there
+X-03 FAIL ssh-cmdport   # sshd -p 2222 listens on a port that no Port line names

@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-11	L	account	0	ACCT-LIFECYCLE	M	Non-login shell for accounts that do not log in	사용자 shell 점검	가이드 지정 시스템 계정(daemon, bin, sys, adm, listen, nobody, operator, games, gopher 등)에 nologin 또는 false 셸 부여	가이드 지정 계정은 취약, 그 밖의 시스템 계정에 로그인 셸이 있으면 수동 확인. 서비스가 셸을 요구하는지 확인 후 변경	셸로 전환해 동작하는 서비스 계정이 있으면 실패	-

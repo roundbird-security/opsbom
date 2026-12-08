@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+W-41	M	log	0	LOG-TIME	L	NTP and time synchronization	NTP 및 시각 동기화 설정	시각 동기화 원본이 지정되어 있고 시간 서비스가 동작		기록 시각 기준만 맞춤	win-server

@@ -1,0 +1,9 @@
+# Copyright 2026 RoundBird Inc.
+# SPDX-License-Identifier: AGPL-3.0-only
+# Profile opsbom-x: Linux extension items X-01..X-05 of pack opsbom-x.
+item
+X-01
+X-02
+X-03
+X-04
+X-05

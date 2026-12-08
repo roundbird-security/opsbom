@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+U-23	H	file	0	PRIV-EXEC	M	SUID and SGID files	SUID, SGID, Sticky bit 설정 파일 점검	SUID·SGID 파일 목록을 검토하고, 패키지에 속하지 않거나 출처가 확인되지 않는 파일이 없음	2026판 가이드는 대상 파일을 지정하지 않음. 패키지 미소속 파일은 수동 확인, 그 밖은 검토 목록으로 제공. SUID·SGID 제거 시 해당 명령 기능이 멈춤	SUID·SGID를 제거한 명령(예: newgrp, at, unix_chkpwd)의 기능이 동작하지 않음	fs-scan

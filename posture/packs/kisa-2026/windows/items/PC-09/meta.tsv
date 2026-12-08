@@ -1,0 +1,2 @@
+id	severity	category	policy	control	risk	title_en	title_ko	criterion_ko	note_ko	risk_reason_ko	flags
+PC-09	L	service	0	SVC-CONFIG	L	Empty temporary internet files when the browser closes	브라우저 종료 시 임시 인터넷 파일 폴더의 내용을 삭제하도록 설정	브라우저 종료 시 캐시된 인터넷 임시 파일을 삭제하도록 설정	Internet Explorer 설정 항목이며 사용자별 값은 로그온 중인 사용자만 확인	브라우저 종료 시 캐시만 삭제됨	win-pc

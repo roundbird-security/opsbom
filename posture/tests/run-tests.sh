@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Container test suite for posture_check.sh. Every scenario runs in a fresh throwaway container.
 #   readonly-root   root run (quick and --full): container filesystem changes only under the output dirs
 #   readonly-user   non-root run: same guarantee, items needing root fall back to MANUAL (no ERROR)
@@ -13,15 +13,32 @@
 #   harden          fixtures/harden.sh then expect/harden.expect; then a non-root run of the items that need root
 #                   to read other accounts' files, spools, the whole filesystem or a service configuration
 #                   (expect/harden-user.expect: MANUAL where the root run gives PASS)
-#   selection       --severity H --risk low runs exactly the 16 matching items and records the selection
+#   effective       per step of fixtures/effective.sh (order, forms, cond, pwq-dir, pwq-root, pwq-unknown, pwq-abort,
+#                   pwq-junk, pwq-enforcing, pwq-cont, pwq-optional, pwq-bracket, crack, crack-root, crack-args, utmp-member, utmp-dup, utmp-acl, utmp-nss,
+#                   home-links, home-dir-link, ssh-lport, ssh-idle, ssh-cmdport; upg on debian; pwq-mixed and crack-mixed
+#                   on rhel), in a fresh container after
+#                   fixtures/harden.sh: a value written in one place and overridden in another, or in a place that the
+#                   installed library may not read, gives the status of expect/effective.expect for the items of the
+#                   step (effective_ids), and the run changes nothing outside its output directory. pwq-dir, pwq-root,
+#                   pwq-abort and pwq-enforcing also pass the tag <step>-read or <step>-unread (pwq_reads)
+#   selection       --severity H --risk low runs exactly the 13 matching items and records the selection
 #   no-time-limit   the script piped to bash (no file to re-execute, so no time limit): U-15 U-23 U-25 are MANUAL
-#   guards          fixtures/guards.sh breaks an input or a tool (package lists, journald, dockerd -H, PAM keyboard-interactive,
-#                   exiqgrep, stat, unreadable /etc/passwd and /etc/group, find without -nouser, no find): expect/guards.expect
+#   guards          fixtures/guards.sh breaks an input or a tool (package lists, journald and its drop-in order, dockerd -H, PAM keyboard-interactive,
+#                   exiqgrep, stat, unreadable /etc/passwd and /etc/group, find without -nouser, no find, hostile
+#                   start-up, sshd and rsyslog files that end MANUAL within the time limit): expect/guards.expect;
+#                   in a fresh container, shell options and variables of the caller's environment (SHELLOPTS, BASHOPTS,
+#                   GLOBIGNORE, POSIXLY_CORRECT, BASH_ENV) change no result and BASH_ENV is not sourced by the items;
+#                   in a fresh container, a home directory that root without CAP_DAC_OVERRIDE and CAP_DAC_READ_SEARCH
+#                   cannot enter or list (setpriv, as a network home that maps root to an unprivileged user) gives
+#                   MANUAL in U-14, U-24, U-27 and X-04 where a root run gives FAIL
 #   output-dir      as root a parent directory writable by another user is refused; an output directory renamed and
 #                   replaced by a symbolic link during the run still receives the results (nothing written through the link)
 #   mask-hostname   --mask-hostname makes no name lookup (hostname -f is not called) and masks names from /etc/hosts
-# Unit: address masking, helper functions (tests/unit-helpers.sh), catalog consistency, selection and option
-# parsing, report escaping and file modes, wording sweep (tests/wording_sweep.py).
+# Unit: address masking, helper functions (tests/unit-helpers.sh), catalog consistency, checkers built from
+# their fragments and packs, profiles, pack list, flags and the added result fields (tests/unit-build.sh), the
+# pack tool and its static pack checks (tests/unit-posturectl.sh), selection and option parsing, report escaping
+# and file modes, the report over the synthetic results of tests/data/ (builds, packs, schema patterns), the
+# result validator self-test (tests/validate_results.py --self-test), wording sweep (tests/wording_sweep.py).
 # Host isolation (skipped with SKIP_HOST=1): the checker runs on this machine as the current user (read-only,
 # output in a temporary directory) to show that a service process inside a container is not a host service.
 # Last, the report over every host collected above.
@@ -65,6 +82,37 @@ pinned_ref() {
     amazonlinux:2023) echo "amazonlinux@sha256:3ccfbe800f864982b0a4e124a614b2382518cbd04b3c1cd35202bd46f392675b" ;;
     *) echo "$1" ;;
   esac
+}
+
+# effective_ids STEP FAMILY - items that a step of fixtures/effective.sh changes on that family (postfix runs on debian)
+effective_ids() {
+  case "$1:$2" in
+    order:debian) echo U-01,U-12,U-30,U-48,U-62,U-66 ;;
+    order:*) echo U-01,U-12,U-30,U-62,U-66 ;;
+    forms:debian) echo U-01,U-12,U-30,U-62,U-66 ;;
+    forms:*) echo U-01,U-12,U-30,U-66 ;;
+    cond:*) echo U-01,U-12,U-30,U-53,U-62,U-66 ;;
+    upg:debian) echo U-12,U-30 ;;
+    pwq-dir:*|pwq-root:*|pwq-unknown:*|pwq-abort:*|pwq-junk:*|pwq-enforcing:*|pwq-mixed:rhel|pwq-cont:*|pwq-optional:*|pwq-bracket:*|crack:*|crack-root:*|crack-args:*|crack-mixed:rhel) echo U-02 ;;
+    utmp-member:*|utmp-dup:*|utmp-acl:*|utmp-nss:*) echo U-67 ;;
+    home-links:*) echo U-24,X-04 ;;
+    home-dir-link:*) echo X-04 ;;
+    ssh-lport:*|ssh-idle:*|ssh-cmdport:*) echo X-03 ;;
+  esac
+}
+
+# pwq_reads CONTAINER STEP - read when the libpwquality package of the container applies what the step writes
+# (pwq-dir, pwq-abort: pwquality.conf.d, from 1.3.0 on; pwq-root: enforce_for_root in pwquality.conf, from 1.4.2 on;
+# pwq-enforcing: the setting enforcing, from 1.4.0 on), unread when it does not, unknown when the version cannot be
+# queried (the package database is read as uid 65534)
+pwq_reads() {
+  local v min=1.3.0
+  [ "$2" = pwq-root ] && min=1.4.2
+  [ "$2" = pwq-enforcing ] && min=1.4.0
+  v="$(docker exec -u 65534 "$1" sh -c 'dpkg-query -W -f "\${Version}" libpwquality1 2>/dev/null || rpm -q --qf "%{VERSION}" libpwquality 2>/dev/null')"
+  v="${v#*:}"; v="${v%%-*}"
+  case "$v" in [0-9]*.[0-9]*) ;; *) echo unknown; return ;; esac
+  if [ "$(printf '%s\n' "$min" "$v" | sort -V | head -n1)" = "$min" ]; then echo read; else echo unread; fi
 }
 
 # build_image BASE - prints the tag of the test image (built once with the services the items look at),
@@ -140,8 +188,10 @@ echo "== unit"
 v="$(bash "$HERE/unit-mask.sh")"; record "address masking" $? "$v"
 v="$(POSTURE_CHECK_SH="$CHECK" bash "$HERE/unit-helpers.sh")"; record "helper functions (cgroups, port owners, sshd Include, redaction, conf, firewall rules, evidence limit)" $? "$v"
 v="$(python3 -I "$ROOT/tools/build_catalog.py" --check)"; record "catalog consistency (TSV, controls, generated blocks)" $? "$v"
+v="$(bash "$HERE/unit-build.sh" --keep "$WORK/unit-results")"; record "checkers built from packs (tools/build_posture.py), profiles, pack list, flags, result fields" $? "$v"
+v="$(bash "$HERE/unit-posturectl.sh")"; record "pack tool (tools/posturectl.py): add, verify, build, remove, git source, new, static checks" $? "$v"
 v=""; rc=0
-n="$(bash "$CHECK" --list --severity H --risk low | wc -l)"; [ "$n" = 16 ] || { rc=1; v="$v severity H + risk low: $n items (want 16);"; }
+n="$(bash "$CHECK" --list --severity H --risk low | wc -l)"; [ "$n" = 13 ] || { rc=1; v="$v severity H + risk low: $n items (want 13);"; }
 n="$(bash "$CHECK" --list --risk low,medium | wc -l)"; [ "$n" = 59 ] || { rc=1; v="$v risk low,medium: $n (want 59);"; }
 bash "$CHECK" --list --severity H --risk low | awk -F'\t' '$2!="H" || $6!="L" {bad=1} END{exit bad}' || { rc=1; v="$v a listed item does not match;"; }
 bash "$CHECK" --list --risk bogus >/dev/null 2>&1; [ $? = 2 ] || { rc=1; v="$v invalid --risk accepted;"; }
@@ -180,6 +230,115 @@ for bad in '{"schema": "opsbom-posture/1"}' '{"schema": "opsbom-posture/1", "hos
   { [ "$r" = 1 ] && [ "$(wc -l < "$WORK/rlog")" -le 1 ] && ! grep -q Traceback "$WORK/rlog" && [ ! -e "$WORK/rep-bad$n/out" ]; } || { rc=1; v="$v case $n: exit $r, $(head -c 200 "$WORK/rlog" | tr '\n' ' ');"; }
 done
 record "report rejects malformed result files with one line" "$rc" "$v"
+# report over the synthetic results of tests/data (an official build, a build with a modified kisa-2026, a pack rogue
+# that reuses U-01, the test pack): catalog texts and the KISA standard only for official builds, keyed by pack and
+# id in either host order; the packs of the other builds listed in report.html and posture.cdx.json; no KISA notice,
+# guide link or KISA standard without a kisa-2026 result (with the KISA baseline id, without a baseline, with an empty
+# or another id); every version of a pack listed; values that do not match the schema patterns refused with one line
+mkdir -p "$WORK/rep-packs"
+v="$(python3 -I - "$ROOT/posture_report.py" "$HERE/data" "$WORK/rep-packs" <<'EOF'
+import copy, csv, json, pathlib, subprocess, sys
+report, data, work = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+fx = {n: json.loads((data / f"results-{n}.json").read_text(encoding="utf-8")) for n in ("official", "modified", "rogue", "custom")}
+fails, n = [], [0]
+
+def rep(*docs):
+    """Report over the result documents docs with --cdx: (exit code, stderr, output directory)."""
+    n[0] += 1; d = work / f"r{n[0]}"
+    for i, doc in enumerate(docs):
+        (d / "in" / str(i)).mkdir(parents=True)
+        (d / "in" / str(i) / "results.json").write_text(json.dumps(doc), encoding="utf-8")
+    p = subprocess.run([sys.executable, "-I", report, str(d / "in"), "-o", str(d / "out"), "--cdx"], capture_output=True, text=True)
+    return p.returncode, p.stderr, d / "out"
+
+def read(o):
+    """report.html, the rows of findings.csv and posture.cdx.json of a report directory."""
+    with open(o / "findings.csv", encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.reader(fh))
+    return (o / "report.html").read_text(encoding="utf-8"), rows, json.loads((o / "posture.cdx.json").read_text(encoding="utf-8"))
+
+def ok(cond, what):
+    if not cond:
+        fails.append(what)
+
+def with_(doc, **kw):
+    """Copy of doc with top-level fields replaced; key= replaces host.key."""
+    d = copy.deepcopy(doc)
+    for k, v in kw.items():
+        if k == "key":
+            d["host"]["key"] = v
+        else:
+            d[k] = v
+    return d
+
+std = lambda cdx: {s["bom-ref"]: s for s in cdx["definitions"]["standards"]}
+props = lambda cdx, key: [(p["name"], p["value"]) for c in cdx["components"] if c["bom-ref"] == f"host:{key}" for p in c["properties"]]
+texts = lambda rows, host, iid: next((r[5], r[8]) for r in rows if r[0] == host and r[1] == iid)
+
+for tag, keys in (("", ("off1", "mod1", "rog1")), (" (reversed host order)", ("zz-off", "mm-mod", "aa-rog"))):
+    rc, err, o = rep(with_(fx["official"], key=keys[0]), with_(fx["modified"], key=keys[1]), with_(fx["rogue"], key=keys[2]))
+    if rc:
+        fails.append(f"mixed builds{tag}: exit {rc}: {err.strip()}"); continue
+    h, rows, cdx = read(o)
+    s = std(cdx)
+    ok(texts(rows, keys[0], "U-01") == ("root 계정 원격 접속 제한", "원격 터미널(SSH, Telnet)로 root가 직접 로그인할 수 없음"), f"mixed builds{tag}: U-01 of the official build lacks the catalog texts")
+    ok(texts(rows, keys[1], "U-01") == ("Modified title of U-01", ""), f"mixed builds{tag}: U-01 of the modified build shows catalog texts")
+    ok(texts(rows, keys[2], "U-01") == ("Rogue item reusing U-01", ""), f"mixed builds{tag}: U-01 of pack rogue shows catalog texts")
+    kisa = [(q["bom-ref"], q["title"]) for q in s.get("std:OPSBOM-KISA-REF-UNIX-2026", {}).get("requirements", [])]
+    ok(kisa == [("req:U-01", "root 계정 원격 접속 제한")], f"mixed builds{tag}: KISA standard holds {kisa}")
+    ok([q["title"] for q in s.get("std:pack:rogue", {}).get("requirements", [])] == ["Rogue item reusing U-01"], f"mixed builds{tag}: no std:pack:rogue with the title of the result")
+    ok([q["title"] for q in s.get("std:pack:kisa-2026", {}).get("requirements", [])] == ["Modified title of U-01"], f"mixed builds{tag}: no std:pack:kisa-2026 with the title of the result")
+    refs = [q["bom-ref"] for x in s.values() for q in x["requirements"]]
+    ok(len(refs) == len(set(refs)) and all(e["requirement"] in refs for a in cdx["declarations"]["attestations"] for e in a["map"]),
+       f"mixed builds{tag}: a requirement bom-ref is repeated or an attestation names a missing requirement")
+    ok(("hexamind:posture:buildOfficial", "false") in props(cdx, keys[1]) and ("hexamind:posture:pack:kisa-2026", "1.0.0@" + "3" * 64) in props(cdx, keys[1])
+       and ("hexamind:posture:buildOfficial", "true") in props(cdx, keys[0]), f"mixed builds{tag}: build properties of the host components missing")
+    notice = h.split("점검 스크립트 빌드 정보", 1)[-1].split("</table>", 1)[0] if "점검 스크립트 빌드 정보" in h else ""
+    ok(f"<tr><td>{keys[1]}</td><td>kisa-2026</td><td>1.0.0</td><td>{'3' * 64}</td></tr>" in notice
+       and f"<tr><td>{keys[2]}</td><td>rogue</td><td>0.1.0</td><td>{'4' * 64}</td></tr>" in notice and f"<td>{keys[0]}</td>" not in notice,
+       f"mixed builds{tag}: report.html does not list the packs of the builds with tool.build.official false")
+
+for tag, doc in (("KISA baseline id", fx["custom"]), ("no baseline", {k: v for k, v in fx["custom"].items() if k != "baseline"}),
+                 ("empty baseline id", with_(fx["custom"], baseline={"id": ""})), ("other baseline id", with_(fx["custom"], baseline={"id": "OTHER-1"}))):
+    rc, err, o = rep(doc)
+    if rc:
+        fails.append(f"no kisa-2026 result ({tag}): exit {rc}: {err.strip()}"); continue
+    h, rows, cdx = read(o)
+    ok("KISA" not in h and "상세가이드" not in h, f"no kisa-2026 result ({tag}): report.html names the KISA guide")
+    ok(not any(k.startswith("std:OPSBOM-KISA") or k == "std:OPSBOM-X-1" for k in std(cdx)) and "kisa.or.kr" not in json.dumps(cdx),
+       f"no kisa-2026 result ({tag}): posture.cdx.json has a KISA standard or the guide link")
+
+for keys in (("cus1", "cus2"), ("cus2", "cus1")):
+    v2 = with_(fx["custom"], key=keys[1], tool=dict(fx["custom"]["tool"], build={"official": False, "packs": [
+        {"id": "tst-example", "version": "0.2.0", "kind": "advisory", "sha256": "6" * 64}]}))
+    rc, err, o = rep(with_(fx["custom"], key=keys[0]), v2)
+    if rc:
+        fails.append(f"two versions of a pack: exit {rc}: {err.strip()}"); continue
+    s = std(read(o)[2]).get("std:pack:tst-example", {})
+    ok("version" not in s and f"0.1.0 (sha256 {'5' * 64})" in s.get("description", "") and f"0.2.0 (sha256 {'6' * 64})" in s.get("description", ""),
+       f"two versions of a pack {keys}: std:pack:tst-example version {s.get('version')!r}, description {s.get('description')!r}")
+
+c, r0 = fx["custom"], fx["custom"]["results"][0]
+build = lambda **kw: dict(c["tool"], build={"official": kw.pop("official", False), "packs": [dict(c["tool"]["build"]["packs"][0], **kw)]})
+for tag, doc in (("pack ending with a newline", with_(c, results=[dict(r0, pack="tst-example\n")])),
+                 ("pack with a quote", with_(c, results=[dict(r0, pack='a"b')])),
+                 ("framework with a space", with_(c, results=[dict(r0, refs={"ex ample": ["EX-1"]})])),
+                 ("reference with a space", with_(c, results=[dict(r0, refs={"example": ["EX 1"]})])),
+                 ("empty refs", with_(c, results=[dict(r0, refs={})])),
+                 ("profile ending with a newline", with_(c, profiles=["tst-example\n"])),
+                 ("build pack id", with_(c, tool=build(id="Tst"))),
+                 ("build pack version", with_(c, tool=build(version="0.1.0\n"))),
+                 ("build pack sha256", with_(c, tool=build(sha256="X" * 64))),
+                 ("build pack kind", with_(c, tool=build(kind="other"))),
+                 ("build official as text", with_(c, tool=build(official="false")))):
+    rc, err, o = rep(doc)
+    ok(rc == 1 and len(err.strip().splitlines()) == 1 and "Traceback" not in err and not o.exists(), f"{tag} accepted: exit {rc}, {err.strip()[:120]!r}")
+
+print("".join(f" {f};" for f in fails), end="")
+sys.exit(1 if fails else 0)
+EOF
+)"; record "report over builds and packs (catalog texts and KISA parts by build and pack, pack versions, schema patterns)" $? "$v"
+v="$(python3 -I "$HERE/validate_results.py" --self-test)"; record "result validator rejects values outside the schema patterns" $? "$v"
 v="$(python3 -I "$HERE/wording_sweep.py" "$ROOT")"; record "wording sweep (no word that claims an official status)" $? "$v"
 
 for base in "${IMAGES[@]}"; do
@@ -262,20 +421,68 @@ if r['U-16']['status'] not in ('PASS', 'FAIL'): print(' U-16 is %s, want a resul
   v="$(python3 -I "$HERE/validate_results.py" "$WORK/out" --catalog "$CATALOG" --only "$HARDEN_USER_IDS" --family "$fam" --expect "$HERE/expect/harden-user.expect")"; rc2=$?
   record "$base harden non-root" "$rc2" "$v"; finish "$c" $(( rc | rc2 ))
 
+  # effective: fixtures/harden.sh, then one step of fixtures/effective.sh, each step in a fresh container
+  for step in order forms cond upg pwq-dir pwq-root pwq-unknown pwq-abort pwq-junk pwq-enforcing pwq-mixed pwq-cont pwq-optional pwq-bracket crack crack-root crack-args crack-mixed \
+           utmp-member utmp-dup utmp-acl utmp-nss home-links home-dir-link ssh-lport ssh-idle ssh-cmdport; do
+    ids="$(effective_ids "$step" "$fam")"; [ -n "$ids" ] || continue
+    c="$(new_ctr "$img")"; rc=0; v=""; tags="$fam,$step"
+    if docker exec "$c" bash /opt/fixtures/harden.sh >"$WORK/fixture.log" 2>&1 && docker exec "$c" bash /opt/fixtures/effective.sh "$step" >>"$WORK/fixture.log" 2>&1; then
+      case "$step" in pwq-dir|pwq-root|pwq-abort|pwq-enforcing)
+        t="$(pwq_reads "$c" "$step")"; tags="$tags,$step-$t"
+        [ "$t" != unknown ] || { rc=1; v="libpwquality version not read in the container; "; } ;; esac
+      docker diff "$c" | sort > "$WORK/snap"
+      docker exec "$c" bash /opt/posture_check.sh -o /posture-eff --only "$ids" >/dev/null 2>"$WORK/log"
+      outside="$(diff_outside "$c" "$WORK/snap" /posture-eff)"
+      [ -z "$outside" ] || { rc=1; v="changed outside output: $outside"; }
+      fetch "$c" /posture-eff
+      # home-links: the owner and mode of a file behind a link (owned by root) are not recorded
+      fb=(); [ "$step" = home-links ] && fb=(--forbid 'owner=root')
+      v="$v$(python3 -I "$HERE/validate_results.py" "$WORK/out" --catalog "$CATALOG" --only "$ids" --family "$tags" --expect "$HERE/expect/effective.expect" ${fb[@]+"${fb[@]}"})" || rc=1
+    else rc=1; v="fixture failed: $(tail -5 "$WORK/fixture.log")"; fi
+    record "$base effective $step" "$rc" "$v"; finish "$c" "$rc"
+  done
+
   # guards: an input that cannot be read or a tool that is missing gives MANUAL, never PASS
   c="$(new_ctr "$img")"; rc=0; v=""
   gx() { docker exec "$c" bash /opt/fixtures/guards.sh "$1" >"$WORK/fixture.log" 2>&1 || v="$v fixture $1 failed: $(tail -2 "$WORK/fixture.log");"; }
-  grun() { # out user ids
-    docker exec -u "$2" -w / "$c" bash /opt/posture_check.sh -o "$1" --only "$3" >/dev/null 2>"$WORK/log"; fetch "$c" "$1"
-    local o; o="$(python3 -I "$HERE/validate_results.py" "$WORK/out" --catalog "$CATALOG" --only "$3" --family "$fam" --expect "$HERE/expect/guards.expect")" || { rc=1; v="$v$o"$'\n'; }
+  grun() { # out user ids [tag [command ...]] - the command (such as env NAME=VALUE) starts the bash of the checker
+    local out="$1" user="$2" ids="$3" tags="$fam${4:+,$4}" o; shift 3; [ $# -gt 0 ] && shift
+    docker exec -u "$user" -w / "$c" "$@" bash /opt/posture_check.sh -o "$out" --only "$ids" >/dev/null 2>"$WORK/log"; fetch "$c" "$out"
+    o="$(python3 -I "$HERE/validate_results.py" "$WORK/out" --catalog "$CATALOG" --only "$ids" --family "$tags" --expect "$HERE/expect/guards.expect")" || { rc=1; v="$v$o"$'\n'; }
   }
   gx services; grun /g-services root U-45,U-49,U-66,X-02,X-03
-  gx exim; grun /g-exim root U-46,X-04
+  gx journald; grun /g-journald root U-66
+  gx exim; grun /g-exim root U-46,X-04 exim
   gx passwd-unreadable; grun /tmp/g-passwd tester U-05,U-06,U-09,U-10,U-11,U-31,U-32,X-01; gx passwd-restore
   gx find-unsupported; grun /g-find1 root U-15,U-23,U-25,U-26,U-67
   gx find-missing; grun /g-find2 root U-15,U-23,U-25,U-26,U-67
+  # hostile start-up, sshd and rsyslog files: MANUAL, and not through the time limit
+  gx hostile; grun /g-hostile root U-01,U-12,U-66
+  grep -q 'time limit of' "$WORK/out/results.json" 2>/dev/null && { rc=1; v="$v hostile inputs reached the time limit;"; }
   [ -z "$v" ] || rc=1
   record "$base guards" "$rc" "$v"; finish "$c" "$rc"
+  # shell options and variables of the caller's environment: one run each, the results stay those of a plain run, and
+  # the bash of the items does not source BASH_ENV (only the bash that the caller starts does)
+  c="$(new_ctr "$img")"; rc=0; v=""; n=0
+  gx shell-options
+  for e in SHELLOPTS=noglob BASHOPTS=failglob BASHOPTS=nullglob:dotglob GLOBIGNORE='id_*' POSIXLY_CORRECT=1 \
+           SHELLOPTS=errexit:pipefail:xtrace BASH_ENV=/var/tmp/bash-env.sh; do
+    n=$((n+1)); grun "/g-env$n" root U-14,X-04 shell-options env "$e"
+  done
+  m="$(docker exec "$c" sh -c 'wc -l < /var/tmp/bash-env-count' 2>/dev/null)"
+  [ "$m" = 1 ] || { rc=1; v="$v BASH_ENV sourced ${m:-0} times (want 1, by the bash that the caller starts);"; }
+  [ -z "$v" ] || rc=1
+  record "$base guards shell-options" "$rc" "$v"; finish "$c" "$rc"
+  # a home directory that cannot be entered or listed: not read (MANUAL), where a root run with every capability
+  # reads it and gives FAIL; setpriv drops the capabilities from the bounding and inheritable sets of the checker
+  c="$(new_ctr "$img")"; rc=0; v=""
+  nocap=(setpriv '--inh-caps=-dac_override,-dac_read_search' '--bounding-set=-dac_override,-dac_read_search')
+  gx home-closed
+  grun /g-home-open root U-14,U-24,U-27,X-04 home-open
+  grun /g-home-closed root U-14,U-24,U-27,X-04 home-closed "${nocap[@]}"
+  gx home-unlisted; grun /g-home-unlisted root X-04 home-unlisted "${nocap[@]}"
+  [ -z "$v" ] || rc=1
+  record "$base guards home not entered" "$rc" "$v"; finish "$c" "$rc"
 
   # output-dir: refused parent; a swapped output directory does not redirect the writes
   c="$(new_ctr "$img")"; rc=0; v=""
@@ -335,7 +542,8 @@ if [ -d "$WORK/collected" ]; then
   record "report html/csv" "$rc" "$det"
   if [ -n "${POSTURE_NODE_MODULES:-}" ] && command -v node >/dev/null 2>&1; then
     v="$(node "$HERE/validate-cdx.cjs" "$rep/posture.cdx.json" "$POSTURE_NODE_MODULES")"; record "report cyclonedx 1.7 schema" $? "$v"
-    v="$(node "$HERE/validate-result-schema.cjs" "$POSTURE_NODE_MODULES" "$WORK"/collected/*/results.json)"; record "results.json schema" $? "$v"
+    # also the result of the test pack (refs, pack, unofficial build) and the result of version 1.0.0 (unit-build.sh)
+    v="$(node "$HERE/validate-result-schema.cjs" "$POSTURE_NODE_MODULES" "$WORK"/collected/*/results.json "$WORK"/unit-results/*/results.json)"; record "results.json schema (with the test pack and 1.0.0 results)" $? "$v"
   else
     SKIPPED=$((SKIPPED+2))
     echo "  SKIPPED report cyclonedx 1.7 schema, results.json schema: NOT VERIFIED IN THIS RUN"

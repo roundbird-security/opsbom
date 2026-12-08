@@ -1,0 +1,4 @@
+scenario	status	family	note
+guards/find	MANUAL	-	-
+harden-user	MANUAL	-	-
+weak	MANUAL	-	-

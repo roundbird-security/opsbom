@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 RoundBird Inc.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Build one Windows base image for the posture VM tests, unattended, from Microsoft evaluation media.
 #
 # Usage: bash tests/win/build-base.sh BASE [--force|--finish]

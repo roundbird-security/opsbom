@@ -1,0 +1,78 @@
+{
+ "schema": "opsbom-posture/1",
+ "tool": {
+  "name": "opsbom-posture",
+  "version": "1.1.0",
+  "build": {
+   "official": false,
+   "packs": [
+    {
+     "id": "tst-example",
+     "version": "0.1.0",
+     "kind": "advisory",
+     "sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+    }
+   ]
+  }
+ },
+ "baseline": {
+  "id": "OPSBOM-KISA-REF-UNIX-2026",
+  "extension": "OPSBOM-X-1"
+ },
+ "host": {
+  "key": "cus1",
+  "keyIsAssetId": true,
+  "osId": "example",
+  "osVersion": "1",
+  "osName": "Example Linux 1",
+  "osFamily": "other",
+  "kernel": "6.0.0",
+  "arch": "x86_64",
+  "platform": "container",
+  "root": true
+ },
+ "run": {
+  "started": "2026-01-02T03:04:00Z",
+  "finished": "2026-01-02T03:04:05Z",
+  "mode": "quick",
+  "severity": "",
+  "risk": "",
+  "only": "",
+  "skip": "",
+  "keepAddresses": false,
+  "maskHostname": false,
+  "timeoutSeconds": 120
+ },
+ "summary": {
+  "PASS": 1,
+  "FAIL": 0,
+  "MANUAL": 0,
+  "NA": 0,
+  "ERROR": 0
+ },
+ "results": [
+  {
+   "id": "TST-2026-0001",
+   "severity": "L",
+   "category": "ext",
+   "policy": false,
+   "control": "FILE-SYSCONF",
+   "risk": "L",
+   "title": "Test item: /etc/os-release is readable",
+   "status": "PASS",
+   "summary": "Test item: /etc/os-release is readable",
+   "durationMs": 5,
+   "evidence": [
+    "/etc/os-release is readable"
+   ],
+   "pack": "tst-example",
+   "refs": {
+    "example": [
+     "EX-1",
+     "EX-2(1)"
+    ]
+   }
+  }
+ ],
+ "profiles": []
+}
