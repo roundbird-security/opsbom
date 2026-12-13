@@ -173,7 +173,7 @@ X-02|H|ext|0|NET-ACCESS|H|opsbom-x||Container runtime API not exposed without TL
 X-03|M|ext|0|AUTH-REMOTE-METHOD|H|opsbom-x||SSH password and empty-password authentication
 X-04|H|ext|0|CRED-PROTECT|L|opsbom-x||Private keys and credential files not readable by others
 X-05|M|ext|1|NET-ACCESS|H|opsbom-x||Services listening on all interfaces'
-PACKS='kisa-2026|1.0.0|baseline|AGPL-3.0-only|67|02f34b7edf131c41d40ac9a3eeda78f2e82c4413e046a3ce404545a55a0c6830
+PACKS='kisa-2026|1.0.0|baseline|AGPL-3.0-only|67|e247a553ead9a6dba6c7cdd76d6b5956eb9513985e7bc1e49ccd1a3cfccc3fc3
 opsbom-x|1.0.0|baseline|AGPL-3.0-only|5|81d1bcd2c30a635a83d05fa5e9b7f5090ac38f373ce30f7b1cc5b6f31979d203'
 PROFILES='kisa-2026-unix|kisa-2026|U-01,U-02,U-03,U-04,U-05,U-06,U-07,U-08,U-09,U-10,U-11,U-12,U-13,U-14,U-15,U-16,U-17,U-18,U-19,U-20,U-21,U-22,U-23,U-24,U-25,U-26,U-27,U-28,U-29,U-30,U-31,U-32,U-33,U-34,U-35,U-36,U-37,U-38,U-39,U-40,U-41,U-42,U-43,U-44,U-45,U-46,U-47,U-48,U-49,U-50,U-51,U-52,U-53,U-54,U-55,U-56,U-57,U-58,U-59,U-60,U-61,U-62,U-63,U-64,U-65,U-66,U-67
 opsbom-x|opsbom-x|X-01,X-02,X-03,X-04,X-05'
