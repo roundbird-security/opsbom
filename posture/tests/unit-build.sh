@@ -312,6 +312,22 @@ bash "$C" -o "$WORK/off-dup" --asset-id off --profile ' opsbom-x,opsbom-x' --onl
 [ "$(json "$WORK/off-run/results.json" 'd["baseline"]')" = "{'id': 'OPSBOM-KISA-REF-UNIX-2026', 'extension': 'OPSBOM-X-1'}" ] &&
   [ "$(head -n 1 "$WORK/off-run/summary.txt")" = "opsbom-posture 1.1.0  baseline OPSBOM-KISA-REF-UNIX-2026 + OPSBOM-X-1" ] &&
   grep -q '^Not issued or endorsed by KISA\. ' "$WORK/off-run/summary.txt" || bad "official: baseline ids or notice of the official build"
+# official report: no pack line for the official packs, no control id in the item titles, the notice once, the
+# platform in Korean, the basis of the apply risk in the closing paragraph
+if python3 -I "$ROOT/posture_report.py" "$WORK/off-run" -o "$WORK/off-rep" >/dev/null 2>"$WORK/rlog"; then
+  H="$WORK/off-rep/report.html"
+  grep -q '점검 묶음 \(kisa-2026\|opsbom-x\)' "$H" && bad "official report: report.html shows the pack line of an official pack"
+  grep -q ', 공통 통제 ' "$H" && bad "official report: report.html shows the control id in an item title"
+  [ "$(grep -o '이 보고서는 KISA 상세가이드를 참고한' "$H" | wc -l)" = 1 ] || bad "official report: the notice is not shown exactly once"
+  got="$(python3 -I -c 'import json, re, sys
+p = json.load(open(sys.argv[1], encoding="utf-8"))["host"]["platform"]
+ko = {"container": "컨테이너", "vm": "가상 머신", "ec2": "EC2", "physical": "물리 서버", "unknown": "미확인"}[p]
+print(f"<td>{ko}</td>" in open(sys.argv[2], encoding="utf-8").read())' "$WORK/off-run/results.json" "$H")"
+  [ "$got" = True ] || bad "official report: the platform is not shown in Korean"
+  grep -q '<p class="muted">표시 기준: .*NIST SP 800-128' "$H" || bad "official report: the basis of the apply risk is not in the closing paragraph"
+else
+  bad "official report: report failed: $(cat "$WORK/rlog")"
+fi
 # the --help of the official build keeps the examples of its packs (identity.tsv help-only, help-full)
 bash "$C" --help | grep -qxF '  --only IDS         run only these items, comma separated (e.g. U-01,U-18)' &&
   bash "$C" --help | grep -qxF '  --full             filesystem scans (such as U-15 U-23 U-25) walk every local filesystem' ||

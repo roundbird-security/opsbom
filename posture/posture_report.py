@@ -23,9 +23,9 @@ with the KISA check sets of BASELINES, only for results of a catalog run (see ca
 id, so an item of another pack or of another build that reuses an id gets a row of its own and shows its own title.
 Fields that the checkers write since version 1.1.0 (profiles, the pack and refs of each result, tool.build)
 are checked against the patterns of schema/posture-result.schema.json and shown when present: a profile column for
-the hosts, pack and reference columns in findings.csv, a line per item and a list of the packs of every build with
-tool.build.official false in report.html, and hexamind:posture: properties and std:pack: standards in
-posture.cdx.json. For results of version 1.0.0, matrix.csv, findings.csv and posture.cdx.json (apart from its
+the hosts, pack and reference columns in findings.csv, a line per item (the pack only when it is not an official
+pack of a catalog run) and a list of the packs of every build with tool.build.official false in report.html, and
+hexamind:posture: properties and std:pack: standards in posture.cdx.json. For results of version 1.0.0, matrix.csv, findings.csv and posture.cdx.json (apart from its
 serial number, time stamp and the version of the report tool) are identical to those of the report tool of version
 1.0.0; report.html differs from it in wording and that version only.
 The output directory is created with mode 700 and the files are owner-only (umask 077): they hold
@@ -89,6 +89,10 @@ BASELINES = {
 }
 # the pack whose items refer to the KISA guide: the KISA notice is shown only when a result belongs to it
 KISA_PACK = "kisa-2026"
+# packs of BASELINES: report.html names the pack of an item only when it is another pack or a run outside the catalog
+OFFICIAL_PACKS = {b["pack"] for b in BASELINES.values()}
+# host.platform values as shown in report.html; matrix.csv, findings.csv and posture.cdx.json keep the recorded value
+PLATFORM_KO = {"container": "컨테이너", "vm": "가상 머신", "ec2": "EC2", "physical": "물리 서버", "unknown": "미확인"}
 NOTICE_KO = ("이 보고서는 KISA 상세가이드를 참고한 자동 점검 스크립트(opsbom-posture)의 실행 결과입니다. "
              "KISA를 비롯한 어느 기관도 이 보고서를 발행하거나 검토하거나 보증하지 않았으며, 법령이나 제도에 따른 취약점 분석·평가 또는 심사의 결과가 아닙니다. "
              "양호와 취약은 자동 점검의 판정이며, 최종 판단은 운영 정책과 환경을 아는 담당자가 내립니다.")
@@ -449,9 +453,7 @@ def write_html(out, runs, rows, items, cats, title):
         p.append('</table>')
 
     # apply bundles: failing items grouped by the operational risk of their fix
-    p.append('<h2>적용 묶음</h2><p class="muted">취약 항목을 조치할 때 기존 응용프로그램과 서비스에 미치는 영향(적용 위험)에 따라 나눈 묶음입니다. '
-             '적용 위험은 가이드의 중요도와 별개인 자체 분류입니다. 설정 강화 항목을 운영 영향에 따라 단계로 나누는 일반적인 관행과 '
-             'NIST SP 800-128 §3.2.2, NIST SP 800-53 Rev.5의 CM-3(2), CM-4, SI-2를 참고해 정의했습니다.</p>')
+    p.append('<h2>적용 묶음</h2><p class="muted">취약 항목을 조치할 때 기존 응용프로그램과 서비스에 미치는 영향(적용 위험)에 따라 나눈 묶음입니다.</p>')
     for rk in ("L", "M", "H"):
         tier = [(-{"H": 3, "M": 2, "L": 1}.get(m["severity"], 0), m["_anchor"], m, n) for (_, _, _, m, n) in worst if m["risk"] == rk]
         p.append(f'<h3>적용 위험 {RISK_KO[rk]} ({len(tier)}개 항목)</h3><p>{RISK_PROCEDURE[rk]}</p>')
@@ -472,7 +474,7 @@ def write_html(out, runs, rows, items, cats, title):
              + ('<th>프로필</th>' if show_prof else '') + "".join(f"<th>{STATUS_KO[s]}</th>" for s in STATUS_ORDER) + '</tr>')
     for r in runs:
         h, run = r["host"], r["run"]
-        p.append(f'<tr><td>{e(h["key"])}</td><td>{e(h["osName"])}</td><td>{e(h["platform"])}</td>'
+        p.append(f'<tr><td>{e(h["key"])}</td><td>{e(h["osName"])}</td><td>{e(PLATFORM_KO.get(h["platform"], h["platform"]))}</td>'
                  f'<td>{("관리자" if h["osFamily"] == "windows" else "root") if h["root"] else "일반 사용자"}</td><td>{"전체" if run["mode"] == "full" else "시스템 디렉터리"}</td>'
                  f'<td>{e(run["finished"])}</td>' + (f'<td>{e(", ".join(r.get("profiles", [])) or "-")}</td>' if show_prof else '')
                  + "".join(f'<td class="num">{r["summary"].get(s, 0)}</td>' for s in STATUS_ORDER) + '</tr>')
@@ -502,7 +504,7 @@ def write_html(out, runs, rows, items, cats, title):
             current = cat
         c = catalog_text(items, m)
         p.append(f'<div class="item" id="{e(m["_anchor"])}"><b>{e(m["_label"])} {e(c.get("title") or m["title"])}</b> '
-                 f'<span class="muted">(중요도 {SEVERITY_KO.get(m["severity"], "")}, 적용 위험 {RISK_KO.get(m["risk"], "")}, 공통 통제 {e(m["control"])})</span>')
+                 f'<span class="muted">(중요도 {SEVERITY_KO.get(m["severity"], "")}, 적용 위험 {RISK_KO.get(m["risk"], "")})</span>')
         if not m["_catalog"]:
             p.append('<div class="muted">tool.build.official 값이 false로 기록된 결과입니다(점검 스크립트 빌드 정보 참고).</div>')
         if c.get("criterion"):
@@ -513,8 +515,9 @@ def write_html(out, runs, rows, items, cats, title):
             p.append(f'<div class="muted">적용 시 영향: {e(c["risk_reason"])}</div>')
         if m.get("policy"):
             p.append('<div class="muted">기술 점검 결과와 함께 운영 정책을 면담으로 확인해야 하는 항목입니다.</div>')
-        if m.get("pack") or m.get("refs"):
-            p.append('<div class="muted">' + " · ".join(([f'점검 묶음 {e(m["pack"])}'] if m.get("pack") else [])
+        show_pack = bool(m.get("pack")) and not (m["_catalog"] and m["pack"] in OFFICIAL_PACKS)
+        if show_pack or m.get("refs"):
+            p.append('<div class="muted">' + " · ".join(([f'점검 묶음 {e(m["pack"])}'] if show_pack else [])
                                                         + ([f'참조 {e(refs_text(m))}'] if m.get("refs") else [])) + '</div>')
         for h in hosts:
             x = idx.get((h, m["_anchor"]))
@@ -527,9 +530,11 @@ def write_html(out, runs, rows, items, cats, title):
     p.append('<p class="muted">표시 기준: 양호=점검 기준에 맞는 설정을 확인함, 취약=점검 기준과 다른 설정을 확인함, '
              '수동 확인=자동으로 판정하지 못했거나 담당자 확인이 필요함, 해당 없음=해당 서비스를 사용하지 않음. '
              + ('항목 U-01~U-67, W-01~W-64, PC-01~PC-18의 코드, 항목 이름, 중요도는 「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」'
-                '(과학기술정보통신부, 한국인터넷진흥원)를 따릅니다. 판단 기준과 적용 시 유의 문구는 RoundBird가 작성했습니다. ' if kisa_guide else '')
-             + '적용 위험(낮음, 중간, 높음)은 조치를 적용할 때의 운영 영향을 나눈 자체 분류입니다.</p>')
-    p.append(f'<p class="muted">{e(notice)}</p>')
+                '(과학기술정보통신부, 한국인터넷진흥원)를 따릅니다. 판단 기준과 적용 시 유의 문구는 주식회사 라운드버드가 작성했습니다. ' if kisa_guide else '')
+             + '적용 위험(낮음, 중간, 높음)은 조치를 적용할 때의 운영 영향을 나눈 자체 분류'
+             + ('이며, 가이드의 중요도와 별개입니다. ' if kisa_guide else '입니다. ')
+             + '설정 강화 항목을 운영 영향에 따라 단계로 나누는 일반적인 관행과 '
+             'NIST SP 800-128 §3.2.2, NIST SP 800-53 Rev.5의 CM-3(2), CM-4, SI-2를 참고해 정의했습니다.</p>')
     p.append('</main></body></html>')
     (out / "report.html").write_text("\n".join(p), encoding="utf-8", errors="replace")
 
