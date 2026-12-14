@@ -78,7 +78,7 @@ param(
     [switch]$Help,
     [switch]$Version
 )
-$RSBOM_BUILDER_VERSION = '1.0.0'
+$RSBOM_BUILDER_VERSION = '1.1.0'
 
 # ---------------------------------------------------------------- options and early checks
 # -Version and -Help: print and leave before anything is checked or collected. The help text is read

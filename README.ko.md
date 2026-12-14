@@ -12,7 +12,7 @@
   <img alt="CycloneDX 1.7" src="https://img.shields.io/badge/CycloneDX-1.7-0969da">
   <img alt="Linux and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-24292f">
   <img alt="No telemetry" src="https://img.shields.io/badge/telemetry-none-1a7f37">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.0.0-0969da">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-0969da">
 </p>
 
 <p align="center">
