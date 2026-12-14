@@ -67,7 +67,7 @@
 # into the item runspace by New-ItemRunspace.
 $script:PreFunctions = @(Get-ChildItem function: | ForEach-Object { $_.Name })
 
-$POSTURE_CHECK_VERSION = '1.1.0'
+$POSTURE_CHECK_VERSION = '1.1.1'
 $SCHEMA_ID = 'opsbom-posture/1'
 # evidence lines kept per item; ev adds one "more lines omitted" line after them
 $EV_MAX = 200
@@ -169,7 +169,7 @@ PC-17|H|security|1|MEDIA|L|kisa-2026|win-pc|Removable media autorun protection
 PC-18|M|security|0|AUTH-REMOTE-ADMIN|M|kisa-2026|win-pc|Disallow Remote Assistance
 '@
 $PACKS = @'
-kisa-2026|1.0.0|baseline|AGPL-3.0-only|82|02f34b7edf131c41d40ac9a3eeda78f2e82c4413e046a3ce404545a55a0c6830
+kisa-2026|1.0.0|baseline|AGPL-3.0-only|82|e247a553ead9a6dba6c7cdd76d6b5956eb9513985e7bc1e49ccd1a3cfccc3fc3
 '@
 $PROFILES = @'
 kisa-2026-pc|kisa-2026|PC-01,PC-02,PC-03,PC-04,PC-05,PC-06,PC-07,PC-08,PC-09,PC-10,PC-11,PC-12,PC-13,PC-14,PC-15,PC-16,PC-17,PC-18
@@ -1668,7 +1668,7 @@ function c_PC_17 {
     $hives = @(UserHives); $off = 0
     foreach ($sid in $hives) {
         $d = RegGet "Registry::HKEY_USERS\$sid\Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers" 'DisableAutoplay'
-        ev "user $sid DisableAutoplay: $(if ($null -eq $d) { 'not set' } else { $d })"
+        ev "$(SidName $sid) DisableAutoplay: $(if ($null -eq $d) { 'not set' } else { $d })"
         if ((AsInt $d 0) -eq 1) { $off++ }
     }
     if ($hives.Count -gt 0 -and $off -eq $hives.Count) { res 'MANUAL' 'AutoPlay is turned off for the signed-in users only and other users are not readable; turn AutoRun off for all drives'; return }

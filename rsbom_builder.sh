@@ -101,7 +101,7 @@ HX_COLLECT_SERVICES="${HX_COLLECT_SERVICES:-0}"
 HX_NO_HOSTNAME="${HX_NO_HOSTNAME:-0}"
 HX_NO_FINGERPRINT="${HX_NO_FINGERPRINT:-0}"
 HX_NO_HARDWARE="${HX_NO_HARDWARE:-0}"
-RSBOM_BUILDER_VERSION="1.0.0"
+RSBOM_BUILDER_VERSION="1.1.0"
 
 # --- Command line ---
 # Help text: the header lines from "# Usage:" to "# More:". When the script is read from standard

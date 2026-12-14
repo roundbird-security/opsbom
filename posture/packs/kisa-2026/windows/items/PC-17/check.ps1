@@ -9,7 +9,7 @@ function c_PC_17 {
     $hives = @(UserHives); $off = 0
     foreach ($sid in $hives) {
         $d = RegGet "Registry::HKEY_USERS\$sid\Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers" 'DisableAutoplay'
-        ev "user $sid DisableAutoplay: $(if ($null -eq $d) { 'not set' } else { $d })"
+        ev "$(SidName $sid) DisableAutoplay: $(if ($null -eq $d) { 'not set' } else { $d })"
         if ((AsInt $d 0) -eq 1) { $off++ }
     }
     if ($hives.Count -gt 0 -and $off -eq $hives.Count) { res 'MANUAL' 'AutoPlay is turned off for the signed-in users only and other users are not readable; turn AutoRun off for all drives'; return }

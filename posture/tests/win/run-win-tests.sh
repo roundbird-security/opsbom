@@ -257,6 +257,14 @@ for s in ('Automated checks written with reference to the KISA guide', 'Not issu
       exp="$ROOT/tests/expect/win-weak.expect"; [ "$k" = pc ] && exp="$ROOT/tests/expect/pc-weak.expect"
       v="$(validate "$d" "$k" --expect "$exp" --family "$t" "${FORBID[@]}" --forbid '10.20.30.40' --require '<ipv4>')"; rc=$?
       rec "$b weak: expected FAILs, secrets absent, address masked" "$rc" "$v"; keep "$b-weak" "$d"
+      if [ "$k" = pc ]; then
+        # PC-17 names each signed-in user by account like PC-09 and PC-16, not by the SID
+        v="$(python3 -I -c 'import json, re, sys
+ev = [l for x in json.load(open(sys.argv[1], encoding="utf-8"))["results"] if x["id"] == "PC-17" for l in x["evidence"] if "DisableAutoplay" in l]
+bad = [l for l in ev if not re.match(r"^[^ \\]+\\[^ ]+ DisableAutoplay: ", l)]
+print("; ".join(bad) if ev else "no DisableAutoplay evidence"); sys.exit(1 if bad or not ev else 0)' "$d/results.json")"; rc=$?
+        rec "$b weak: PC-17 names the signed-in users by account" "$rc" "$v"
+      fi
     else rec "$b weak: results" 1 "no results.json ($(tail -n3 "$LOGDIR/out-weak.log" | tr '\n' ' '))"; fi
     local kid=W-41; [ "$k" = pc ] && kid=PC-06
     check "$n" admin 'C:\posture\out-keep' -KeepAddresses -Only "$kid"

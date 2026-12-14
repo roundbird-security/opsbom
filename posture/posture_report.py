@@ -6,7 +6,7 @@
 Usage: python3 posture_report.py RESULTS... [-o OUT_DIR] [--title TEXT] [--cdx]
   RESULTS   results.json files or directories searched recursively for results.json
   -o        output directory (default ./posture-report-<UTC time>); must not exist
-  --title   report title (default "서버 보안 점검 결과")
+  --title   report title (default "보안 설정 점검 결과")
   --cdx     also write posture.cdx.json: CycloneDX 1.7 with the baseline as a standard and
             each host result as an attestation (declarations)
 
@@ -23,9 +23,9 @@ with the KISA check sets of BASELINES, only for results of a catalog run (see ca
 id, so an item of another pack or of another build that reuses an id gets a row of its own and shows its own title.
 Fields that the checkers write since version 1.1.0 (profiles, the pack and refs of each result, tool.build)
 are checked against the patterns of schema/posture-result.schema.json and shown when present: a profile column for
-the hosts, pack and reference columns in findings.csv, a line per item and a list of the packs of every build with
-tool.build.official false in report.html, and hexamind:posture: properties and std:pack: standards in
-posture.cdx.json. For results of version 1.0.0, matrix.csv, findings.csv and posture.cdx.json (apart from its
+the hosts, pack and reference columns in findings.csv, a line per item (the pack only when it is not an official
+pack of a catalog run) and a list of the packs of every build with tool.build.official false in report.html, and
+hexamind:posture: properties and std:pack: standards in posture.cdx.json. For results of version 1.0.0, matrix.csv, findings.csv and posture.cdx.json (apart from its
 serial number, time stamp and the version of the report tool) are identical to those of the report tool of version
 1.0.0; report.html differs from it in wording and that version only.
 The output directory is created with mode 700 and the files are owner-only (umask 077): they hold
@@ -47,7 +47,7 @@ import re
 import sys
 import uuid
 
-TOOL_VERSION = "1.1.0"
+TOOL_VERSION = "1.1.1"
 HERE = pathlib.Path(__file__).resolve().parent
 # labels follow the vocabulary of the guide the checks refer to; the footer states that they are automated check results
 STATUS_KO = {"PASS": "양호", "FAIL": "취약", "MANUAL": "수동 확인", "NA": "해당 없음", "ERROR": "오류"}
@@ -57,7 +57,7 @@ SEVERITY_KO = {"H": "상", "M": "중", "L": "하"}
 RISK_KO = {"L": "낮음", "M": "중간", "H": "높음"}
 # suggested procedure shown above each apply-risk group of FAIL items
 RISK_PROCEDURE = {
-    "L": "묶음 단위로 사전 승인합니다. 설정 파일을 백업한 뒤 일괄 적용하고 다시 점검합니다.",
+    "L": "그룹 단위로 사전 승인합니다. 설정 파일을 백업한 뒤 일괄 적용하고 다시 점검합니다.",
     "M": "대상별 사용 여부를 확인하고 원복 절차를 준비합니다. 대표 서버에 먼저 적용해 확인한 뒤 확대합니다.",
     "H": "영향을 분석하고 시험 환경이나 대표 서버 1대에서 시험합니다. 작업 시간대, 사전 공지, 원복 계획, 담당자 입회를 정한 뒤 단계적으로 적용합니다.",
 }
@@ -89,13 +89,17 @@ BASELINES = {
 }
 # the pack whose items refer to the KISA guide: the KISA notice is shown only when a result belongs to it
 KISA_PACK = "kisa-2026"
+# packs of BASELINES: report.html names the pack of an item only when it is another pack or a run outside the catalog
+OFFICIAL_PACKS = {b["pack"] for b in BASELINES.values()}
+# host.platform values as shown in report.html; matrix.csv, findings.csv and posture.cdx.json keep the recorded value
+PLATFORM_KO = {"container": "컨테이너", "vm": "가상 머신", "ec2": "EC2", "physical": "물리 서버", "unknown": "미확인"}
 NOTICE_KO = ("이 보고서는 KISA 상세가이드를 참고한 자동 점검 스크립트(opsbom-posture)의 실행 결과입니다. "
-             "KISA를 비롯한 어느 기관도 이 보고서를 발행하거나 검토하거나 보증하지 않았으며, 법령이나 제도에 따른 취약점 분석·평가 또는 심사의 결과가 아닙니다. "
-             "양호와 취약은 자동 점검의 판정이며, 최종 판단은 운영 정책과 환경을 아는 담당자가 내립니다.")
+             "KISA를 비롯한 어떤 기관도 이 보고서를 발행, 검토, 보증하지 않았으며, 법령이나 제도에 따른 취약점 분석·평가 또는 심사의 결과가 아닙니다. "
+             "양호와 취약은 자동 점검의 판정이므로, 담당자가 운영 정책과 환경에 비추어 확인해야 합니다.")
 # notice of a report without a result of the KISA pack
 NOTICE_PLAIN_KO = ("이 보고서는 자동 점검 스크립트(opsbom-posture)의 실행 결과입니다. "
-                   "어느 기관도 이 보고서를 발행하거나 검토하거나 보증하지 않았으며, 법령이나 제도에 따른 취약점 분석·평가 또는 심사의 결과가 아닙니다. "
-                   "양호와 취약은 자동 점검의 판정이며, 최종 판단은 운영 정책과 환경을 아는 담당자가 내립니다.")
+                   "어떤 기관도 이 보고서를 발행, 검토, 보증하지 않았으며, 법령이나 제도에 따른 취약점 분석·평가 또는 심사의 결과가 아닙니다. "
+                   "양호와 취약은 자동 점검의 판정이므로, 담당자가 운영 정책과 환경에 비추어 확인해야 합니다.")
 CONFORMANCE_NOTE = "automated check result, not a determination under any law, regulation or evaluation scheme"
 # item id prefixes in report order
 ID_ORDER = ["U-", "X-", "W-", "PC-"]
@@ -372,7 +376,7 @@ main{max-width:1200px;margin:0 auto;padding:32px 20px 64px}
 h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 h3{font-size:15px;margin:24px 0 6px}.muted{color:var(--muted)}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
-th{background:var(--sub);font-weight:600}.num{text-align:right}
+th{background:var(--sub);font-weight:600;white-space:nowrap}td:first-child{white-space:nowrap}.num{text-align:right}
 .scroll{overflow-x:auto}.cards{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}
 .card{flex:1 1 140px;background:var(--sub);padding:12px 16px}.card b{display:block;font-size:24px}
 .s{display:inline-block;min-width:64px;padding:1px 6px;color:#fff;font-size:12px;text-align:center}
@@ -402,6 +406,16 @@ def kisa_parts(runs, rows):
             v100 or any(m["_pack"] == KISA_PACK and m["_catalog"] for m in rows))
 
 
+def host_count_text(runs):
+    """Host count in the header of report.html; servers and PCs (runs whose results are all PC- items) are counted
+    apart when both are present."""
+    pc = sum(1 for r in runs if r["results"] and all(x["id"].startswith("PC-") for x in r["results"]))
+    sv = len(runs) - pc
+    if pc and sv:
+        return f"점검 대상 {len(runs)}대(서버 {sv}대, PC {pc}대)"
+    return f"PC {pc}대" if pc else f"서버 {sv}대"
+
+
 def write_html(out, runs, rows, items, cats, title):
     """report.html: summary, FAIL items grouped by apply risk, hosts, matrix and evidence per item; the packs of every
     run with tool.build.official false."""
@@ -414,18 +428,18 @@ def write_html(out, runs, rows, items, cats, title):
     notice = NOTICE_KO if kisa_notice else NOTICE_PLAIN_KO
     p = [f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
          f'<title>{e(title)}</title><style>{CSS}</style></head><body><main>',
-         f'<h1>{e(title)}</h1><p class="muted">서버 {len(runs)}대 · 점검 항목 {len(rows)}개 · 작성 {now} · opsbom-posture {TOOL_VERSION}</p>',
+         f'<h1>{e(title)}</h1><p class="muted">{e(host_count_text(runs))} · 점검 항목 {len(rows)}개 · 작성 {now} · opsbom-posture {TOOL_VERSION}</p>',
          f'<p class="muted">{e(notice)}</p>']
 
     # builds with tool.build.official false: their packs as recorded in the result files
     custom = [r for r in runs if not catalog_run(r)]
     if custom:
-        p.append('<h2>점검 스크립트 빌드 정보</h2><p>다음 서버의 결과 파일에는 <code>tool.build.official</code> 값이 false로 기록되어 있습니다. '
+        p.append('<h2>점검 스크립트 빌드 정보</h2><p>다음 대상의 결과 파일에는 <code>tool.build.official</code> 값이 false로 기록되어 있습니다. '
                  '점검 스크립트 생성 도구(<code>tools/build_posture.py</code>)는 <code>packs/official.txt</code>의 점검 묶음 목록으로 '
                  'posture 디렉터리에 생성한 점검 스크립트에만 이 값을 true로 기록합니다. '
-                 '해당 서버의 항목은 <code>catalog/</code>의 한국어 항목 이름과 판단 기준 대신 결과 파일에 기록된 항목 이름으로 표시합니다. '
+                 '해당 대상의 항목은 <code>catalog/</code>의 한국어 항목 이름과 판단 기준 대신 결과 파일에 기록된 항목 이름으로 표시합니다. '
                  '다음 표는 결과 파일에 기록된 점검 묶음의 ID, 버전, SHA-256입니다.</p>'
-                 '<div class="scroll"><table><tr><th>서버</th><th>점검 묶음</th><th>버전</th><th>SHA-256</th></tr>')
+                 '<div class="scroll"><table><tr><th>대상</th><th>점검 묶음</th><th>버전</th><th>SHA-256</th></tr>')
         for r in custom:
             for b in build_of(r)["packs"] or [{"id": "-", "version": "-", "sha256": "-"}]:
                 p.append(f'<tr><td>{e(r["host"]["key"])}</td><td>{e(b["id"])}</td><td>{e(b["version"])}</td><td>{e(b["sha256"])}</td></tr>')
@@ -442,23 +456,21 @@ def write_html(out, runs, rows, items, cats, title):
         if n:
             worst.append((-{"H": 3, "M": 2, "L": 1}.get(m["severity"], 0), -n, m["_anchor"], m, n))
     if worst:
-        p.append('<h3>취약 판정 항목(중요도, 취약 서버 수 순)</h3><table><tr><th>항목</th><th>중요도</th><th>적용 위험</th><th>점검 항목</th><th class="num">취약 서버</th></tr>')
+        p.append('<h3>취약 판정 항목(중요도, 취약 대상 수 순)</h3><table><tr><th>항목</th><th>중요도</th><th>적용 위험</th><th>점검 항목</th><th class="num">취약 대상</th></tr>')
         for _, _, a, m, n in sorted(worst):
             t = catalog_text(items, m).get("title") or m["title"]
             p.append(f'<tr><td><a href="#{e(a)}">{e(m["_label"])}</a></td><td>{SEVERITY_KO.get(m["severity"], "")}</td><td>{RISK_KO.get(m["risk"], "")}</td><td>{e(t)}</td><td class="num">{n} / {len(hosts)}</td></tr>')
         p.append('</table>')
 
     # apply bundles: failing items grouped by the operational risk of their fix
-    p.append('<h2>적용 묶음</h2><p class="muted">취약 항목을 조치할 때 기존 응용프로그램과 서비스에 미치는 영향(적용 위험)에 따라 나눈 묶음입니다. '
-             '적용 위험은 가이드의 중요도와 별개인 자체 분류입니다. 설정 강화 항목을 운영 영향에 따라 단계로 나누는 일반적인 관행과 '
-             'NIST SP 800-128 §3.2.2, NIST SP 800-53 Rev.5의 CM-3(2), CM-4, SI-2를 참고해 정의했습니다.</p>')
+    p.append('<h2>적용 위험별 조치</h2><p class="muted">취약 항목을 조치할 때 기존 응용프로그램과 서비스에 미치는 영향(적용 위험)에 따라 나눈 그룹입니다.</p>')
     for rk in ("L", "M", "H"):
         tier = [(-{"H": 3, "M": 2, "L": 1}.get(m["severity"], 0), m["_anchor"], m, n) for (_, _, _, m, n) in worst if m["risk"] == rk]
         p.append(f'<h3>적용 위험 {RISK_KO[rk]} ({len(tier)}개 항목)</h3><p>{RISK_PROCEDURE[rk]}</p>')
         if not tier:
             p.append('<p class="muted">해당 취약 항목이 없습니다.</p>')
             continue
-        p.append('<table><tr><th>항목</th><th>중요도</th><th>점검 항목</th><th>적용 시 영향</th><th class="num">취약 서버</th></tr>')
+        p.append('<table><tr><th>항목</th><th>중요도</th><th>점검 항목</th><th>적용 시 영향</th><th class="num">취약 대상</th></tr>')
         for _, a, m, n in sorted(tier):
             c = catalog_text(items, m)
             p.append(f'<tr><td><a href="#{e(a)}">{e(m["_label"])}</a></td><td>{SEVERITY_KO.get(m["severity"], "")}</td><td>{e(c.get("title") or m["title"])}</td>'
@@ -468,22 +480,22 @@ def write_html(out, runs, rows, items, cats, title):
     # hosts
     # the profile column appears only when some run was restricted with --profile
     show_prof = any(r.get("profiles") for r in runs)
-    p.append('<h2>점검 대상</h2><div class="scroll"><table><tr><th>서버</th><th>운영체제</th><th>환경</th><th>권한</th><th>범위</th><th>점검 시각(UTC)</th>'
+    p.append('<h2>점검 대상</h2><div class="scroll"><table><tr><th>대상</th><th>운영체제</th><th>환경</th><th>권한</th><th>범위</th><th>점검 시각(UTC)</th>'
              + ('<th>프로필</th>' if show_prof else '') + "".join(f"<th>{STATUS_KO[s]}</th>" for s in STATUS_ORDER) + '</tr>')
     for r in runs:
         h, run = r["host"], r["run"]
-        p.append(f'<tr><td>{e(h["key"])}</td><td>{e(h["osName"])}</td><td>{e(h["platform"])}</td>'
+        p.append(f'<tr><td>{e(h["key"])}</td><td>{e(h["osName"])}</td><td>{e(PLATFORM_KO.get(h["platform"], h["platform"]))}</td>'
                  f'<td>{("관리자" if h["osFamily"] == "windows" else "root") if h["root"] else "일반 사용자"}</td><td>{"전체" if run["mode"] == "full" else "시스템 디렉터리"}</td>'
                  f'<td>{e(run["finished"])}</td>' + (f'<td>{e(", ".join(r.get("profiles", [])) or "-")}</td>' if show_prof else '')
                  + "".join(f'<td class="num">{r["summary"].get(s, 0)}</td>' for s in STATUS_ORDER) + '</tr>')
     p.append('</table></div>')
     if any(not r["host"]["root"] for r in runs):
-        p.append('<p class="muted">일반 사용자 권한으로 점검한 서버에서는 root(Windows는 관리자) 권한이 필요한 항목을 수동 확인으로 표시합니다.</p>')
+        p.append('<p class="muted">일반 사용자 권한으로 점검한 대상에서는 root(Windows는 관리자) 권한이 필요한 항목을 수동 확인으로 표시합니다.</p>')
     if any(r["host"].get("domainJoined") for r in runs):
         p.append('<p class="muted">도메인에 가입된 Windows 서버에서는 그룹 정책이 로컬 설정보다 우선하므로 조치를 그룹 정책에 적용해야 합니다.</p>')
 
     # matrix
-    p.append('<h2>서버별 판정</h2><div class="scroll"><table><tr><th>항목</th><th>중요도</th><th>적용 위험</th><th>점검 항목</th>'
+    p.append('<h2>대상별 판정</h2><div class="scroll"><table><tr><th>항목</th><th>중요도</th><th>적용 위험</th><th>점검 항목</th>'
              + "".join(f"<th>{e(h)}</th>" for h in hosts) + '</tr>')
     for m in rows:
         t = catalog_text(items, m).get("title") or m["title"]
@@ -502,19 +514,18 @@ def write_html(out, runs, rows, items, cats, title):
             current = cat
         c = catalog_text(items, m)
         p.append(f'<div class="item" id="{e(m["_anchor"])}"><b>{e(m["_label"])} {e(c.get("title") or m["title"])}</b> '
-                 f'<span class="muted">(중요도 {SEVERITY_KO.get(m["severity"], "")}, 적용 위험 {RISK_KO.get(m["risk"], "")}, 공통 통제 {e(m["control"])})</span>')
+                 f'<span class="muted">(중요도 {SEVERITY_KO.get(m["severity"], "")}, 적용 위험 {RISK_KO.get(m["risk"], "")})</span>')
         if not m["_catalog"]:
             p.append('<div class="muted">tool.build.official 값이 false로 기록된 결과입니다(점검 스크립트 빌드 정보 참고).</div>')
         if c.get("criterion"):
             p.append(f'<div>판단 기준: {e(c["criterion"])}</div>')
         if c.get("note"):
             p.append(f'<div class="muted">적용 시 유의: {e(c["note"])}</div>')
-        if c.get("risk_reason"):
-            p.append(f'<div class="muted">적용 시 영향: {e(c["risk_reason"])}</div>')
         if m.get("policy"):
-            p.append('<div class="muted">기술 점검 결과와 함께 운영 정책을 면담으로 확인해야 하는 항목입니다.</div>')
-        if m.get("pack") or m.get("refs"):
-            p.append('<div class="muted">' + " · ".join(([f'점검 묶음 {e(m["pack"])}'] if m.get("pack") else [])
+            p.append('<div class="muted">운영 정책 면담 확인 필요</div>')
+        show_pack = bool(m.get("pack")) and not (m["_catalog"] and m["pack"] in OFFICIAL_PACKS)
+        if show_pack or m.get("refs"):
+            p.append('<div class="muted">' + " · ".join(([f'점검 묶음 {e(m["pack"])}'] if show_pack else [])
                                                         + ([f'참조 {e(refs_text(m))}'] if m.get("refs") else [])) + '</div>')
         for h in hosts:
             x = idx.get((h, m["_anchor"]))
@@ -527,9 +538,11 @@ def write_html(out, runs, rows, items, cats, title):
     p.append('<p class="muted">표시 기준: 양호=점검 기준에 맞는 설정을 확인함, 취약=점검 기준과 다른 설정을 확인함, '
              '수동 확인=자동으로 판정하지 못했거나 담당자 확인이 필요함, 해당 없음=해당 서비스를 사용하지 않음. '
              + ('항목 U-01~U-67, W-01~W-64, PC-01~PC-18의 코드, 항목 이름, 중요도는 「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」'
-                '(과학기술정보통신부, 한국인터넷진흥원)를 따릅니다. 판단 기준과 적용 시 유의 문구는 RoundBird가 작성했습니다. ' if kisa_guide else '')
-             + '적용 위험(낮음, 중간, 높음)은 조치를 적용할 때의 운영 영향을 나눈 자체 분류입니다.</p>')
-    p.append(f'<p class="muted">{e(notice)}</p>')
+                '(과학기술정보통신부, 한국인터넷진흥원)를 따릅니다. 판단 기준과 적용 시 유의 문구는 주식회사 라운드버드가 작성했습니다. ' if kisa_guide else '')
+             + '적용 위험(낮음, 중간, 높음)은 조치를 적용할 때의 운영 영향을 나눈 자체 분류'
+             + ('이며, 가이드의 중요도와 별개입니다. ' if kisa_guide else '입니다. ')
+             + '설정 강화 항목을 운영 영향에 따라 단계로 나누는 일반적인 관행과 '
+             'NIST SP 800-128 §3.2.2, NIST SP 800-53 Rev.5의 CM-3(2), CM-4, SI-2를 참고해 정의했습니다.</p>')
     p.append('</main></body></html>')
     (out / "report.html").write_text("\n".join(p), encoding="utf-8", errors="replace")
 
@@ -644,7 +657,7 @@ def main():
     ap = argparse.ArgumentParser(description="Combine opsbom-posture results into one report")
     ap.add_argument("results", nargs="+", help="results.json files, or directories searched for results.json")
     ap.add_argument("-o", "--out", help="output directory, must not exist (default: ./posture-report-<UTC time>)")
-    ap.add_argument("--title", default="서버 보안 점검 결과", help="report title (default: %(default)s)")
+    ap.add_argument("--title", default="보안 설정 점검 결과", help="report title (default: %(default)s)")
     ap.add_argument("--cdx", action="store_true", help="also write posture.cdx.json (CycloneDX 1.7)")
     a = ap.parse_args()
     os.umask(0o077)  # report files hold host evidence: owner only
