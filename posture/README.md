@@ -17,7 +17,7 @@ U, W, PC 항목은 KISA 상세가이드를 참고한 자동 점검이며, 참고
 |---|---|---|
 | `posture_check.sh` | Linux: check one host, write `results.json` | its output directory |
 | `posture_check.ps1` | Windows: check one host, write `results.json` (same contract) | its output directory |
-| `posture_report.py` | combine many hosts into HTML, CSV and CycloneDX (runs anywhere) | its output directory |
+| `posture_report.py` | combine the results of one or more hosts into HTML, CSV and CycloneDX (runs anywhere); in each release as `opsbom-posture-report.zip` with `schema/` and `catalog/` | its output directory |
 | `catalog/` | control catalog, generated item catalogs, apply risk rule (`catalog/README.md`) | |
 | `src/` | core fragments of the two checkers (`src/linux/parts/`, `src/windows/parts/`, `assembly.txt`) and the result identifiers and notices of the official packs (`src/linux/identity.tsv`, `src/windows/identity.tsv`) | |
 | `packs/` | check packs: the items, their catalog rows and profiles ([packs/README.md](packs/README.md)) | |
@@ -230,18 +230,19 @@ they print and exit.
 - The script parses its arguments itself (no `param()` block), is ASCII only, uses LF line endings and
   has no BOM.
 
-## Report over many hosts
+## Report over one or more hosts
 
 ```sh
 python3 posture_report.py results/ -o report --title "Server check" --cdx
 ```
 
 The tool reads every `results.json` under the given paths. The newest run per host key wins, so give every host
-its own `--asset-id`. It writes `report.html` (Korean, self-contained, with a notice described below),
+its own `--asset-id`; a warning on stderr and a line in `report.html` name the host keys with more than one
+result. It writes `report.html` (Korean, self-contained, with a notice described below),
 `matrix.csv` and `findings.csv` (UTF-8 with BOM), and with `--cdx` also `posture.cdx.json`. It uses the Python 3
 standard library only. It needs `schema/posture-result.schema.json` next to it; without that file it stops
 with one line on stderr. It takes the Korean item texts from the `catalog/` directory next to it; without that
-directory every result shows the title recorded in it. A result whose `pack`, `refs`,
+directory every result shows the title and the verdict summary recorded in it. A result whose `pack`, `refs`,
 `profiles` or `tool.build` values do not match the patterns of `schema/posture-result.schema.json` is refused
 with one line on stderr, and nothing is written.
 
@@ -252,14 +253,18 @@ text. An item of another pack or of another build that has the id of an official
 an id appears in more than one row, the row of the official build keeps the plain id and the other rows are
 labelled `<id> (<pack>)`.
 
+`report.html` and `findings.csv` show the verdict summaries of the same results in Korean (`catalog/summary.ko.tsv`). A
+summary that the table does not cover in full is shown in English as recorded, and the last column of `findings.csv`,
+「판정 요약(원문)」, holds every summary as recorded. Evidence lines are not translated.
+
 What the report shows for packs and builds:
 
 - `report.html`: when any result has `tool.build.official: false`, a section 「점검 스크립트 빌드 정보」 lists
   each such host with the id, version and sha256 of every pack recorded in its result. Each item of such a result
-  carries a line that says so. The item details show 「점검 묶음 <pack>」 and 「참조 <framework>: <ref>, ...」
+  carries a line that says so. The item details show 「점검 팩 <pack>」 and 「참조 <framework>: <ref>, ...」
   when the result has `pack` or `refs`. The host table has a column 「프로필」 when a run was restricted with
   `--profile`.
-- `findings.csv`: the columns 「프로필」, 「점검 묶음」 and 「참조」 are added when some result has `profiles` (not
+- `findings.csv`: the columns 「프로필」, 「점검 팩」 and 「참조」 are added when some result has `profiles` (not
   empty), `pack` or `refs`.
 - `report.html` carries the KISA notice when a result belongs to pack `kisa-2026` or comes from version 1.0.0.
   Otherwise it carries a notice without the guide.
@@ -378,6 +383,9 @@ repository; a test fails when it or a pack directory that is not official is com
   report.html leaves out the pack line of the official packs, the control ids and the apply impact in the item details.
 - Version 1.1.2 changes no field: on Windows the checker stops (exit code 3) when another user created the output
   directory after the run started.
+- Version 1.2.0 changes no field of the results: the report tool shows the verdict summaries in Korean, adds the column
+  「판정 요약(원문)」 to `findings.csv` and warns about results with the same host key. On bash before 4.4 the Linux
+  checker no longer prints an `unbound variable` message when an include pattern matches no file.
 - Within `opsbom-posture/1`, existing fields keep their name, type and meaning, and the item ids of the official
   packs are not reused for another check. The schema is closed (`additionalProperties: false`): a revision that
   adds a field also changes the schema, and a result is validated with the schema of the revision of the checker

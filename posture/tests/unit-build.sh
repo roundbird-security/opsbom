@@ -166,9 +166,9 @@ done
 # baseline id and no KISA notice
 if [ -f "$WORK/kisa-run/results.json" ] && [ -f "$WORK/x-run/results.json" ]; then
   [ "$(json "$WORK/kisa-run/results.json" 'd["baseline"]')" = "{'id': 'OPSBOM-KISA-REF-UNIX-2026'}" ] &&
-    [ "$(head -n 1 "$WORK/kisa-run/summary.txt")" = "opsbom-posture 1.1.2  baseline OPSBOM-KISA-REF-UNIX-2026" ] || bad "packs: kisa-2026 build baseline [$(json "$WORK/kisa-run/results.json" 'd["baseline"]')]"
+    [ "$(head -n 1 "$WORK/kisa-run/summary.txt")" = "opsbom-posture 1.2.0  baseline OPSBOM-KISA-REF-UNIX-2026" ] || bad "packs: kisa-2026 build baseline [$(json "$WORK/kisa-run/results.json" 'd["baseline"]')]"
   [ "$(json "$WORK/x-run/results.json" 'd["baseline"]')" = "{'id': '', 'extension': 'OPSBOM-X-1'}" ] &&
-    [ "$(head -n 1 "$WORK/x-run/summary.txt")" = "opsbom-posture 1.1.2  baseline - + OPSBOM-X-1" ] && ! grep -q KISA "$WORK/x-run/summary.txt" ||
+    [ "$(head -n 1 "$WORK/x-run/summary.txt")" = "opsbom-posture 1.2.0  baseline - + OPSBOM-X-1" ] && ! grep -q KISA "$WORK/x-run/summary.txt" ||
     bad "packs: opsbom-x build baseline [$(json "$WORK/x-run/results.json" 'd["baseline"]')] or a KISA notice"
 else
   bad "packs: no results of the kisa-2026 and opsbom-x builds"
@@ -310,13 +310,13 @@ grep -qx 'selection severity= risk= only=X-03 skip= profile=opsbom-x' "$WORK/off
 bash "$C" -o "$WORK/off-dup" --asset-id off --profile ' opsbom-x,opsbom-x' --only X-03 >/dev/null 2>&1
 [ "$(json "$WORK/off-dup/results.json" 'd["profiles"]')" = "['opsbom-x']" ] || bad "official: a repeated profile is recorded twice in profiles [$(json "$WORK/off-dup/results.json" 'd["profiles"]')]"
 [ "$(json "$WORK/off-run/results.json" 'd["baseline"]')" = "{'id': 'OPSBOM-KISA-REF-UNIX-2026', 'extension': 'OPSBOM-X-1'}" ] &&
-  [ "$(head -n 1 "$WORK/off-run/summary.txt")" = "opsbom-posture 1.1.2  baseline OPSBOM-KISA-REF-UNIX-2026 + OPSBOM-X-1" ] &&
+  [ "$(head -n 1 "$WORK/off-run/summary.txt")" = "opsbom-posture 1.2.0  baseline OPSBOM-KISA-REF-UNIX-2026 + OPSBOM-X-1" ] &&
   grep -q '^Not issued or endorsed by KISA\. ' "$WORK/off-run/summary.txt" || bad "official: baseline ids or notice of the official build"
 # official report: no pack line for the official packs, no control id in the item titles, the notice once, the
 # platform in Korean, the basis of the apply risk in the closing paragraph
 if python3 -I "$ROOT/posture_report.py" "$WORK/off-run" -o "$WORK/off-rep" >/dev/null 2>"$WORK/rlog"; then
   H="$WORK/off-rep/report.html"
-  grep -q '점검 묶음 \(kisa-2026\|opsbom-x\)' "$H" && bad "official report: report.html shows the pack line of an official pack"
+  grep -q '점검 팩 \(kisa-2026\|opsbom-x\)' "$H" && bad "official report: report.html shows the pack line of an official pack"
   grep -q ', 공통 통제 ' "$H" && bad "official report: report.html shows the control id in an item title"
   [ "$(grep -o '이 보고서는 KISA 상세가이드를 참고한' "$H" | wc -l)" = 1 ] || bad "official report: the notice is not shown exactly once"
   got="$(python3 -I -c 'import json, re, sys
@@ -331,6 +331,67 @@ print(f"<td>{ko}</td>" in open(sys.argv[2], encoding="utf-8").read())' "$WORK/of
 else
   bad "official report: report failed: $(cat "$WORK/rlog")"
 fi
+# Korean verdict summaries: the table covers the verdict texts of the sources; report.html shows them, findings.csv
+# also as recorded; a summary that the table does not cover in full, and the summaries of a build that is not
+# official, stay in English
+v="$(python3 -I "$HERE/summary_ko_check.py")" || bad "summary table: $v"
+mkdir -p "$WORK/ko/in/a" "$WORK/ko/in/b"
+python3 -I - "$WORK/off-run/results.json" "$WORK/ko" <<'EOF'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+text = {"U-05": "Only root has UID 0", "X-03": "SSH requires key-based authentication; an unknown clause"}
+for r in d["results"]:
+    r["summary"] = text[r["id"]]
+for n, end in (("a", "2026-01-02T00:00:00Z"), ("b", "2026-01-01T00:00:00Z")):
+    d["run"]["finished"] = end
+    json.dump(d, open(f"{sys.argv[2]}/in/{n}/results.json", "w", encoding="utf-8"))
+d["tool"]["build"]["official"] = False
+json.dump(d, open(f"{sys.argv[2]}/custom.json", "w", encoding="utf-8"))
+EOF
+if python3 -I "$ROOT/posture_report.py" "$WORK/ko/in" -o "$WORK/ko/rep" --cdx >/dev/null 2>"$WORK/rlog" &&
+   python3 -I "$ROOT/posture_report.py" "$WORK/ko/custom.json" -o "$WORK/ko/rep2" >/dev/null 2>>"$WORK/rlog"; then
+  grep -q ' off · UID 0 계정은 root뿐임</summary>' "$WORK/ko/rep/report.html" || bad "summary: report.html does not show the Korean summary"
+  grep -q ' off · SSH requires key-based authentication; an unknown clause</summary>' "$WORK/ko/rep/report.html" || bad "summary: a summary with an unknown clause is not shown as recorded"
+  grep -q ',UID 0 계정은 root뿐임,.*,Only root has UID 0.$' "$WORK/ko/rep/findings.csv" || bad "summary: findings.csv lacks the Korean or the recorded summary"
+  grep -q '"predicate": "Only root has UID 0"' "$WORK/ko/rep/posture.cdx.json" || bad "summary: posture.cdx.json does not keep the recorded summary"
+  grep -q ' off · Only root has UID 0</summary>' "$WORK/ko/rep2/report.html" || bad "summary: a build that is not official gets the Korean summary"
+  # results with the same asset id: a warning, a line in the report, exit 0
+  [ "$(cat "$WORK/rlog")" = "warning: 2 results have the asset id 'off'; only the newest one is used (finished '2026-01-02T00:00:00Z')" ] || bad "same asset id: stderr [$(cat "$WORK/rlog")]"
+  grep -q '자산 ID가 같은 결과는 최근 1개만 표시합니다: off(2개)<' "$WORK/ko/rep/report.html" || bad "same asset id: report.html has no line"
+  grep -q '자산 ID가 같은' "$WORK/ko/rep2/report.html" && bad "same asset id: report.html has the line for a single result"
+else
+  bad "summary: report failed: $(cat "$WORK/rlog")"
+fi
+# summaries that no checker writes end in time and without a traceback; one that a row covers only in part, or that is
+# longer than the limit, is shown as recorded; a file named twice is one result
+v="$(timeout 20 python3 -B -I - "$ROOT" 2>&1 <<'EOF'
+import pathlib, sys
+sys.path.insert(0, sys.argv[1])
+import posture_report as r
+ko = r.SummaryKo(pathlib.Path(sys.argv[1]) / "catalog" / "summary.ko.tsv")
+long = "Password policy: " + "; ".join(["PASS_MAX_DAYS unset"] * 25)
+for s in ("a:1: " * 400, "a:1: " * 140 + "zzz" + " (per-user files not read)" * 49, "a:1: b; c, " * 180, long + "; PASS_MAX_DAYS unset" * 80,
+          "Firewall product X is not running and is enabled", "Firewall product X (Y is enabled"):
+    if ko.text(s) != s:
+        print("translated:", s[:60])
+for s in (long, "Session timeout 600s, csh autologout 10 min (system start-up files; per-user files not read)"):
+    if ko.text(s) == s:
+        print("not translated:", s[:60])
+EOF
+)" && [ -z "$v" ] || bad "summary: unusual texts: ${v:-time limit}"
+v="$(python3 -I "$ROOT/posture_report.py" "$WORK/ko/in/a/results.json" "$WORK/ko/in/a" -o "$WORK/ko/rep3" 2>&1 >/dev/null)"
+[ -z "$v" ] || bad "same file twice: [$v]"
+# the report archive of a release: the same bytes on every build, and the unpacked directory needs nothing else
+if python3 -I "$ROOT/tools/build_report_zip.py" "$WORK/rep1.zip" && python3 -I "$ROOT/tools/build_report_zip.py" "$WORK/rep2.zip" &&
+   cmp "$WORK/rep1.zip" "$WORK/rep2.zip" && mkdir "$WORK/zip" && (cd "$WORK/zip" && python3 -I -m zipfile -e "$WORK/rep1.zip" . &&
+   python3 -I opsbom-posture-report/posture_report.py "$WORK/off-run" -o rep --cdx) >/dev/null 2>"$WORK/rlog"; then
+  cmp "$WORK/zip/rep/findings.csv" "$WORK/off-rep/findings.csv" || bad "archive: findings.csv differs from the report of the repository"
+else
+  bad "archive: $(cat "$WORK/rlog")"
+fi
+# the offline guide has the same commands in both languages
+D="$ROOT/../docs"; blocks() { awk '/^```/ { on = !on } on' "$1"; }
+[ -n "$(blocks "$D/offline.md")" ] && [ "$(blocks "$D/offline.md")" = "$(blocks "$D/offline.ko.md")" ] || bad "texts: the commands of docs/offline.md and docs/offline.ko.md differ"
 # host count of the report header: servers and PCs apart only when both are present
 got="$(python3 -I -c 'import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1])
 import posture_report as r
@@ -358,9 +419,9 @@ if build tp --packs tst-example --platform linux --out-dir "$WORK/tp-out" >/dev/
   [ "$(json "$WORK/tp-pipe/results.json" '[(r["status"], r["summary"][:23], r["evidence"]) for r in d["results"]]')" = "[('MANUAL', 'filesystem scan not run', [])]" ] ||
     bad "testpack: piped run does not report the fs-scan item MANUAL without running it"
   if python3 -I "$ROOT/posture_report.py" "$WORK/tp-run" -o "$WORK/tp-rep" --cdx >/dev/null 2>"$WORK/rlog"; then
-    head -n 1 "$WORK/tp-rep/findings.csv" | grep -q ',점검 묶음,참조' || bad "testpack: findings.csv has no pack and reference columns"
+    head -n 1 "$WORK/tp-rep/findings.csv" | grep -q ',점검 팩,참조' || bad "testpack: findings.csv has no pack and reference columns"
     grep -q ',tst-example,"example: EX-1, EX-2(1)"' "$WORK/tp-rep/findings.csv" || bad "testpack: findings.csv lacks the pack or references of the item"
-    grep -q '점검 묶음 tst-example · 참조 example: EX-1, EX-2(1)' "$WORK/tp-rep/report.html" || bad "testpack: report.html lacks the pack and references line"
+    grep -q '점검 팩 tst-example · 참조 example: EX-1, EX-2(1)' "$WORK/tp-rep/report.html" || bad "testpack: report.html lacks the pack and references line"
     [ "$(json "$WORK/tp-rep/posture.cdx.json" '[(s["bom-ref"], s.get("version"), [(p["name"], p["value"]) for q in s["requirements"] for p in q["properties"] if p["name"].startswith(("hexamind:posture:pack", "hexamind:posture:ref:"))]) for s in d["definitions"]["standards"] if s["bom-ref"].startswith("std:pack:")]')" = \
       "[('std:pack:tst-example', '0.1.0', [('hexamind:posture:pack', 'tst-example'), ('hexamind:posture:ref:example', 'EX-1'), ('hexamind:posture:ref:example', 'EX-2(1)')])]" ] ||
       bad "testpack: posture.cdx.json lacks the pack standard or its properties"
@@ -370,7 +431,7 @@ if build tp --packs tst-example --platform linux --out-dir "$WORK/tp-out" >/dev/
   [ -n "$KEEP" ] && mkdir -p "$KEEP/tst-example" && cp "$WORK/tp-run/results.json" "$KEEP/tst-example/"
   # a build without the official packs carries none of their identifiers and notices
   bash "$T" -o "$WORK/tp-run2" --asset-id tst-example > "$WORK/tp-run2.log" 2>&1; bash "$T" --help >> "$WORK/tp-run2.log" 2>&1
-  [ "$(json "$WORK/tp-run/results.json" 'd["baseline"]')" = "{'id': ''}" ] && [ "$(head -n 1 "$WORK/tp-run/summary.txt")" = "opsbom-posture 1.1.2  baseline -" ] &&
+  [ "$(json "$WORK/tp-run/results.json" 'd["baseline"]')" = "{'id': ''}" ] && [ "$(head -n 1 "$WORK/tp-run/summary.txt")" = "opsbom-posture 1.2.0  baseline -" ] &&
     ! grep -l KISA "$WORK/tp-run2/results.json" "$WORK/tp-run2/results.csv" "$WORK/tp-run2/summary.txt" "$WORK/tp-run2.log" ||
     bad "testpack: a build of tst-example alone has a baseline id or the KISA notice in its output"
   # nor anywhere in the checker (comments included), and its --help names no item of the official packs
@@ -426,9 +487,9 @@ import validate_results as m; e = m.shape_errors(json.load(open(sys.argv[2], enc
   bad "v1.0.0: validate_results: $v"
 mkdir -p "$WORK/v100/in"; cp "$F" "$WORK/v100/in/results.json"
 if python3 -I "$ROOT/posture_report.py" "$WORK/v100/in" -o "$WORK/v100/rep" --cdx >/dev/null 2>"$WORK/rlog"; then
-  [ "$(head -n 1 "$WORK/v100/rep/findings.csv")" = $'\xef\xbb\xbf서버,항목,중요도,적용 위험,공통 통제,점검 항목,상태,판정 요약,판단 기준,적용 시 유의,적용 위험 근거\r' ] ||
-    bad "v1.0.0: findings.csv header differs from version 1.0.0"
-  grep -q '점검 묶음\|<th>프로필' "$WORK/v100/rep/report.html" && bad "v1.0.0: report.html shows pack or profile parts for a 1.0.0 result"
+  [ "$(head -n 1 "$WORK/v100/rep/findings.csv")" = $'\xef\xbb\xbf서버,항목,중요도,적용 위험,공통 통제,점검 항목,상태,판정 요약,판단 기준,적용 시 유의,적용 위험 근거,판정 요약(원문)\r' ] ||
+    bad "v1.0.0: findings.csv header"
+  grep -q '점검 팩\|<th>프로필' "$WORK/v100/rep/report.html" && bad "v1.0.0: report.html shows pack or profile parts for a 1.0.0 result"
   grep -q 'std:pack:\|hexamind:posture:pack\|hexamind:posture:profiles' "$WORK/v100/rep/posture.cdx.json" && bad "v1.0.0: posture.cdx.json has pack parts for a 1.0.0 result"
 else
   bad "v1.0.0: report failed: $(cat "$WORK/rlog")"

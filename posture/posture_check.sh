@@ -84,7 +84,7 @@ export LC_ALL=C
 umask 077
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
 
-POSTURE_CHECK_VERSION="1.1.2"
+POSTURE_CHECK_VERSION="1.2.0"
 SCHEMA_ID="opsbom-posture/1"
 
 # die MESSAGE [CODE] - message on stderr, exit CODE (default 2, usage error); log - progress line on stderr
@@ -769,13 +769,14 @@ sys_path() {
 # is bounded by MAX and the size of the directories listed, not by the number of matches. Status 0, 1 for a relative
 # PATTERN, 2 when more than MAX paths match at a level, 3 when the pattern or a path is under /proc, /sys or /dev
 # (sys_path); nothing is printed with 1, 2 or 3.
+# ${a[@]+"${a[@]}"}: bash before 4.4 stops at "${a[@]}" of an empty array under set -u.
 glob_list() {
   local pat="$1" max="$2" comp d g
   local -a cur=("") nxt comps
   case "$pat" in /*) ;; *) return 1 ;; esac
   case "$pat" in /proc|/proc/*|/sys|/sys/*|/dev|/dev/*) return 3 ;; esac
   IFS=/ read -r -a comps <<< "${pat#/}"
-  for comp in "${comps[@]}"; do
+  for comp in ${comps[@]+"${comps[@]}"}; do
     [ -n "$comp" ] || continue
     nxt=()
     for d in "${cur[@]}"; do
@@ -788,7 +789,7 @@ glob_list() {
         *) nxt+=("$d/$comp") ;;
       esac
     done
-    cur=("${nxt[@]}")
+    cur=(${nxt[@]+"${nxt[@]}"})
     [ "${#cur[@]}" -gt 0 ] || return 0
   done
   for g in "${cur[@]}"; do [ -e "$g" ] || [ -L "$g" ] || continue; sys_path "$g" && return 3; done
@@ -822,7 +823,7 @@ sshd_walk() {
     case "${w,,}" in
       match) crit="${l#*[[:space:]]}"; [ "$crit" = "$l" ] && crit="" ;;
       include) read -r -a args <<< "${l#*[Ii][Nn][Cc][Ll][Uu][Dd][Ee]}"
-        for a in "${args[@]}"; do
+        for a in ${args[@]+"${args[@]}"}; do
           a="${a#=}"; [ -n "$a" ] || continue
           case "$a" in /*) ;; *) a="/etc/ssh/$a" ;; esac
           if [ "$d" -ge 8 ]; then printf '%s\t%s\t!\tInclude nests deeper than 8 files\n' "$f" "$n"; continue; fi

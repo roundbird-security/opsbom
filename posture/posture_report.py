@@ -13,11 +13,14 @@ Usage: python3 posture_report.py RESULTS... [-o OUT_DIR] [--title TEXT] [--cdx]
 Writes report.html (Korean, self-contained), matrix.csv and findings.csv (UTF-8 with BOM so
 spreadsheet programs open them directly). Standard library only; runs on Linux, macOS and Windows.
 Evidence is copied as recorded; nothing is sent anywhere. Needs schema/posture-result.schema.json next to this file.
-catalog/ next to this file is optional: without it the report shows the item titles recorded in the results and no
-Korean item names, check criteria, notes or apply risk reasons, the category ids instead of their Korean names, and
-posture.cdx.json has no standard of the common controls.
+catalog/ next to this file is optional: without it the report shows the item titles and the verdict summaries recorded
+in the results and no Korean item names, check criteria, notes or apply risk reasons, the category ids instead of
+their Korean names, and posture.cdx.json has no standard of the common controls.
 
-The newest run per host key wins. Item texts in Korean come from catalog/ next to this file and are used, together
+The newest run per host key wins; a warning on stderr and a line in report.html name the host keys that had more than
+one result. The verdict summaries of catalog runs are shown in Korean (catalog/summary.ko.tsv); a summary that the
+table does not cover in full stays in English, and the last column of findings.csv has every summary as recorded.
+Item texts in Korean come from catalog/ next to this file and are used, together
 with the KISA check sets of BASELINES, only for results of a catalog run (see catalog_run): a result of version
 1.0.0, which has no tool.build, or of a checker that recorded tool.build.official true. Items are keyed by pack and
 id, so an item of another pack or of another build that reuses an id gets a row of its own and shows its own title.
@@ -25,9 +28,9 @@ Fields that the checkers write since version 1.1.0 (profiles, the pack and refs 
 are checked against the patterns of schema/posture-result.schema.json and shown when present: a profile column for
 the hosts, pack and reference columns in findings.csv, a line per item (the pack only when it is not an official
 pack of a catalog run) and a list of the packs of every build with tool.build.official false in report.html, and
-hexamind:posture: properties and std:pack: standards in posture.cdx.json. For results of version 1.0.0, matrix.csv, findings.csv and posture.cdx.json (apart from its
-serial number, time stamp and the version of the report tool) are identical to those of the report tool of version
-1.0.0; report.html differs from it in wording and that version only.
+hexamind:posture: properties and std:pack: standards in posture.cdx.json. For results of version 1.0.0, matrix.csv and
+posture.cdx.json (apart from its serial number, time stamp and the version of the report tool) are identical to those
+of the report tool of version 1.0.0.
 The output directory is created with mode 700 and the files are owner-only (umask 077): they hold
 host evidence. Text from result files is HTML-escaped, and CSV cells that a spreadsheet would read
 as a formula are prefixed with an apostrophe.
@@ -47,7 +50,7 @@ import re
 import sys
 import uuid
 
-TOOL_VERSION = "1.1.2"
+TOOL_VERSION = "1.2.0"
 HERE = pathlib.Path(__file__).resolve().parent
 # labels follow the vocabulary of the guide the checks refer to; the footer states that they are automated check results
 STATUS_KO = {"PASS": "양호", "FAIL": "취약", "MANUAL": "수동 확인", "NA": "해당 없음", "ERROR": "오류"}
@@ -59,13 +62,13 @@ RISK_KO = {"L": "낮음", "M": "중간", "H": "높음"}
 RISK_PROCEDURE = {
     "L": "그룹 단위로 사전 승인합니다. 설정 파일을 백업한 뒤 일괄 적용하고 다시 점검합니다.",
     "M": "대상별 사용 여부를 확인하고 원복 절차를 준비합니다. 대표 서버에 먼저 적용해 확인한 뒤 확대합니다.",
-    "H": "영향을 분석하고 시험 환경이나 대표 서버 1대에서 시험합니다. 작업 시간대, 사전 공지, 원복 계획, 담당자 입회를 정한 뒤 단계적으로 적용합니다.",
+    "H": "영향을 분석하고 테스트 환경이나 대표 서버 1대에서 테스트합니다. 작업 시간대, 사전 공지, 원복 계획, 담당자 입회를 정한 뒤 단계적으로 적용합니다.",
 }
 # check sets: written by RoundBird; the KISA guide is the reference, cited as an external reference
 GUIDE_REF = {"type": "documentation", "url": "https://www.kisa.or.kr/2060204/form?postSeq=22",
              "comment": "Reference: 주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드 "
                         "(과학기술정보통신부, 한국인터넷진흥원). Item codes, item names and grades follow this guide."}
-GUIDE_NOTE = ("KISA 상세가이드를 참고한 자동 점검 스크립트의 점검 항목 묶음입니다. KISA가 발행·검토·보증한 것이 아니며, "
+GUIDE_NOTE = ("KISA 상세가이드를 참고한 자동 점검 스크립트의 점검 항목 목록입니다. KISA가 발행·검토·보증한 것이 아니며, "
               "판단 기준 문구는 RoundBird가 작성했습니다.")
 # baseline ids written by the checkers -> CycloneDX standard (name, owner, the official pack and item id prefix of
 # its items, guide reference); catalog/kisa-*.tsv describes the items of these packs and prefixes
@@ -140,8 +143,107 @@ def load_catalog():
     return items, cats, controls
 
 
+class SummaryKo:
+    """Korean texts of the verdict summaries, from catalog/summary.ko.tsv (its head describes the format).
+
+    text(s) is the Korean text of summary s, or s itself when the table is missing or does not cover all of s."""
+    LIMIT = 2000  # characters; the checkers write 1000 bytes at most
+    STEPS = 150  # calls of clauses() for one summary, about six times what a real one needs; bounds the time and the recursion
+    FIELD = re.compile(r"\{([a-z])(\d?)(?:\|([cqr]))?\}")
+    VALUE = {"n": r"[+-]?\d+", "d": r"\d{4}-\d\d-\d\d", **dict.fromkeys("fkmgw", r"\S+")}
+    # three English words in a row that no phrase of the table covers
+    LEFT = re.compile(r"(?<![\w/.-])[A-Za-z]+ [a-z]+ [a-z]+(?![\w/.(-])")
+
+    def __init__(self, path):
+        self.exact, self.forms, self.phrases, self.steps = {}, [], [], self.STEPS
+        for row in tsv_rows(path) if path.exists() else []:
+            en, ko = row["summary_en"], row["summary_ko"]
+            if en.startswith("~"):
+                word = [c.isalnum() or c in "{}" for c in (en[1], en[-1])]
+                self.phrases.append((en, re.compile((r"(?<![\w/.-])" if word[0] else "")
+                                                    + self.pattern(en[1:]).replace(r"\S+", r"[^\s(),;]+")
+                                                    + (r"(?![\w/-])" if word[1] else "")), ko))
+            elif self.FIELD.search(en):
+                self.forms.append((en, re.compile(self.pattern(en)), ko))
+            else:
+                self.exact[en] = ko
+        # the row with the most fixed text first
+        for rows in (self.forms, self.phrases):
+            rows.sort(key=lambda r: -len(self.FIELD.sub("", r[0])))
+
+    def pattern(self, en):
+        """Regular expression of the English text en, one named group per field."""
+        out, at = "", 0
+        for m in self.FIELD.finditer(en):
+            out += re.escape(en[at:m.start()]) + f"(?P<{m[1]}{m[2]}>{self.VALUE.get(m[1], '.+?')})"
+            at = m.end()
+        return out + re.escape(en[at:])
+
+    def fill(self, ko, values):
+        """ko with its fields replaced by the values, or None when a value that needs a translation has none."""
+        out, at = "", 0
+        for m in self.FIELD.finditer(ko):
+            v = values[m[1] + m[2]]
+            if m[3] == "c":
+                v = self.clauses(v)
+            elif m[3] == "r":
+                v = self.places(v)
+            elif m[3] != "q" and (self.split(v, "; ") != [v] or v.count("(") != v.count(")") or self.LEFT.search(v)):
+                v = None  # the value runs into the next clause or holds an English sentence
+            if v is None:
+                return None
+            out += ko[at:m.start()] + v
+            at = m.end()
+        return out + ko[at:]
+
+    @staticmethod
+    def split(s, sep):
+        """The parts of s between the separators sep that stand outside parentheses."""
+        parts, depth, at = [], 0, 0
+        for i, ch in enumerate(s):
+            depth += (ch == "(") - (ch == ")")
+            if depth == 0 and s.startswith(sep, i):
+                parts.append(s[at:i])
+                at = i + len(sep)
+        return parts + [s[at:]]
+
+    def places(self, s):
+        """A list of places or reasons with its phrases in Korean, or None when English sentences remain."""
+        for _, pat, ko in self.phrases:
+            s = pat.sub(lambda m, ko=ko: self.fill(ko, m.groupdict()) or m[0], s)
+        return None if self.LEFT.search(s) else s
+
+    def one(self, s):
+        """Korean text of one row that covers all of s, or None."""
+        if s in self.exact:
+            return self.exact[s]
+        for _, pat, ko in self.forms:
+            m = pat.fullmatch(s)
+            out = self.fill(ko, m.groupdict()) if m else None
+            if out is not None:
+                return out
+        return None
+
+    def clauses(self, s):
+        """Korean text of s, or of all its clauses, or None."""
+        self.steps -= 1
+        if self.steps < 0:
+            return None
+        out = self.one(s)
+        for sep in ("; ", ", ") if out is None else ():
+            parts = self.split(s, sep)
+            done = [self.clauses(x) for x in parts] if len(parts) > 1 else [None]
+            if None not in done:
+                return sep.join(done)
+        return out
+
+    def text(self, s):
+        self.steps = self.STEPS
+        return (self.clauses(s) if len(s) <= self.LIMIT else None) or s
+
+
 def find_results(paths):
-    """results.json files named on the command line or found below the named directories."""
+    """results.json files named on the command line or found below the named directories, each file once."""
     found = []
     for raw in paths:
         p = pathlib.Path(raw)
@@ -153,7 +255,7 @@ def find_results(paths):
             sys.exit(f"not found: {raw}")
     if not found:
         sys.exit("no results.json found")
-    return found
+    return list({p.resolve(): p for p in found}.values())
 
 
 def load_patterns():
@@ -226,8 +328,9 @@ def check_run(d, f, pat):
 
 
 def load_runs(files, pat):
-    """Parsed and checked runs, one per host key (the newest finished run), sorted by host key."""
-    runs, seen = [], {}
+    """(runs, counts): the parsed and checked runs, one per host key (the newest finished run), sorted by host key,
+    and the number of results read for each host key."""
+    runs, seen, counts = [], {}, {}
     for f in files:
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
@@ -238,6 +341,7 @@ def load_runs(files, pat):
         if bad:
             sys.exit(f"{f}: unexpected item id {bad[0]!r}")
         key = d["host"]["key"]
+        counts[key] = counts.get(key, 0) + 1
         if key in seen:
             # the newest run of a host wins
             if d["run"]["finished"] <= runs[seen[key]]["run"]["finished"]:
@@ -246,7 +350,7 @@ def load_runs(files, pat):
         else:
             seen[key] = len(runs)
             runs.append(d)
-    return sorted(runs, key=lambda r: r["host"]["key"])
+    return sorted(runs, key=lambda r: r["host"]["key"]), counts
 
 
 def build_of(r):
@@ -337,7 +441,12 @@ def result_index(runs, rows):
     return {(r["host"]["key"], row(r, x)["_anchor"]): x for r in runs for x in r["results"]}
 
 
-def write_csv(out, runs, rows, items):
+def summary_text(ko, r, x):
+    """Summary of result x of run r as the report shows it: in Korean for a catalog run, else as recorded."""
+    return ko.text(x["summary"]) if catalog_run(r) else x["summary"]
+
+
+def write_csv(out, runs, rows, items, ko):
     """matrix.csv (one row per item, one column per host) and findings.csv (one row per host and item)."""
     hosts = [r["host"]["key"] for r in runs]
     idx, row = result_index(runs, rows), row_of(rows)
@@ -350,11 +459,11 @@ def write_csv(out, runs, rows, items):
                        + [STATUS_KO.get(idx.get((h, m["_anchor"]), {}).get("status"), "-") for h in hosts])
     # columns for fields added after version 1.0.0, only when some result has them
     extra = [("profiles", "프로필")] if any(r.get("profiles") for r in runs) else []
-    extra += [(k, h) for k, h in (("pack", "점검 묶음"), ("refs", "참조")) if any(k in x for r in runs for x in r["results"])]
+    extra += [(k, h) for k, h in (("pack", "점검 팩"), ("refs", "참조")) if any(k in x for r in runs for x in r["results"])]
     with open(out / "findings.csv", "w", encoding="utf-8-sig", errors="replace", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["서버", "항목", "중요도", "적용 위험", "공통 통제", "점검 항목", "상태", "판정 요약", "판단 기준",
-                    "적용 시 유의", "적용 위험 근거"] + [h for _, h in extra])
+                    "적용 시 유의", "적용 위험 근거"] + [h for _, h in extra] + ["판정 요약(원문)"])
         for r in runs:
             for x in r["results"]:
                 c = catalog_text(items, row(r, x))
@@ -363,8 +472,8 @@ def write_csv(out, runs, rows, items):
                 w.writerow([cell(v) for v in (
                     r["host"]["key"], x["id"], SEVERITY_KO.get(x["severity"], x["severity"]), RISK_KO.get(risk, ""),
                     x.get("control") or c.get("control", ""), c.get("title") or x["title"],
-                    STATUS_KO.get(x["status"], x["status"]), x["summary"], c.get("criterion", ""), c.get("note", ""),
-                    c.get("risk_reason", ""))] + [cell(more[k]) for k, _ in extra])
+                    STATUS_KO.get(x["status"], x["status"]), summary_text(ko, r, x), c.get("criterion", ""), c.get("note", ""),
+                    c.get("risk_reason", ""))] + [cell(more[k]) for k, _ in extra] + [cell(x["summary"])])
 
 
 CSS = """
@@ -416,7 +525,7 @@ def host_count_text(runs):
     return f"PC {pc}대" if pc else f"서버 {sv}대"
 
 
-def write_html(out, runs, rows, items, cats, title):
+def write_html(out, runs, rows, items, cats, title, ko, counts):
     """report.html: summary, FAIL items grouped by apply risk, hosts, matrix and evidence per item; the packs of every
     run with tool.build.official false."""
     e = html.escape
@@ -435,11 +544,11 @@ def write_html(out, runs, rows, items, cats, title):
     custom = [r for r in runs if not catalog_run(r)]
     if custom:
         p.append('<h2>점검 스크립트 빌드 정보</h2><p>다음 대상의 결과 파일에는 <code>tool.build.official</code> 값이 false로 기록되어 있습니다. '
-                 '점검 스크립트 생성 도구(<code>tools/build_posture.py</code>)는 <code>packs/official.txt</code>의 점검 묶음 목록으로 '
+                 '점검 스크립트 생성 도구(<code>tools/build_posture.py</code>)는 <code>packs/official.txt</code>의 점검 팩 목록으로 '
                  'posture 디렉터리에 생성한 점검 스크립트에만 이 값을 true로 기록합니다. '
                  '해당 대상의 항목은 <code>catalog/</code>의 한국어 항목 이름과 판단 기준 대신 결과 파일에 기록된 항목 이름으로 표시합니다. '
-                 '다음 표는 결과 파일에 기록된 점검 묶음의 ID, 버전, SHA-256입니다.</p>'
-                 '<div class="scroll"><table><tr><th>대상</th><th>점검 묶음</th><th>버전</th><th>SHA-256</th></tr>')
+                 '다음 표는 결과 파일에 기록된 점검 팩의 ID, 버전, SHA-256입니다.</p>'
+                 '<div class="scroll"><table><tr><th>대상</th><th>점검 팩</th><th>버전</th><th>SHA-256</th></tr>')
         for r in custom:
             for b in build_of(r)["packs"] or [{"id": "-", "version": "-", "sha256": "-"}]:
                 p.append(f'<tr><td>{e(r["host"]["key"])}</td><td>{e(b["id"])}</td><td>{e(b["version"])}</td><td>{e(b["sha256"])}</td></tr>')
@@ -489,6 +598,9 @@ def write_html(out, runs, rows, items, cats, title):
                  f'<td>{e(run["finished"])}</td>' + (f'<td>{e(", ".join(r.get("profiles", [])) or "-")}</td>' if show_prof else '')
                  + "".join(f'<td class="num">{r["summary"].get(s, 0)}</td>' for s in STATUS_ORDER) + '</tr>')
     p.append('</table></div>')
+    merged = [f"{h}({counts[h]}개)" for h in hosts if counts[h] > 1]
+    if merged:
+        p.append(f'<p class="muted">자산 ID가 같은 결과는 최근 1개만 표시합니다: {e(", ".join(merged))}</p>')
     if any(not r["host"]["root"] for r in runs):
         p.append('<p class="muted">일반 사용자 권한으로 점검한 대상에서는 root(Windows는 관리자) 권한이 필요한 항목을 수동 확인으로 표시합니다.</p>')
     if any(r["host"].get("domainJoined") for r in runs):
@@ -525,14 +637,15 @@ def write_html(out, runs, rows, items, cats, title):
             p.append('<div class="muted">운영 정책 면담 확인 필요</div>')
         show_pack = bool(m.get("pack")) and not (m["_catalog"] and m["pack"] in OFFICIAL_PACKS)
         if show_pack or m.get("refs"):
-            p.append('<div class="muted">' + " · ".join(([f'점검 묶음 {e(m["pack"])}'] if show_pack else [])
+            p.append('<div class="muted">' + " · ".join(([f'점검 팩 {e(m["pack"])}'] if show_pack else [])
                                                         + ([f'참조 {e(refs_text(m))}'] if m.get("refs") else [])) + '</div>')
-        for h in hosts:
+        for r in runs:
+            h = r["host"]["key"]
             x = idx.get((h, m["_anchor"]))
             if not x:
                 continue
             ev = "\n".join(x.get("evidence", []))
-            p.append(f'<details><summary>{badge(x["status"])} {e(h)} · {e(x["summary"])}</summary>'
+            p.append(f'<details><summary>{badge(x["status"])} {e(h)} · {e(summary_text(ko, r, x))}</summary>'
                      + (f'<pre>{e(ev)}</pre>' if ev else '') + '</details>')
         p.append('</div>')
     p.append('<p class="muted">표시 기준: 양호=점검 기준에 맞는 설정을 확인함, 취약=점검 기준과 다른 설정을 확인함, '
@@ -590,11 +703,11 @@ def write_cdx(out, runs, rows, items, controls):
         mine = {m["_anchor"] for m in ms}
         seen = sorted({(b["version"], b["sha256"]) for r in runs if build_of(r) and any(row(r, x)["_anchor"] in mine for x in r["results"])
                        for b in build_of(r)["packs"] if b["id"] == pack})
-        std = {"bom-ref": f"std:pack:{pack}", "name": f"opsbom-posture 점검 묶음 {pack}", "requirements": [req(m) for m in ms]}
+        std = {"bom-ref": f"std:pack:{pack}", "name": f"opsbom-posture 점검 팩 {pack}", "requirements": [req(m) for m in ms]}
         if len({v for v, _ in seen}) == 1:
             std["version"] = seen[0][0]
         if seen:
-            std["description"] = "결과 파일에 기록된 점검 묶음의 버전과 SHA-256: " + ", ".join(f"{v} (sha256 {s})" for v, s in seen)
+            std["description"] = "결과 파일에 기록된 점검 팩의 버전과 SHA-256: " + ", ".join(f"{v} (sha256 {s})" for v, s in seen)
         standards.append(std)
     used_ctl = sorted({m["control"] for m in rows if m["control"] in controls})
     if used_ctl:
@@ -664,13 +777,19 @@ def main():
     out = pathlib.Path(a.out or f"posture-report-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')}")
     if out.exists():
         sys.exit(f"output directory already exists: {out}")
-    runs = load_runs(find_results(a.results), load_patterns())
+    runs, counts = load_runs(find_results(a.results), load_patterns())
     items, cats, controls = load_catalog()
+    ko = SummaryKo(HERE / "catalog" / "summary.ko.tsv")
+    for r in runs:
+        h = r["host"]["key"]
+        if counts[h] > 1:
+            print(f"warning: {counts[h]} results have the asset id {ascii(h)}; only the newest one is used "
+                  f"(finished {ascii(r['run']['finished'])})", file=sys.stderr)
     rows = item_rows(runs, items)
     try:
         out.mkdir(parents=True, mode=0o700)
-        write_csv(out, runs, rows, items)
-        write_html(out, runs, rows, items, cats, a.title)
+        write_csv(out, runs, rows, items, ko)
+        write_html(out, runs, rows, items, cats, a.title, ko, counts)
         if a.cdx:
             write_cdx(out, runs, rows, items, controls)
     except OSError as e:

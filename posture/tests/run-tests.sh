@@ -66,6 +66,7 @@ WORK="$(mktemp -d -t posture-test.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 PASSED=0; FAILED=0; SKIPPED=0; FAILURES=""
 CATALOG="$WORK/catalog.tsv"; bash "$CHECK" --list > "$CATALOG"
+BASH42="bash:4.2@sha256:7390140b4332aba874476b726202722c28f14bf49cd6d8678ba258421aec5bd8"
 FORBID=(--forbid 'PLANTED.MD5.HASH' --forbid 'PLANTEDSHADOWHASH' --forbid 'S3cretCommunity99!' --forbid 'PLANTEDKEYMATERIAL' --forbid 'PLANTEDRSYSLOGPW'
         --forbid 'PLANTEDGROUPHASH' --forbid 'PLANTEDBEARERTOKEN' --forbid 'PLANTEDURLPW')
 HARDEN_USER_IDS="U-14,U-15,U-23,U-24,U-25,U-37,U-51,U-59,U-67,X-04"
@@ -187,6 +188,14 @@ diff_outside() { # container snapshot allowed-prefix...
 echo "== unit"
 v="$(bash "$HERE/unit-mask.sh")"; record "address masking" $? "$v"
 v="$(POSTURE_CHECK_SH="$CHECK" bash "$HERE/unit-helpers.sh")"; record "helper functions (cgroups, port owners, sshd Include, redaction, conf, firewall rules, evidence limit)" $? "$v"
+# bash 4.2, the oldest supported version: an Include without a match, without an argument and of / leaves an empty array
+docker pull -q "$BASH42" >/dev/null
+v="$(docker run --rm --network none -v "$CHECK:/c.sh:ro" "$BASH42" bash -c '
+  fn() { awk -v n="$1() {" "index(\$0, n) == 1 { print; if (\$0 ~ /}[[:space:]]*\$/) exit; p = 1; next } p { print; if (\$0 ~ /^}/) exit }" /c.sh; }
+  set -u; for f in sys_path glob_list sshd_lines sshd_walk; do eval "$(fn $f)"; done
+  printf "Include /etc/none/*.conf\nInclude\nInclude /\nUseDNS no\n" > /tmp/c
+  glob_list "/etc/none/*.conf" 64 || echo "status $?"; sshd_lines /tmp/c | cut -f4 | tail -n 1' 2>&1)"
+rc=1; [ "$v" = "UseDNS no" ] && rc=0; record "bash 4.2: patterns without a match" "$rc" "$v"
 v="$(python3 -I "$ROOT/tools/build_catalog.py" --check)"; record "catalog consistency (TSV, controls, generated blocks)" $? "$v"
 v="$(bash "$HERE/unit-build.sh" --keep "$WORK/unit-results")"; record "checkers built from packs (tools/build_posture.py), profiles, pack list, flags, result fields" $? "$v"
 v="$(bash "$HERE/unit-posturectl.sh")"; record "pack tool (tools/posturectl.py): add, verify, build, remove, git source, new, static checks" $? "$v"
@@ -540,6 +549,7 @@ if [ -d "$WORK/collected" ]; then
   n="$(ls "$WORK/collected" | wc -l)"; grep -q "서버 $n대" "$rep/report.html" 2>/dev/null || { rc=1; det="$det host count not $n"; }
   for s in "${FORBID[@]}"; do [ "$s" = --forbid ] && continue; grep -rqF -- "$s" "$rep" && { rc=1; det="$det secret in report: $s"; }; done
   record "report html/csv" "$rc" "$det"
+  v="$(python3 -I "$HERE/summary_ko_check.py" "$WORK/collected")"; record "every verdict summary has a Korean text" $? "$v"
   if [ -n "${POSTURE_NODE_MODULES:-}" ] && command -v node >/dev/null 2>&1; then
     v="$(node "$HERE/validate-cdx.cjs" "$rep/posture.cdx.json" "$POSTURE_NODE_MODULES")"; record "report cyclonedx 1.7 schema" $? "$v"
     # also the result of the test pack (refs, pack, unofficial build) and the result of version 1.0.0 (unit-build.sh)

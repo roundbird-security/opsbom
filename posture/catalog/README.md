@@ -8,6 +8,7 @@
 | `aggregates.txt` | Which profiles go into which of the three files above, and their head comments |
 | `controls.tsv` | Platform-neutral controls with a default apply risk and NIST SP 800-53 Rev.5 references, shared by all catalogs |
 | `categories.ko.tsv` | Korean category names for the report |
+| `summary.ko.tsv` | Korean texts of the verdict summaries for the report; edited by hand, format in its head comment. A new or changed verdict text of an official pack needs a row here (`tests/summary_ko_check.py`) |
 
 The rows of the three `kisa-*.tsv` files live in the item metas of the packs
 (`packs/<pack>/<platform>/items/<ID>/meta.tsv`). Each generated file has the head comments of `aggregates.txt`,

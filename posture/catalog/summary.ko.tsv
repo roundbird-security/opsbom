@@ -1,0 +1,653 @@
+# Korean texts of the verdict summaries (posture_report.py). English on the left as the checkers write it.
+# {n} a number, {d} a date, {f} {k} {m} {g} {w} text without blanks, any other name any text; a digit may follow the name.
+# |c the value is made of clauses of this table joined by "; " or ", "; |r the value is a list of places or reasons.
+# |q the value is a message of the system, kept as recorded.
+# A row that starts with ~ is a phrase inside a |r value. A summary without a complete translation is shown in English.
+summary_en	summary_ko
+"Format and eject removable media" is not set to Administrators	「이동식 미디어 포맷 및 꺼내기 허용」이 Administrators로 설정되지 않음
+"Format and eject removable media" is not set; the Windows Server default is Administrators	「이동식 미디어 포맷 및 꺼내기 허용」 미설정(Windows Server 기본값은 Administrators)
+A logon warning title and text are set	로그온 경고 제목과 문구 설정됨
+A matching port is open but its process is not identified; run as root	해당 포트가 열려 있으나 프로세스를 식별하지 못함(root 권한 필요)
+A password is required every time a user key is used	사용자 키 사용 시마다 비밀번호 요구
+a password that pam_{m} rejects is set by {r} at line {n} (control {c}, no use_authtok)	pam_{m}에서 거부된 비밀번호가 {n}행의 {r}에서 그대로 설정됨(제어값 {c}, use_authtok 없음)
+A port of this service is open by another process; confirm which service listens on it	이 서비스의 포트를 다른 프로세스가 사용 중, 어떤 서비스가 수신하는지 확인 필요
+A syslog-ng include is not read ({x|r}); review the rules it names	syslog-ng include 미확인({x|r}), 해당 규칙 확인 필요
+Access limited by source address: {x|r}	출발지 주소로 접근 제한: {x|r}
+access to the registry value {k} under {p} was denied; run as administrator	레지스트리 값 {k}({p}) 접근 거부(관리자 권한 필요)
+Account lockout after {n} failed attempts	로그인 {n}회 실패 시 계정 잠금
+Account lockout is not enabled, so no lockout duration applies	계정 잠금이 비활성화되어 잠금 기간 적용 안 됨
+Account locks after {n} failed attempts	로그인 {n}회 실패 시 계정 잠금
+Accounts are never locked out (threshold 0)	계정 잠금 없음(임계값 0)
+accounts hashed with MD5 or DES	MD5 또는 DES로 저장된 계정 존재
+Accounts other than root have UID 0	root 이외에 UID 0 계정 존재
+Accounts with an empty password field in /etc/passwd	/etc/passwd의 비밀번호 필드가 빈 계정 존재
+Accounts with blank passwords may log on over the network	빈 비밀번호 계정의 네트워크 로그온 허용
+All four DoS protection registry values are set	DoS 방어 레지스트리 값 4개 모두 설정됨
+All local fixed volumes use NTFS or ReFS	모든 로컬 고정 볼륨이 NTFS 또는 ReFS 사용
+All {n} SUID/SGID files belong to installed packages; review the list for files not needed	SUID/SGID 파일 {n}개 모두 설치된 패키지 소속, 불필요한 파일 여부 확인 필요
+allow-transfer is not set	allow-transfer 미설정
+An antivirus product is installed with current signatures	백신 설치됨, 최신 시그니처
+An rsyslog include is not read ({x|r}); review the rules it names	rsyslog include 미확인({x|r}), 해당 규칙 확인 필요
+Anonymous access allowed:{x}	익명 접근 허용:{x}
+anonymous enumeration of SAM accounts and shares is allowed	SAM 계정과 공유의 익명 열거 허용
+Anonymous enumeration of SAM accounts and shares is not allowed	SAM 계정과 공유의 익명 열거 차단
+anonymous enumeration of SAM accounts is allowed	SAM 계정의 익명 열거 허용
+Anonymous SID/name translation is allowed	익명 SID/이름 변환 허용
+Anonymous SID/name translation is not allowed	익명 SID/이름 변환 차단
+Antivirus installed: {x}	백신 설치됨: {x}
+Antivirus real-time protection is off	백신 실시간 보호 비활성화
+Antivirus signatures are {n} day(s) old	백신 시그니처 {n}일 경과
+Antivirus signatures are {n} days old	백신 시그니처 {n}일 경과
+Antivirus signatures are {n} days old; confirm the update procedure (isolated networks)	백신 시그니처 {n}일 경과, 업데이트 절차 확인 필요(폐쇄망)
+Antivirus status is not readable	백신 상태 읽기 불가
+Antivirus status is not readable; confirm the engine and signature updates	백신 상태 읽기 불가, 엔진과 시그니처 업데이트 확인 필요
+Any user can run su (no pam_wheel, su executable by others)	모든 사용자가 su 실행 가능(pam_wheel 없음, su에 기타 사용자 실행 권한 있음)
+Application, Security and System logs are 10,240 KB or larger	Application, Security, System 로그 크기 10,240KB 이상
+argument {k} at {f}	{f}의 인자 {k}
+Audit policy below the recommendation for {n} categories	감사 정책이 권고 기준에 미달하는 범주 {n}개
+Audit policy below the recommendation for {n} category	감사 정책이 권고 기준에 미달하는 범주 {n}개
+Audit policy matches the check criterion	감사 정책이 점검 기준과 일치
+Authentication logging depends on a filter, an if block or a rule set at {p}; review it	auth 로그 기록이 {p}의 필터, if 블록 또는 규칙 집합에 따라 달라짐, 확인 필요
+Automatic administrative logon to the recovery console is allowed	복구 콘솔의 자동 관리자 로그온 허용
+Automatic administrative logon to the recovery console is not allowed	복구 콘솔의 자동 관리자 로그온 차단
+Automatic logon is enabled	자동 로그온 활성화
+Automatic logon is not enabled	자동 로그온 비활성화
+Automatic logon is not enabled, but a stored DefaultPassword value remains in Winlogon; remove it	자동 로그온은 비활성화되었으나 Winlogon에 DefaultPassword 값이 남아 있음, 제거 필요
+Automatic updates are disabled by policy	정책으로 자동 업데이트 비활성화
+Automatic updates are not disabled; confirm that hotfixes are installed and the update procedure is followed	자동 업데이트가 비활성화되지 않음, 핫픽스 적용과 업데이트 절차 확인 필요
+Automatic updates are set to never check	자동 업데이트가 「업데이트 확인 안 함」으로 설정됨
+automount (autofs) is enabled	automount(autofs) 활성화
+automount is not enabled	automount 비활성화
+AutoPlay is turned off for the signed-in users only and other users are not readable; turn AutoRun off for all drives	로그인 사용자에게만 자동 재생 비활성화, 다른 사용자는 읽기 불가, 모든 드라이브의 자동 실행 비활성화 필요
+AutoRun is not turned off for all drives	모든 드라이브에 대한 자동 실행 비활성화가 설정되지 않음
+AutoRun is turned off for all drives; confirm the removable media procedure	모든 드라이브에서 자동 실행 비활성화, 이동식 미디어 관리 절차 확인 필요
+Blank passwords are limited to console logon	빈 비밀번호는 콘솔 로그온에만 허용
+Check the MSADC virtual directory and the ADCLaunch registry key	MSADC 가상 디렉터리와 ADCLaunch 레지스트리 키 확인 필요
+clients are not disconnected when logon hours expire	로그온 시간 만료 시 클라이언트 연결이 끊기지 않음
+Clock skew tolerance is {n} minutes	시각 오차 허용값 {n}분
+Clock synchronized ({x})	시각 동기화됨({x})
+Commands and system files are restricted; user crontabs and at jobs need root to read	명령과 시스템 파일 권한 제한됨(사용자 crontab과 at 작업은 root 권한 필요)
+Community strings match the complexity rule	커뮤니티 문자열이 복잡도 기준과 일치
+Compare the BIND version with the ISC security matrix	BIND 버전과 ISC 보안 취약점 목록 비교 필요
+Compare the mail service version with the vendor's current release	메일 서비스 버전과 공급사 최신 버전 비교 필요
+complexity module (pam_pwquality) not in the password stack	비밀번호 스택에 복잡도 모듈(pam_pwquality) 없음
+complexity module after pam_unix in {f}	{f}에서 복잡도 모듈이 pam_unix 뒤에 있음
+complexity module missing in {f}	{f}에 복잡도 모듈 없음
+complexity off	복잡도 미적용
+Complexity, age and history settings match the check criterion	복잡도, 사용 기간, 이력 설정이 점검 기준과 일치
+Confirm the patch procedure and that security updates are installed regularly	패치 절차와 보안 업데이트 정기 적용 여부 확인 필요
+Container API is not exposed over plain TCP	컨테이너 API가 평문 TCP로 노출되지 않음
+Container API is reachable over TCP without TLS verification	TLS 검증 없이 TCP로 컨테이너 API 접근 가능
+Container runtime options are not readable; confirm the API is not exposed over TCP	컨테이너 런타임 옵션 읽기 불가, API의 TCP 노출 여부 확인 필요
+Container: logging is collected by the runtime	컨테이너: 로그는 런타임에서 수집
+Container: restriction is applied by the host or orchestrator	컨테이너: 접근 제한은 호스트 또는 오케스트레이터에서 적용
+Container: the host clock applies	컨테이너: 호스트 시각 사용
+cron and at commands and files are restricted	cron과 at의 명령 및 파일 권한 제한됨
+cron/at permissions exceed the baseline:{x|r}	cron/at 권한이 기준 초과:{x|r}
+csh autologout {n} is 0 or above 10 minutes	csh autologout {n}(0 또는 10분 초과)
+csh autologout {n} min	csh autologout {n}분
+csh is installed but autologout is not set	csh가 설치되어 있으나 autologout 미설정
+default administrative shares are present	기본 관리 공유 존재
+Default administrative shares are present or recreated at restart ({n} share(s))	기본 관리 공유가 존재하거나 재시작 시 재생성됨({n}개)
+Default administrative shares are recreated at restart (AutoShareServer is not 0)	재시작 시 기본 관리 공유 재생성(AutoShareServer가 0이 아님)
+default administrative shares are recreated at restart (AutoShareWks is not 0)	재시작 시 기본 관리 공유 재생성(AutoShareWks가 0이 아님)
+Default administrative shares are removed and not recreated	기본 관리 공유가 제거되었고 재생성되지 않음
+DNS service runs but its configuration is not readable	DNS 서비스 실행 중이나 설정 파일 읽기 불가
+DNS zones are not readable; run as administrator	DNS 영역 읽기 불가(관리자 권한 필요)
+DoS protection values not set: {x}	DoS 방어 레지스트리 값 미설정: {x}
+DoS-prone simple services are not enabled	DoS 공격에 취약한 단순 서비스 비활성화
+Duplicate UIDs exist	중복 UID 존재
+Dynamic update allowed from any host	모든 호스트에 동적 업데이트 허용
+Dynamic update disabled or restricted	동적 업데이트 비활성화 또는 제한됨
+Dynamic updates are disabled	동적 업데이트 비활성화
+echo, discard, daytime or chargen is enabled	echo, discard, daytime, chargen 중 활성화된 서비스 존재
+ENCRYPT_METHOD unset	ENCRYPT_METHOD 미설정
+ENCRYPT_METHOD {v}	ENCRYPT_METHOD {v}
+End of support date of {x} is not in the built-in table; confirm the OS is supported	{x}의 지원 종료일 정보 없음, OS 지원 여부 확인 필요
+enforce_for_root not set (root may set weak passwords)	enforce_for_root 미설정(root는 약한 비밀번호 설정 가능)
+enforcing=0 (weak passwords are accepted)	enforcing=0(약한 비밀번호 허용)
+Environment files are owned by root or the account and not writable by others	환경 파일: 소유자 root 또는 해당 계정, 기타 사용자 쓰기 권한 없음
+Environment files writable by others or owned by another account	환경 파일에 기타 사용자 쓰기 권한이 있거나 소유자가 다른 계정임
+Every FTP site requires SSL (FTPS) on the control and data channels	모든 FTP 사이트의 제어 채널과 데이터 채널에 SSL(FTPS) 적용
+Every login account has an existing home directory	모든 로그인 계정의 홈 디렉터리 존재
+Every regular group has members or is a primary group	모든 일반 그룹에 구성원이 있거나 기본 그룹임
+Everyone has permissions on a log directory	로그 디렉터리에 Everyone 권한 있음
+Everyone has permissions on a user home directory	사용자 홈 디렉터리에 Everyone 권한 있음
+Everyone has permissions on an FTP home directory	FTP 홈 디렉터리에 Everyone 권한 있음
+Everyone permissions apply to anonymous users	익명 사용자에게 Everyone 권한 적용
+Everyone permissions do not apply to anonymous users	익명 사용자에게 Everyone 권한 미적용
+exiqgrep is executable by others	exiqgrep에 기타 사용자 실행 권한 있음
+exiqgrep is not executable by others	exiqgrep에 기타 사용자 실행 권한 없음
+exiqgrep was not found; check who can run the mail queue	exiqgrep을 찾지 못함, 메일 큐 실행 권한 확인 필요
+Files found in the directories readable without root belong to packages; run as root to walk every directory	일반 권한으로 읽은 디렉터리에서 발견된 파일은 패키지 소속(전체 확인은 root 권한 필요)
+Files without an owner or group exist	소유자 또는 그룹이 없는 파일 존재
+filesystem scan not run: no time limit can be enforced (timeout command missing or the script was not started from a file)	파일 시스템 탐색을 실행하지 않음: 제한 시간 적용 불가(timeout 명령이 없거나 스크립트를 파일로 실행하지 않음)
+find is missing or does not support the tests this scan needs; check manually	find 명령이 없거나 필요한 조건을 지원하지 않음, 수동 확인 필요
+Finger service is enabled	Finger 서비스 활성화
+Finger service is not enabled	Finger 서비스 비활성화
+Firewall present ({x|r}) but no source address restriction found; confirm allowed hosts	방화벽({x|r})은 있으나 출발지 주소 제한 없음, 허용 호스트 확인 필요
+Firewall product {x} is enabled	방화벽 제품 {x} 활성화
+Firewall rules need root to read	방화벽 규칙 확인에 root 권한 필요
+Firewall rules need root to read (found: {x|r})	방화벽 규칙 확인에 root 권한 필요(발견: {x|r})
+FTP accounts have a login shell	FTP 계정에 로그인 셸이 설정됨
+FTP accounts use a non-login shell	FTP 계정에 로그인 셸 없음
+FTP anonymous access settings are not readable; run as administrator	FTP 익명 접근 설정 읽기 불가(관리자 권한 필요)
+FTP configuration not readable	FTP 설정 읽기 불가
+FTP runs but /etc/passwd is not readable (anonymous accounts not checked)	FTP 실행 중이나 /etc/passwd 읽기 불가(익명 계정 미확인)
+FTP service runs but IIS configuration is missing	FTP 서비스 실행 중이나 IIS 설정 없음
+FTP service runs but no FTP site is configured	FTP 서비스 실행 중이나 구성된 FTP 사이트 없음
+FTP site {s} allows anonymous logon	FTP 사이트 {s}에서 익명 로그온 허용
+FTP site {s} shows the default banner	FTP 사이트 {s}에서 기본 배너 표시
+FTP sites accept only listed addresses	FTP 사이트가 지정된 주소만 허용
+FTP user list files exceed root/640:{x}	FTP 사용자 목록 파일이 기준(root/640) 초과:{x}
+Guide-listed system accounts have a login shell	가이드에 명시된 시스템 계정에 로그인 셸이 설정됨
+Hidden entries in system locations; confirm each one	시스템 경로에 숨김 파일 또는 디렉터리 존재, 항목별 확인 필요
+history {n}	비밀번호 이력 {n}개
+history {n} < 4	비밀번호 이력 {n}개(4개 미만)
+Home directories are owned by their account and not writable by others	홈 디렉터리: 소유자 해당 계정, 기타 사용자 쓰기 권한 없음
+Home directory issues:{x|r}	홈 디렉터리 설정 취약:{x|r}
+HTTP and FTP banners do not show product information	HTTP와 FTP 배너에 제품 정보 미표시
+HTTP Server header is rewritten by a URL Rewrite rule; confirm the rule blanks it	URL Rewrite 규칙이 HTTP Server 헤더를 변경함, 값 제거 여부 확인 필요
+HTTP Server header shows the product and version	HTTP Server 헤더에 제품과 버전 표시
+HTTP X-Powered-By header is sent	HTTP X-Powered-By 헤더 전송
+Idle Remote Desktop sessions end after {n} minutes	유휴 원격 데스크톱 세션이 {n}분 후 종료
+idle SMB sessions are kept longer than 15 minutes	유휴 SMB 세션이 15분을 초과해 유지됨
+IIS (World Wide Web Publishing Service) is not running	IIS(World Wide Web Publishing Service) 미실행
+IIS configuration is not readable; run as administrator	IIS 설정 읽기 불가(관리자 권한 필요)
+IIS configuration not readable	IIS 설정 읽기 불가
+IIS is running; confirm the web service is needed on this server	IIS 실행 중, 웹 서비스가 필요한지 확인 필요
+item failed: {x|q} (at: {y|q})	점검 실행 오류: {x|q}(위치: {y|q})
+item finished without a result	점검이 결과 없이 종료됨
+journald keeps persistent logs; confirm the logging policy	journald가 로그를 영구 저장함, 로그 정책 확인 필요
+LAN Manager authentication level allows LM or NTLM responses	LAN Manager 호환 수준: LM 또는 NTLM 응답 허용
+LAN Manager authentication level sends NTLMv2 responses only	LAN Manager 호환 수준: NTLMv2 응답만 전송
+Legacy accounts have a login shell:{x}	기본 생성 계정에 로그인 셸이 설정됨:{x}
+Legacy RPC services are running	구형 RPC 서비스 실행 중
+Length matches the check criterion; reading complexity needs an elevated run	길이가 점검 기준과 일치(복잡도 확인은 관리자 권한 필요)
+Length, age and history match the check criterion; reading complexity needs an elevated run	길이, 사용 기간, 이력이 점검 기준과 일치(복잡도 확인은 관리자 권한 필요)
+Local accounts are not readable	로컬 계정 읽기 불가
+Local disks are not readable	로컬 디스크 읽기 불가
+Local logon is also allowed for: {x}	로컬 로그온 추가 허용 대상: {x}
+Lockout duration and reset period are 60 minutes or more	계정 잠금 기간과 초기화 기간 60분 이상
+Lockout duration or reset period is shorter than 60 minutes	계정 잠금 기간 또는 초기화 기간 60분 미만
+Lockout module present but deny=0 (no lockout)	계정 잠금 모듈은 있으나 deny=0(잠금 없음)
+Lockout threshold {n} exceeds 10	계정 잠금 임계값 {n}회(10회 초과)
+Lockout threshold {n} is above 5	계정 잠금 임계값 {n}회(5회 초과)
+Log files are not root-owned or exceed 644; the logging daemon must keep write access	로그 파일의 소유자가 root가 아니거나 권한이 644 초과(로그 데몬의 쓰기 권한 유지 필요)
+Log files are root-owned, 644 or less (wtmp, btmp, their rotated copies and lastlog 664 or less with group utmp)	로그 파일: 소유자 root, 권한 644 이하(그룹이 utmp인 wtmp, btmp, 순환 보관 파일, lastlog는 664 이하)
+Log size not readable: {x}	로그 크기 읽기 불가: {x}
+Login accounts point to a missing home directory	홈 디렉터리가 없는 로그인 계정 존재
+Login warning missing:{x|r}	로그인 경고 문구 없음:{x|r}
+Login warnings are set for the server and running services	서버와 실행 중인 서비스에 로그인 경고 문구 설정됨
+Mail service on port 25 could not be identified; compare its version with the vendor's release	25번 포트의 메일 서비스를 식별하지 못함, 공급사 최신 버전과 비교 필요
+maximum age not 1-90 days	최대 사용 기간이 1~90일 범위를 벗어남
+Maximum log size below 10,240 KB: {x}	최대 로그 크기 10,240KB 미만: {x}
+Microsoft Defender Antivirus is active	Microsoft Defender 바이러스 백신 실행 중
+Microsoft Defender is active with current signatures	Microsoft Defender 실행 중, 최신 시그니처
+minimum age below 1 day	최소 사용 기간 1일 미만
+minimum length {n}	최소 길이 {n}
+Minimum password length is {n}	비밀번호 최소 길이 {n}
+minlen unset	minlen 미설정
+minlen {n} < 8	minlen {n}(8 미만)
+More than 150 SUID/SGID files; review the list	SUID/SGID 파일 150개 초과, 목록 확인 필요
+mynetworks allows every address	mynetworks가 모든 주소 허용
+Needs an elevated run; run from an elevated prompt	관리자 권한 필요
+NetBIOS over TCP/IP is bound on {n} adapter(s)	NetBIOS over TCP/IP가 활성화된 어댑터 {n}개
+NetBIOS over TCP/IP is disabled on every adapter	모든 어댑터에서 NetBIOS over TCP/IP 비활성화
+NFS access control weak:{x|r}	NFS 접근 통제 취약:{x|r}
+NFS exports are limited to named hosts	NFS 공유가 지정된 호스트로 제한됨
+NFS server is not in use	NFS 서버 미사용
+NFS server is not running	NFS 서버 미실행
+NFS server is running; confirm it is needed	NFS 서버 실행 중, 필요한지 확인 필요
+NIS is enabled	NIS 활성화
+NIS is not enabled	NIS 비활성화
+No account lockout module in the authentication stack	PAM auth 스택에 계정 잠금 모듈 없음
+No active antivirus	실행 중인 백신 없음
+No active system logging	실행 중인 시스템 로그 서비스 없음
+No anonymous access to FTP or SMB shares (no NFS or TFTP server running)	FTP와 SMB 공유의 익명 접근 없음(NFS, TFTP 서버 미실행)
+No anonymous FTP or SMB access; confirm anonymous access for {x}	FTP와 SMB 익명 접근 없음, {x}의 익명 접근 확인 필요
+No antivirus product could be identified; confirm one is installed	백신 제품을 식별하지 못함, 설치 여부 확인 필요
+No BIND update pending in the package lists, but the lists are missing or older than 30 days; check with the package manager	패키지 목록상 BIND의 미적용 업데이트는 없으나 목록이 없거나 30일을 초과함, 패키지 관리자로 확인 필요
+No commercial messenger was found and Windows Messenger is not running	상용 메신저가 발견되지 않았고 Windows Messenger 미실행
+No container runtime	컨테이너 런타임 없음
+No default community string (public/private)	기본값(public/private) 커뮤니티 문자열 없음
+No DNS service	DNS 서비스 없음
+No enabled local accounts other than the built-in ones	기본 제공 계정 이외에 활성화된 로컬 계정 없음
+No enabled member of the Administrators group could be read	Administrators 그룹의 활성 구성원 확인 불가
+No Everyone permission on the FTP home directories	FTP 홈 디렉터리에 Everyone 권한 없음
+No Everyone permission on the log directories	로그 디렉터리에 Everyone 권한 없음
+No Everyone permission on {n} user home directories	사용자 홈 디렉터리 {n}개에 Everyone 권한 없음
+No files without an owner or group	소유자 또는 그룹이 없는 파일 없음
+No FTP service	FTP 서비스 없음
+No FTP, Samba or NFS sharing service	FTP, Samba, NFS 공유 서비스 없음
+No host firewall or TCP Wrapper restriction found	호스트 방화벽 또는 TCP Wrapper 제한 없음
+No host firewall; confirm the EC2 security group restricts addresses and ports	호스트 방화벽 없음, EC2 보안 그룹의 주소·포트 제한 확인 필요
+No HTTP, FTP or SMTP service is running	HTTP, FTP, SMTP 서비스 미실행
+No idle session limit of 30 minutes or less for Remote Desktop	원격 데스크톱에 30분 이하의 유휴 세션 제한 없음
+No inetd, xinetd or systemd configuration file	inetd, xinetd, systemd 설정 파일 없음
+No IP-enabled network adapter could be read	IP가 설정된 네트워크 어댑터 확인 불가
+No mail service	메일 서비스 없음
+No mail service update pending in the package lists, but the lists are missing or older than 30 days; check with the package manager	패키지 목록상 메일 서비스의 미적용 업데이트는 없으나 목록이 없거나 30일을 초과함, 패키지 관리자로 확인 필요
+No members in container or VM runtime groups	컨테이너 또는 VM 런타임 그룹에 구성원 없음
+No ordinary shared folders	일반 공유 폴더 없음
+No other scheduled task is visible to this user; run from an elevated prompt to see every task	현재 사용자에게 표시되는 다른 예약 작업 없음(전체 확인은 관리자 권한 필요)
+No PATH problem in the files read; other accounts' files need root to read	확인한 파일의 PATH는 이상 없음(다른 계정의 파일은 root 권한 필요)
+No PATH problem in the files read; some environment files or home directories are not readable	확인한 파일의 PATH는 이상 없음, 일부 환경 파일 또는 홈 디렉터리 읽기 불가
+No PATH setting has '.' or an empty entry before the end	PATH의 맨 앞이나 중간에 '.' 또는 빈 항목 없음
+No primary zone is hosted	주 영역 없음
+No problem in the log files readable without root; run as root to check every log directory	일반 권한으로 읽은 로그 파일은 이상 없음(전체 확인은 root 권한 필요)
+No problem in the readable home directories; other accounts' files need root to check	읽을 수 있는 홈 디렉터리는 이상 없음(다른 계정의 파일은 root 권한 필요)
+No readable signed-in user profile	읽을 수 있는 로그인 사용자 프로필 없음
+No readable signed-in user profile; check the screen saver policy (Group Policy) manually	읽을 수 있는 로그인 사용자 프로필 없음, 화면 보호기 정책(그룹 정책) 수동 확인 필요
+No regular files in /dev	/dev에 일반 파일 없음
+No regular login accounts (su restriction not required)	일반 로그인 계정 없음(su 제한 불필요)
+No remote terminal service is enabled	원격 터미널 서비스 비활성화
+No scheduled tasks besides the Microsoft ones	Microsoft 기본 작업 이외의 예약 작업 없음
+No security update pending for BIND	BIND의 미적용 보안 업데이트 없음
+No security update pending for the mail service	메일 서비스의 미적용 보안 업데이트 없음
+No separate remote access account; the Remote Desktop Users group is empty and only administrators connect	별도 원격 접속 계정 없음, Remote Desktop Users 그룹이 비어 있어 관리자만 접속 가능
+No service listens on all interfaces	모든 인터페이스에서 수신하는 서비스 없음
+No shared folders and no default administrative shares	공유 폴더와 기본 관리 공유 없음
+No SNMP service	SNMP 서비스 없음
+No start-up programs are registered	등록된 시작 프로그램 없음
+No syslog configuration file (journald only)	syslog 설정 파일 없음(journald만 사용)
+No system data sources (DSN)	시스템 데이터 원본(DSN) 없음
+No time synchronization service	시각 동기화 서비스 없음
+No UMASK setting found	UMASK 설정 없음
+No unauthorized relay restriction	비인가 릴레이 제한 없음
+No unexpected hidden entries in system locations	시스템 경로에 예상 밖의 숨김 파일 또는 디렉터리 없음
+No unnecessary RPC service	불필요한 RPC 서비스 없음
+No user profile directory could be found	사용자 프로필 디렉터리를 찾지 못함
+No world-writable regular files	모든 사용자에게 쓰기 권한이 있는 일반 파일 없음
+noexpn and novrfy are set	noexpn과 novrfy 설정됨
+noexpn or novrfy missing	noexpn 또는 novrfy 없음
+None found in the directories readable without root; run as root to walk every directory	일반 권한으로 읽은 디렉터리에서 발견되지 않음(전체 확인은 root 권한 필요)
+None of the generally unneeded services in the guide list is running	가이드의 일반적으로 불필요한 서비스 목록 중 실행 중인 서비스 없음
+Not a domain controller	도메인 컨트롤러 아님
+NTLMv2 responses only (OS default)	NTLMv2 응답만 전송(OS 기본값)
+offering remote assistance is allowed	원격 지원 제공 허용
+One operating system in the Windows boot menu	Windows 부팅 메뉴에 운영체제 1개
+Only Administrators (and IUSR) may log on locally	로컬 로그온은 Administrators(및 IUSR)만 허용
+Only Administrators and SYSTEM have permissions on the SAM file	SAM 파일 권한은 Administrators와 SYSTEM에만 있음
+Only Administrators may force a shutdown remotely	원격 시스템 종료는 Administrators만 허용
+Only Administrators may format and eject removable media	이동식 미디어 포맷 및 꺼내기는 Administrators만 허용
+Only root has UID 0	UID 0 계정은 root뿐임
+Only SNMP v3 users are configured	SNMP v3 사용자만 설정됨
+OS build past end of support ({d}) unless covered by Extended Security Updates	OS 빌드 지원 종료({d}), 확장 보안 업데이트(ESU) 적용 시 제외
+OS past end of standard support ({d}) without extended support	OS 표준 지원 종료({d}), 연장 지원 없음
+Package lists are {n} days old; pending updates may be missed	패키지 목록이 {n}일 전 기준이라 일부 업데이트가 누락될 수 있음
+Package lists were never refreshed; pending updates are unknown	패키지 목록이 갱신된 적 없어 미적용 업데이트 확인 불가
+Package ownership of {n} SUID/SGID files could not be checked	SUID/SGID 파일 {n}개의 소속 패키지 확인 불가
+pam_unix weak algorithm	pam_unix에 약한 알고리즘이 지정됨
+PASS_MAX_DAYS unset	PASS_MAX_DAYS 미설정
+PASS_MAX_DAYS {n} > 90	PASS_MAX_DAYS {n}(90 초과)
+PASS_MIN_DAYS unset	PASS_MIN_DAYS 미설정
+PASS_MIN_DAYS {n} < 1	PASS_MIN_DAYS {n}(1 미만)
+Password complexity is not required	비밀번호 복잡도 미적용
+Password complexity is required with a minimum length of 8 or more	비밀번호 복잡도 적용, 최소 길이 8 이상
+Password data stored in /etc/passwd	/etc/passwd에 비밀번호가 저장됨
+password history not kept	비밀번호 이력 미보관
+Password login may be enabled in a Match block that is not decided here: {p|r}	Match 블록의 비밀번호 로그인 허용 여부를 판단하지 못함: {p|r}
+Password policy depends on settings that may not apply: {x|c}; review the configuration	적용 여부가 불확실한 비밀번호 설정 있음: {x|c}, 설정 확인 필요
+Password policy incomplete: {x|c}	비밀번호 정책 미흡: {x|c}
+Password policy matches the check criterion (complexity, length 8, age 1-90 days, history 4)	비밀번호 정책이 점검 기준과 일치(복잡도, 길이 8, 사용 기간 1~90일, 이력 4개)
+Password policy: {x|c}	비밀번호 정책 미흡: {x|c}
+Passwords are not stored with reversible encryption	해독 가능한 암호화로 비밀번호를 저장하지 않음
+Passwords are stored with reversible encryption	해독 가능한 암호화로 비밀번호 저장
+Passwords do not expire within 90 days	비밀번호 최대 사용 기간이 90일을 초과하거나 제한 없음
+Passwords expire after {n} days	비밀번호 최대 사용 기간 {n}일
+PATH puts the current directory before the end	PATH의 맨 앞이나 중간에 현재 디렉터리 포함
+Pending updates could not be simulated; check them with the package manager	미적용 업데이트 조회 실패, 패키지 관리자로 확인 필요
+PermitRootLogin may be set for root in a Match block that is not decided here: {p|r}	Match 블록의 root 적용 여부를 판단하지 못함(PermitRootLogin): {p|r}
+Policy empties temporary internet files when the browser closes	정책에 따라 브라우저 종료 시 임시 인터넷 파일 삭제
+Policy keeps temporary internet files	정책에 따라 임시 인터넷 파일 유지
+postsuper is executable by others	postsuper에 기타 사용자 실행 권한 있음
+postsuper is not executable by others	postsuper에 기타 사용자 실행 권한 없음
+Private keys and credential files are private to their owner	개인키와 자격증명 파일은 소유자만 접근 가능
+Private keys or credential files are readable by group or others	개인키 또는 자격증명 파일에 그룹 또는 기타 사용자 읽기 권한 있음
+proftpd banner does not show the version	proftpd 배너에 버전 미표시
+proftpd denies root (RootLogin off by default)	proftpd가 root 접속 차단(RootLogin 기본값 off)
+proftpd has no Allow/Deny rules	proftpd에 Allow/Deny 규칙 없음
+proftpd requires TLS	proftpd에 TLS 적용
+proftpd RootLogin on	proftpd RootLogin on 설정됨
+proftpd runs without required TLS	proftpd에 TLS 필수 설정 없음
+proftpd shows its default banner	proftpd 기본 배너 표시
+proftpd uses Allow/Deny rules	proftpd에 Allow/Deny 규칙 적용
+r-services (rlogin, rsh, rexec) are enabled	r 계열 서비스(rlogin, rsh, rexec) 활성화
+r-services are not enabled	r 계열 서비스 비활성화
+r-services enabled with unsafe trust files:{x|r}	r 계열 서비스 활성화, 신뢰 파일 설정 취약:{x|r}
+r-services enabled; .rhosts files of other accounts need root to check	r 계열 서비스 활성화(다른 계정의 .rhosts 확인은 root 권한 필요)
+r-services enabled; trust files not readable:{x|r}	r 계열 서비스 활성화, 신뢰 파일 읽기 불가:{x|r}
+Reading the security policy needs an elevated run	보안 정책 확인에 관리자 권한 필요
+reboot pending to complete installed updates	재부팅 대기 중(설치된 업데이트 완료 전)
+reboot pending to load installed updates	재부팅 대기 중(설치된 업데이트 적용 전)
+Regular files exist in /dev; confirm they are expected	/dev에 일반 파일 존재, 정상 파일인지 확인 필요
+Relay limited by reject_unauth_destination	reject_unauth_destination으로 릴레이 제한
+Remote Assistance is disabled	원격 지원 비활성화
+remote assistance requests are allowed	원격 지원 요청 허용
+Remote Data Services applies to Windows 2003 and earlier	RDS(Remote Data Services)는 Windows 2003 이하에만 해당
+Remote Desktop encryption level is client compatible or higher	원격 데스크톱 암호화 수준이 클라이언트 호환 이상
+Remote Desktop encryption level is low	원격 데스크톱 암호화 수준이 낮음
+Remote Desktop is not enabled	원격 데스크톱 비활성화
+Remote shutdown is also allowed for: {x}	원격 시스템 종료 추가 허용 대상: {x}
+Remote terminal services block direct root login	원격 터미널 서비스에서 root 직접 로그인 차단
+Review /etc/mail/access relay rules	/etc/mail/access의 릴레이 규칙 확인 필요
+Review access control of the running FTP service	실행 중인 FTP 서비스의 접근 통제 확인 필요
+Review administrator group members	관리자 그룹 구성원 확인 필요
+Review EXPN and VRFY settings of the mail service	메일 서비스의 EXPN, VRFY 설정 확인 필요
+Review groups without members	구성원 없는 그룹 확인 필요
+Review relay restrictions of the mail service	메일 서비스의 릴레이 제한 확인 필요
+Review root login on the running FTP service	실행 중인 FTP 서비스의 root 로그인 확인 필요
+Review the banner of the running FTP service	실행 중인 FTP 서비스의 배너 확인 필요
+Review the login account list for accounts no longer needed	불필요한 로그인 계정 여부 확인 필요
+root is denied in {x}	root 접속 차단({x})
+root is not listed as denied for FTP	FTP 차단 목록에 root 없음
+rpcbind or rpc.statd is running without NFS	NFS를 사용하지 않으나 rpcbind 또는 rpc.statd 실행 중
+rpcbind or rpc.statd runs with NFS in use; confirm they are required	NFS 사용 중이며 rpcbind 또는 rpc.statd 실행 중, 필요한지 확인 필요
+running kernel older than installed kernel	실행 중인 커널이 설치된 커널보다 이전 버전
+Runtime group members have root-equivalent rights: {x}	런타임 그룹 구성원에게 root에 준하는 권한 있음: {x}
+SAM file permissions include: {x}	SAM 파일에 권한이 있는 추가 대상: {x}
+Scheduled tasks are not readable	예약 작업 읽기 불가
+Screen saver lock missing or longer than 10 minutes for {n} signed-in user(s)	화면 보호기 잠금이 없거나 10분을 초과하는 로그인 사용자 {n}명
+Screen saver with password and at most 10 minutes for the signed-in users	로그인 사용자의 화면 보호기에 비밀번호 적용, 대기 시간 10분 이하
+Secure channel data is always signed or encrypted	보안 채널 데이터를 항상 서명하거나 암호화함
+Secure channel protection disabled: {x}	보안 채널 보호 비활성화: {x}
+Security update pending for BIND	BIND의 보안 업데이트 미적용
+Security update pending for the mail service	메일 서비스의 보안 업데이트 미적용
+sendmail PrivacyOptions lacks restrictqrun	sendmail PrivacyOptions에 restrictqrun 없음
+sendmail promiscuous_relay is set	sendmail promiscuous_relay 설정됨
+sendmail restrictqrun is set	sendmail restrictqrun 설정됨
+Service manager configuration exceeds root/600; change the files, not their directories	서비스 관리 데몬(inetd, xinetd, systemd) 설정 파일이 기준(root/600) 초과, 변경 대상은 디렉터리가 아닌 파일
+Service manager configuration is root-owned, 600 or less	서비스 관리 데몬(inetd, xinetd, systemd) 설정 파일: 소유자 root, 권한 600 이하
+service {s}: not installed	{s} 서비스 미설치
+service {s}: {a}, start {b}	{s} 서비스: 상태 {a}, 시작 유형 {b}
+Session timeout {n}s	세션 종료 시간 {n}초
+Session timeout {n}s {n2}s	세션 종료 시간 {n}초, {n2}초
+SHA-2 or stronger hashing is configured and used	SHA-2 이상 해시 설정 및 사용
+SHA-2 or stronger hashing is configured; stored hashes need root to check	SHA-2 이상 해시로 설정됨(저장된 해시 확인은 root 권한 필요)
+Shadow passwords are used	shadow 비밀번호 사용
+Share permissions are not readable; run as administrator	공유 폴더 권한 읽기 불가(관리자 권한 필요)
+Shares are not readable; run as administrator	공유 폴더 읽기 불가(관리자 권한 필요)
+Sharing services do not allow anonymous access	공유 서비스의 익명 접근 차단
+Shutdown without logon is allowed	로그온하지 않은 상태의 시스템 종료 허용
+Shutdown without logon is not allowed	로그온하지 않은 상태의 시스템 종료 차단
+SMB null sessions are not restricted	SMB 널 세션 제한 없음
+SMB sessions end at logon hour expiry and after at most 15 idle minutes	SMB 세션이 로그온 시간 만료 시 또는 유휴 15분 이내에 종료
+SMTP banner (IIS 6 metabase) needs a manual check	SMTP 배너(IIS 6 메타베이스) 수동 확인 필요
+SNMP accepts packets from any host	SNMP가 모든 호스트의 패킷 허용
+SNMP accepts packets only from listed hosts	SNMP가 지정된 호스트의 패킷만 허용
+SNMP communities accept every source address	SNMP 커뮤니티가 모든 출발지 주소 허용
+SNMP communities are limited to source addresses	SNMP 커뮤니티의 출발지 주소 제한됨
+SNMP communities are not readable; run as administrator	SNMP 커뮤니티 읽기 불가(관리자 권한 필요)
+SNMP permitted managers are not readable	SNMP 허용 호스트(PermittedManagers) 읽기 불가
+SNMP service is not running	SNMP 서비스 미실행
+SNMP service is running; if it is needed, see U-59 to U-61	SNMP 서비스 실행 중(필요한 서비스이면 U-59~U-61 참조)
+SNMP service runs but its configuration is not readable	SNMP 서비스 실행 중이나 설정 파일 읽기 불가
+SNMP service runs but no configuration lines were read	SNMP 서비스 실행 중이나 확인된 설정 없음
+SNMP v1/v2c communities are configured	SNMP v1/v2c 커뮤니티 설정됨
+SNMP v3 only: confirm that the v3 passwords match the complexity rule (not collected)	SNMP v3만 사용, v3 비밀번호의 복잡도 확인 필요(수집하지 않음)
+SNMP v3 only: review view-based access control	SNMP v3만 사용, 뷰 기반 접근 통제 확인 필요
+Some credential directories changed during the check and were not read; run the check again	점검 중 일부 자격증명 디렉터리가 변경되어 미확인, 재점검 필요
+Some environment files are symbolic links, which are not followed	일부 환경 파일이 심볼릭 링크라 확인하지 않음
+Some FTP directories are not readable	일부 FTP 디렉터리 읽기 불가
+Some home directories cannot be entered; their environment files were not checked	일부 홈 디렉터리에 접근할 수 없어 환경 파일 미확인
+Some private key or credential files, or the directories that hold them, could not be read	일부 개인키, 자격증명 파일 또는 해당 디렉터리 읽기 불가
+Some private key or credential paths are symbolic links, which are not followed	일부 개인키 또는 자격증명 경로가 심볼릭 링크라 확인하지 않음
+SSH accepts password authentication (key-based login recommended)	SSH 비밀번호 로그인 허용(키 기반 로그인 권장)
+SSH accepts password authentication in a Match block ({p}, Match {c})	Match 블록에서 SSH 비밀번호 로그인 허용({p}, Match {c})
+SSH allows root login (PermitRootLogin {v|r})	SSH root 로그인 허용(PermitRootLogin {v|r})
+SSH allows root login in a Match block ({p}, Match {c}: PermitRootLogin {v})	Match 블록에서 SSH root 로그인 허용({p}, Match {c}: PermitRootLogin {v})
+SSH is not in use	SSH 미사용
+SSH keyboard-interactive login through PAM is enabled and accepts passwords unless the PAM stack asks for another method	PAM을 통한 SSH keyboard-interactive 로그인 활성화, PAM 스택에 다른 로그인 방식이 없으면 비밀번호 허용
+SSH keyboard-interactive login through PAM is enabled in a Match block ({p}) and accepts passwords unless the PAM stack asks for another method	Match 블록({p})에서 PAM을 통한 SSH keyboard-interactive 로그인 활성화, PAM 스택에 다른 로그인 방식이 없으면 비밀번호 허용
+SSH permits empty passwords	SSH 빈 비밀번호 허용
+SSH permits empty passwords in a Match block ({p}, Match {c})	Match 블록에서 SSH 빈 비밀번호 허용({p}, Match {c})
+SSH requires key-based authentication	SSH 키 기반 로그인만 허용
+sshd Banner {f} at {p} is not read; review the configuration	{p}의 sshd Banner {f} 미확인, 설정 확인 필요
+sshd Banner {f} is not read; review the configuration	sshd Banner {f} 미확인, 설정 확인 필요
+sshd Include at {p} is not read ({x|r}); review the configuration	{p}의 sshd Include 미확인({x|r}), 설정 확인 필요
+Start-up scripts are root-owned and not writable by others	시작 스크립트: 소유자 root, 기타 사용자 쓰기 권한 없음
+Start-up scripts writable by non-root users	시작 스크립트에 root 이외 사용자의 쓰기 권한 있음
+Strong key protection does not ask for a password each time a user key is used	강력한 키 보호가 사용자 키 사용 시마다 비밀번호를 요구하지 않음
+su is executable only by group {g}	{g} 그룹만 su 실행 가능
+su is limited to a group by pam_wheel	pam_wheel로 su 사용 그룹 제한
+sudo is not installed	sudo 미설치
+SUID/SGID files in user-writable or home locations; confirm their origin	사용자 쓰기 가능 위치 또는 홈 디렉터리에 SUID/SGID 파일 존재, 출처 확인 필요
+Support status of this build is not known; check the Microsoft lifecycle	이 빌드의 지원 상태 정보 없음, Microsoft 수명 주기 확인 필요
+Supported OS and no pending security update; confirm the patch policy	지원 중인 OS이며 미적용 보안 업데이트 없음, 패치 정책 확인 필요
+Supported OS build; confirm the latest cumulative update and the update procedure	지원 중인 OS 빌드, 최신 누적 업데이트와 업데이트 절차 확인 필요
+Supported OS build; confirm the update procedure	지원 중인 OS 빌드, 업데이트 절차 확인 필요
+Supported OS; check pending security errata with the package manager	지원 중인 OS, 미적용 보안 업데이트는 패키지 관리자로 확인 필요
+syslog configuration exceeds root/640	syslog 설정 파일이 기준(root/640) 초과
+syslog configuration is root-owned, 640 or less	syslog 설정 파일: 소유자 root, 권한 640 이하
+syslog runs but no rule logs authentication messages (authpriv, or auth by name)	syslog 실행 중이나 auth 로그 기록 규칙 없음(authpriv 또는 이름으로 지정한 auth)
+syslog-ng authentication logging depends on a source or level filter at {p}; review it	syslog-ng auth 로그 기록이 {p}의 소스 또는 레벨 필터에 따라 달라짐, 확인 필요
+System accounts have a login shell; confirm the service needs it	시스템 계정에 로그인 셸이 설정됨, 서비스에 필요한지 확인 필요
+System accounts use a non-login shell	시스템 계정에 로그인 셸 없음
+System logging is active ({x}) with authentication logging; confirm the logging policy	시스템 로그 실행 중({x}), auth 로그 기록됨, 로그 정책 확인 필요
+Telnet is enabled	Telnet 활성화
+Telnet is enabled and /etc/securetty allows root on pts	Telnet 활성화, /etc/securetty에서 root의 pts 접속 허용
+Telnet is enabled without pam_securetty in /etc/pam.d/login	Telnet 활성화, /etc/pam.d/login에 pam_securetty 없음
+Telnet is not enabled	Telnet 비활성화
+Telnet runs with NTLM authentication only	Telnet이 NTLM만 사용
+Telnet runs with password authentication	Telnet이 비밀번호 로그인 사용
+Temporary internet files are emptied when the browser closes	브라우저 종료 시 임시 인터넷 파일 삭제
+Temporary internet files are kept for {n} signed-in user(s)	임시 인터넷 파일이 유지되는 로그인 사용자 {n}명
+tftp and talk are not enabled	tftp와 talk 비활성화
+tftp, talk or ntalk is enabled	tftp, talk, ntalk 중 활성화된 서비스 존재
+The account lockout policy is not readable	계정 잠금 정책 읽기 불가
+The Administrators group has 1 enabled member	Administrators 그룹의 활성 구성원 1명
+The Administrators group has {n} enabled members; confirm each needs administrator rights	Administrators 그룹의 활성 구성원 {n}명, 관리자 권한이 필요한지 확인 필요
+The Administrators group is not readable	Administrators 그룹 읽기 불가
+The anonymous SID/name translation setting is not in the policy export	내보낸 보안 정책에 익명 SID/이름 변환 설정 없음
+The audit policy is not readable: {x|q}	감사 정책 읽기 불가: {x|q}
+The boot menu is not readable	부팅 메뉴 읽기 불가
+The built-in Administrator account (RID 500) is not readable	기본 Administrator 계정(RID 500) 읽기 불가
+The built-in Administrator account is renamed	기본 Administrator 계정 이름 변경됨
+The built-in Administrator account keeps its default name; confirm it has a strong password or rename it	기본 Administrator 계정 이름이 기본값임, 비밀번호 강도 확인 또는 이름 변경 필요
+The DNS Server service is not running	DNS 서버 서비스 미실행
+The filesystem walk ended with an error and found nothing; check manually	파일 시스템 탐색 중 오류 발생, 발견된 항목 없음, 수동 확인 필요
+The Guest account (RID 501) is not readable	Guest 계정(RID 501) 읽기 불가
+The Guest account is disabled	Guest 계정 비활성화
+The Guest account is enabled	Guest 계정 활성화
+The home directory of an FTP site could not be resolved; check its permissions manually	FTP 사이트의 홈 디렉터리 경로 확인 불가, 권한 수동 확인 필요
+The installed antivirus reports out-of-date signatures	설치된 백신의 시그니처가 최신이 아님
+The Kerberos clock skew tolerance is not in the policy export	내보낸 보안 정책에 Kerberos 시각 오차 허용값 없음
+The last signed-in user name is displayed	마지막 로그인 사용자 이름 표시
+The last user name is not displayed	마지막 로그인 사용자 이름 미표시
+The lockout duration is not in the policy export	내보낸 보안 정책에 계정 잠금 기간 없음
+The lockout threshold is not in the policy export	내보낸 보안 정책에 계정 잠금 임계값 없음
+The logon warning title or text is empty	로그온 경고 제목 또는 문구 없음
+The machine inactivity limit locks the session after {n}s	컴퓨터 비활성 제한으로 {n}초 후 세션 잠금
+The maximum password age is not in the policy export	내보낸 보안 정책에 비밀번호 최대 사용 기간 없음
+The password policy is not readable	비밀번호 정책 읽기 불가
+The Remote Desktop encryption level is not readable	원격 데스크톱 암호화 수준 읽기 불가
+The Remote Desktop Users group has {n} member(s); confirm each needs remote access	Remote Desktop Users 그룹의 구성원 {n}명, 원격 접속이 필요한지 확인 필요
+The Remote Desktop Users group is not readable	Remote Desktop Users 그룹 읽기 불가
+The Remote Registry service is not installed	Remote Registry 서비스 미설치
+The Remote Registry service is running	Remote Registry 서비스 실행 중
+The Remote Registry service is stopped and disabled	Remote Registry 서비스 중지 및 사용 안 함
+The Remote Registry service is stopped but starts on demand (start {x})	Remote Registry 서비스가 중지되었으나 요청 시 시작됨(시작 유형 {x})
+The reversible encryption setting is not in the policy export	내보낸 보안 정책에 해독 가능한 암호화 설정 없음
+The SAM file permissions are not readable; run as administrator	SAM 파일 권한 읽기 불가(관리자 권한 필요)
+The security policy export failed: {x|q}	보안 정책 내보내기 실패: {x|q}
+The security policy export has no user rights section; check the user rights manually	내보낸 보안 정책에 사용자 권한 항목 없음, 수동 확인 필요
+the service list is not readable (standard users signed in over the network cannot open the service manager); run as administrator	서비스 목록 읽기 불가(네트워크로 로그인한 일반 사용자는 서비스 제어 관리자 접근 불가, 관리자 권한 필요)
+The shutdown without logon setting is not set	로그온하지 않은 상태의 시스템 종료 설정 없음
+The SNMP service is not running	SNMP 서비스 미실행
+The SNMP service is running; confirm it is needed and see W-30 and W-31	SNMP 서비스 실행 중, 필요한지 확인 필요(W-30, W-31 참조)
+The system does not shut down when security audits cannot be logged	보안 감사를 기록할 수 없을 때 시스템을 종료하지 않음
+The system shuts down when security audits cannot be logged	보안 감사를 기록할 수 없을 때 시스템 종료
+The Telnet server is not installed (not provided since Windows Server 2016)	Telnet 서버 미설치(Windows Server 2016부터 제공되지 않음)
+The Telnet service is not running	Telnet 서비스 미실행
+The time source could not be determined	시각 동기화 원본 확인 불가
+The walk of /dev ended with an error and found nothing; check manually	/dev 탐색 중 오류 발생, 발견된 항목 없음, 수동 확인 필요
+The walk of /var/log ended with an error and found nothing; check manually	/var/log 탐색 중 오류 발생, 발견된 항목 없음, 수동 확인 필요
+The Windows Firewall service is not running	Windows 방화벽 서비스 미실행
+The Windows Messenger service is running	Windows Messenger 서비스 실행 중
+The Windows Time service is not running	Windows Time 서비스 미실행
+Time is synchronized ({x})	시각 동기화됨({x})
+Time is synchronized with NTP servers	NTP 서버와 시각 동기화됨
+time limit of {n}s reached; check manually or rerun with a larger --timeout	제한 시간 {n}초 초과, 수동 확인 또는 --timeout을 늘려 재실행 필요
+time limit of {n}s reached; check manually or rerun with a larger -Timeout	제한 시간 {n}초 초과, 수동 확인 또는 -Timeout을 늘려 재실행 필요
+Time synchronization is disabled (NoSync)	시각 동기화 비활성화(NoSync)
+Time synchronization is enabled ({x}) but not running	시각 동기화가 설정되어 있으나({x}) 미실행
+Time synchronization running ({x}) with configured servers	시각 동기화 실행 중({x}), 서버 설정됨
+Time synchronization runs ({x}), but neither its sync state nor its servers are known	시각 동기화 실행 중({x})이나 동기화 상태와 서버 확인 불가
+TMOUT cannot be read at {x|r}	TMOUT 확인 불가: {x|r}
+TMOUT depends on a condition at {x|r}	TMOUT이 조건에 따라 달라짐: {x|r}
+TMOUT is not 1 to 600 seconds: {x|r}	TMOUT이 1~600초 범위를 벗어남: {x|r}
+TMOUT is not set	TMOUT 미설정
+TMOUT is set only for some accounts ({x|r}, under a condition on the account); it is not set for the others	TMOUT이 일부 계정에만 설정됨({x|r}), 나머지 계정은 미설정
+Trust files are restricted	신뢰 파일 접근 제한됨
+UIDs are unique	중복 UID 없음
+umask cannot be read at {x|r}	umask 확인 불가: {x|r}
+umask depends on a condition: interactive non-login shells: {x|r}	umask가 조건에 따라 달라짐: 대화형 비로그인 셸: {x|r}
+umask depends on a condition: {x|r}	umask가 조건에 따라 달라짐: {x|r}
+umask depends on a condition: {x|r}; interactive non-login shells: {y|r}	umask가 조건에 따라 달라짐: {x|r}; 대화형 비로그인 셸: {y|r}
+UMASK settings are 022 or stricter: {x}	UMASK 022 이상으로 제한: {x}
+UMASK weaker than 022 in interactive non-login shells: {x|r}	대화형 비로그인 셸의 UMASK가 022보다 약함: {x|r}
+UMASK weaker than 022: {x|r}	UMASK가 022보다 약함: {x|r}
+UMASK weaker than 022: {x|r}; interactive non-login shells: {y|r}	UMASK가 022보다 약함: {x|r}; 대화형 비로그인 셸: {y|r}
+Unencrypted FTP service is enabled	암호화되지 않은 FTP 서비스 활성화
+Unrecognized mail service on port 25	25번 포트에 식별되지 않은 메일 서비스 존재
+Users cannot install printer drivers	사용자의 프린터 드라이버 설치 차단
+Users may install printer drivers	사용자의 프린터 드라이버 설치 허용
+Users other than Administrators may format and eject removable media	Administrators 이외의 사용자에게 이동식 미디어 포맷 및 꺼내기 허용
+Volumes without NTFS: {x}	NTFS가 아닌 볼륨: {x}
+VRFY disabled for every smtpd service (postfix has no EXPN)	모든 smtpd 서비스에서 VRFY 비활성화(postfix는 EXPN 미지원)
+VRFY is enabled:{x}	VRFY 활성화:{x}
+vsftpd access limited by TCP Wrapper	TCP Wrapper로 vsftpd 접근 제한
+vsftpd allows only listed users	vsftpd가 목록의 사용자만 허용
+vsftpd banner does not show the service name or version	vsftpd 배너에 서비스 이름과 버전 미표시
+vsftpd banner does not show the service name or version (banner_file {f})	vsftpd 배너에 서비스 이름과 버전 미표시(banner_file {f})
+vsftpd banner shows a service name or version	vsftpd 배너에 서비스 이름 또는 버전 표시
+vsftpd banner shows a service name or version (banner_file {f})	vsftpd 배너에 서비스 이름 또는 버전 표시(banner_file {f})
+vsftpd banner_file {f} is not readable here; vsftpd refuses every connection while it cannot read that file; review the configuration	vsftpd banner_file({f}) 읽기 불가, 이 파일을 읽지 못하면 vsftpd가 모든 연결을 거부하므로 설정 확인 필요
+vsftpd denies the users in its user list	vsftpd가 목록의 사용자 차단
+vsftpd has no address or user access control	vsftpd에 주소 또는 사용자 접근 통제 없음
+vsftpd requires TLS (FTPS)	vsftpd에 TLS(FTPS) 적용
+vsftpd runs without TLS	vsftpd에 TLS 미적용
+vsftpd shows its default banner	vsftpd 기본 배너 표시
+Weak or default SNMP community string	SNMP 커뮤니티 문자열이 약하거나 기본값임
+Weak password hashing: {x|c}	약한 비밀번호 해시: {x|c}
+whether a password that pam_{m} rejects stays rejected ({f}:{n}: {x|r})	pam_{m}에서 거부된 비밀번호의 최종 거부 여부({f}:{n}: {x|r})
+Windows Firewall is off for: {x}	Windows 방화벽이 비활성화된 프로필: {x}
+Windows Firewall is on for all profiles	모든 프로필에서 Windows 방화벽 활성화
+Windows Messenger service is running	Windows Messenger 서비스 실행 중
+World-writable files exist; confirm each one is intended	모든 사용자에게 쓰기 권한이 있는 파일 존재, 의도된 파일인지 확인 필요
+Zone transfer allowed to any host	모든 호스트에 영역 전송 허용
+Zone transfer limited to named hosts	영역 전송이 지정된 호스트로 제한됨
+Zone transfers are disabled or limited to specific servers	영역 전송이 비활성화되었거나 지정된 서버로 제한됨
+{f} (a line of 1023 characters or more; it may end the reading)	{f}(1023자 이상인 행, 이후 내용이 적용되지 않을 수 있음)
+{f} (libpwquality 1.4.1 reads {k} with a defect: it sets the value and ends the reading)	{f}(libpwquality 1.4.1의 결함으로 {k} 값 적용 후 읽기 중단)
+{f} (not an integer: {k}; it may end the reading)	{f}(정수가 아닌 값: {k}, 이후 내용이 적용되지 않을 수 있음)
+{f} (pwquality.conf.d is read from libpwquality 1.3.0 on; the version is not known)	{f}(pwquality.conf.d는 libpwquality 1.3.0부터 적용, 버전 미확인)
+{f} (unknown setting {k}; it may end the reading)	{f}(알 수 없는 설정 {k}, 이후 내용이 적용되지 않을 수 있음)
+{f} ({k} is known to some libpwquality versions only; the installed version is not known)	{f}({k}: 일부 libpwquality 버전에만 있는 설정, 설치 버전 미확인)
+{f} ({k} is not known to libpwquality 1.4.5, the newest version modelled here)	{f}({k}: libpwquality 1.4.5까지 없는 설정)
+{f} does not exist	{f} 없음
+{f} exceeds {m}	{f}: 기준({m}) 초과
+{f} holds more than {n} files	{f}의 파일이 {n}개 초과
+{f} is not read here	{f} 미확인
+{f} is not readable	{f} 읽기 불가
+{f} missing	{f} 없음
+{f} not readable	{f} 읽기 불가
+{f} owner or mode exceeds {m}	{f}: 소유자 또는 권한이 기준({m}) 초과
+{f} root-owned, {m} or less	{f}: 소유자 root, 권한 {m} 이하
+{f}:{n}: {x|c}	{f}:{n}: {x|c}
+{k} ({f})	{k}({f})
+{k} at argument ({f2})	인자의 {k}({f2})
+{k} at {f} ({f2})	{f}의 {k}({f2})
+{k} is not set	{k} 미설정
+{k} not -1 or lower	{k}: -1 이하로 설정되지 않음
+{n} commercial messenger(s) installed; confirm they are authorized	상용 메신저 {n}개 설치됨, 승인 여부 확인 필요
+{n} community string(s) use a default name (public/private)	기본값(public/private)을 사용하는 커뮤니티 문자열 {n}개
+{n} enabled local account(s) besides the built-in ones; confirm each is needed	기본 제공 계정 이외에 활성화된 로컬 계정 {n}개, 필요한지 확인 필요
+{n} FTP site(s) accept connections from any address	모든 주소의 접속을 허용하는 FTP 사이트 {n}개
+{n} FTP site(s) allow unencrypted connections	암호화되지 않은 연결을 허용하는 FTP 사이트 {n}개
+{n} home path(s) not readable; run as administrator	읽을 수 없는 홈 디렉터리 {n}개(관리자 권한 필요)
+{n} log files are writable by the group utmp; whether only login programs write through it is not decided (nsswitch.conf, {x|r})	utmp 그룹에 쓰기 권한이 있는 로그 파일 {n}개, 로그인 프로그램만 기록하는지 판단하지 못함(nsswitch.conf, {x|r})
+{n} log path(s) not readable; run as administrator	읽을 수 없는 로그 경로 {n}개(관리자 권한 필요)
+{n} operating systems in the Windows boot menu	Windows 부팅 메뉴에 운영체제 {n}개
+{n} ports listen on all interfaces; confirm each needs to be reachable	모든 인터페이스에서 수신하는 포트 {n}개, 외부 접근이 필요한지 확인 필요
+{n} scheduled task(s) besides the Microsoft ones; confirm each is needed	Microsoft 기본 작업 이외의 예약 작업 {n}개, 필요한지 확인 필요
+{n} security updates pending	미적용 보안 업데이트 {n}건
+{n} service(s) from the guide's generally unneeded list are running; confirm each is needed	가이드의 일반적으로 불필요한 서비스 목록 중 {n}개 실행 중, 필요한지 확인 필요
+{n} share(s) open to null sessions	널 세션에 개방된 공유 {n}개
+{n} shared folder(s) grant access to Everyone	Everyone에 접근 권한이 있는 공유 폴더 {n}개
+{n} shared folder(s) with permissions; confirm each is needed	권한이 설정된 공유 폴더 {n}개, 필요한지 확인 필요
+{n} shared folder(s), none grants access to Everyone	공유 폴더 {n}개, Everyone 접근 권한 없음
+{n} start-up program(s); review them regularly and disable the unneeded ones	시작 프로그램 {n}개, 정기 검토 및 불필요한 항목 비활성화 필요
+{n} SUID/SGID files are not owned by any package; confirm their origin	패키지에 속하지 않은 SUID/SGID 파일 {n}개, 출처 확인 필요
+{n} system data source(s); confirm each is in use	시스템 데이터 원본 {n}개, 사용 여부 확인 필요
+{n} zone(s) accept nonsecure dynamic updates	비보안 동적 업데이트를 허용하는 영역 {n}개
+{n} zone(s) accept secure dynamic updates; confirm they are needed	보안 동적 업데이트를 허용하는 영역 {n}개, 필요한지 확인 필요
+{n} zone(s) allow zone transfer to any server	모든 서버에 영역 전송을 허용하는 영역 {n}개
+{p} reports current signatures	{p}: 최신 시그니처
+{w} could not be evaluated	{w} 판정 불가
+{w} is set in {f}, which the start-up files read here do not source	{f}에 {w} 설정이 있으나 확인한 시작 파일에서 불러오지 않음
+{x|c} (per-user files not read)	{x|c}(사용자별 파일 미확인)
+{x|c} (system start-up files; per-user files not read)	{x|c}(시스템 시작 파일 기준, 사용자별 파일 미확인)
+{x} real-time protection is on	{x} 실시간 보호 활성화
+~ banner text)	 배너 문구)
+~ export open to every host	 모든 호스트에 공유
+~(+ entry)	(+ 항목)
+~(banner text)	(배너 문구)
+~(default)	(기본값)
+~(home not entered)	(홈 디렉터리 접근 불가)
+~(mode above 750 or SUID/SGID)	(권한 750 초과 또는 SUID/SGID)
+~(mode)	(권한)
+~(no loaded ruleset found)	(적용된 규칙 집합 없음)
+~(owner or mode)	(소유자 또는 권한)
+~(owner)	(소유자)
+~(version string)	(버전 문자열)
+~(writable by others)	(기타 사용자 쓰기 권한)
+~a line longer than {n} bytes	행 길이 {n}바이트 초과
+~a logical line longer than {n} bytes or {n2} lines	논리행 {n}바이트 또는 {n2}행 초과
+~a path under /proc, /sys or /dev	/proc, /sys, /dev 아래 경로
+~and {n} more	외 {n}건
+~condition not decided	조건 판단 불가
+~eval or another indirect form	eval 등 간접 실행
+~firewalld source	firewalld 출발지 규칙
+~for accounts with a user-private group in every session through PAM, login shells included	사용자 개인 그룹 계정의 모든 PAM 세션, 로그인 셸 포함
+~for accounts with a user-private group in sessions through PAM that read no shell start-up file: su without -, sftp, cron jobs, remote commands	사용자 개인 그룹 계정의 PAM 세션 중 셸 시작 파일을 읽지 않는 세션: 하이픈 없는 su, sftp, cron 작업, 원격 명령
+~if the module applies USERGROUPS_ENAB	모듈이 USERGROUPS_ENAB을 적용하는 경우
+~in interactive non-login shells	(대화형 비로그인 셸)
+~Include names a path under /proc, /sys or /dev	Include 경로가 /proc, /sys, /dev 아래에 있음
+~Include names more than 64 files	Include 대상 파일 64개 초과
+~Include nests deeper than 8 files	Include 중첩 8단계 초과
+~includes nest deeper than 4 files	include 중첩 4단계 초과
+~interactive non-login shells	대화형 비로그인 셸
+~more than {n} files are included	include 대상 파일 {n}개 초과
+~more than {n} files are sourced	source 대상 파일 {n}개 초과
+~more than {n} include lines	include 행 {n}개 초과
+~more than {n} start-up files	시작 파일 {n}개 초과
+~more than {n} statements	문장 {n}개 초과
+~not a number	숫자 아님
+~not a regular file	일반 파일 아님
+~not a text file	텍스트 파일 아님
+~not readable	읽기 불가
+~not set	미설정
+~pam_umask in {f} with the usergroups option	{f}의 pam_umask에 usergroups 옵션
+~pam_umask in {f} with USERGROUPS_ENAB yes	{f}의 pam_umask, USERGROUPS_ENAB yes
+~pam_umask umask= in {f}	{f}의 pam_umask umask=
+~remedy: remove that option	조치: 해당 옵션 제거
+~remedy: USERGROUPS_ENAB no in {f}	조치: {f}에 USERGROUPS_ENAB no 설정
+~some accounts	일부 계정
+~sources nest deeper than 4 files	source 중첩 4단계 초과
+~TCP Wrapper (not applied to sshd)	TCP Wrapper(sshd에는 미적용)
+~TCP Wrapper allow list	TCP Wrapper 허용 목록
+~TCP Wrapper deny-all without allow entries	TCP Wrapper 전체 차단, 허용 항목 없음
+~the directory {f} holds more than {n} files	디렉터리 {f}의 파일 {n}개 초과
+~unset	해제됨
+~{f} asks for the new password itself and the control {y} is not read here	{f}에서 새 비밀번호를 직접 요청, 제어값 {y} 미확인
+~{f} is a relative path	{f}: 상대 경로
+~{f} is not read	{f} 미확인
+~{f} is not read here	{f} 미확인
+~{f} is not readable	{f} 읽기 불가
+~{f} is under /proc, /sys or /dev	{f}: /proc, /sys, /dev 아래 경로
+~{f} may ask for the new password itself	{f}에서 새 비밀번호를 직접 요청할 수 있음
+~{f} names more than {n} files	{f}의 대상 파일 {n}개 초과
+~{f} no line in {f2}	{f} {f2}에 항목 없음
+~{k} at /{f}	/{f}의 {k}

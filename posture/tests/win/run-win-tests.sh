@@ -320,6 +320,7 @@ if [ -n "$(ls "$WORK/collected" 2>/dev/null)" ]; then
   for f in report.html matrix.csv findings.csv posture.cdx.json; do [ -s "$rep/$f" ] || { rc=1; det="$det missing $f"; }; done
   for s in "${FORBID[@]}"; do [ "$s" = --forbid ] && continue; grep -rqF -- "$s" "$rep" && { rc=1; det="$det secret in report: $s"; }; done
   record "report html/csv/cdx over $(ls "$WORK/collected" | wc -l) runs" "$rc" "$det"
+  v="$("${PY[@]}" "$ROOT/tests/summary_ko_check.py" "$WORK/collected")"; record "every verdict summary has a Korean text" $? "$v"
   if [ -n "${POSTURE_NODE_MODULES:-}" ] && command -v node >/dev/null 2>&1; then
     v="$(node "$ROOT/tests/validate-cdx.cjs" "$rep/posture.cdx.json" "$POSTURE_NODE_MODULES")"; record "report cyclonedx 1.7 schema" $? "$v"
     v="$(node "$ROOT/tests/validate-result-schema.cjs" "$POSTURE_NODE_MODULES" "$WORK"/collected/*/results.json)"; record "results.json schema" $? "$v"
