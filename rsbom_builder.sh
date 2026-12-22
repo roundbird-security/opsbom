@@ -101,7 +101,7 @@ HX_COLLECT_SERVICES="${HX_COLLECT_SERVICES:-0}"
 HX_NO_HOSTNAME="${HX_NO_HOSTNAME:-0}"
 HX_NO_FINGERPRINT="${HX_NO_FINGERPRINT:-0}"
 HX_NO_HARDWARE="${HX_NO_HARDWARE:-0}"
-RSBOM_BUILDER_VERSION="1.2.0"
+RSBOM_BUILDER_VERSION="1.2.1"
 
 # --- Command line ---
 # Help text: the header lines from "# Usage:" to "# More:". When the script is read from standard
@@ -200,7 +200,7 @@ done
 for _cand in "${JQ_BIN:-}" jq /usr/bin/jq /usr/local/bin/jq /snap/bin/jq; do
   if [ -n "$_cand" ] && [ -x "$_cand" ]; then JQ_BIN="$_cand"; break; fi
 done
-command -v "$JQ_BIN" >/dev/null 2>&1 || die "jq not found; install jq or set JQ_BIN"
+command -v "$JQ_BIN" >/dev/null 2>&1 || die "jq not found; install jq or set JQ_BIN to the path of a jq program (static builds: https://github.com/jqlang/jq/releases)"
 
 # Run through sudo: at exit, a hint with the chown command when the written file is still on disk
 # (owned by root). _OUT_WRITTEN is set to 1 once the output file is written.

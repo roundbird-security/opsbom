@@ -73,7 +73,7 @@ _key_file_ok() {
 }
 
 # --- Settings and command line ---
-CONVERTER_VERSION="1.2.0"
+CONVERTER_VERSION="1.2.1"
 SPEC_VERSION="1.7"
 INPUT="${OSQUERY_SNAPSHOT_LOG:-/var/log/osquery/osqueryd.snapshots.log}"
 SINK="stdout"; SINK_SET=0; OUT_SET=0

@@ -638,7 +638,7 @@ for o in $(sed -n '/^while \[ \$# -gt 0 \]/,/^done/p' "$BUILDER" | grep -oE '^ +
   printf '%s\n' "$help" | grep -qE -- "(^|[ ,])$o([ ,]|\$)" || printf '%s ' "$o"
 done
 EOF
-check "builder: --version prints the version" "rsbom_builder.sh 1.2.0" <<'EOF'
+check "builder: --version prints the version" "rsbom_builder.sh 1.2.1" <<'EOF'
 bash "$BUILDER" --version
 EOF
 # the receiver is the server that HX_ENDPOINT names, which need not be the hosted service: no message names it
@@ -710,7 +710,7 @@ bash "$CONVERTER" --input "$FX/osquery-snapshot.log" --allow-foreign-host --outp
 bash "$CONVERTER" --input "$FX/osquery-snapshot.log" --allow-foreign-host -o "$SBX/b.json" >/dev/null 2>&1
 echo "$(jq -r .specVersion "$SBX/a.json") $(jq -r .specVersion "$SBX/b.json")"
 EOF
-check "converter: --version prints the version" "obom-convert.sh 1.2.0" <<'EOF'
+check "converter: --version prints the version" "obom-convert.sh 1.2.1" <<'EOF'
 bash "$CONVERTER" --version
 EOF
 check "converter: a bad on/off value exits 2" "[exit 2]" <<'EOF'
