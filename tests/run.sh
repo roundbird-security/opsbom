@@ -379,6 +379,24 @@ dpkg-query() { printf 'ii \tbash\t5.2-1\tamd64\tbash\nrc \told\t1.0\tamd64\told\
 collect_packages
 echo "$PKGS_PROBED $(wc -l < "$PKG_LINES" | tr -d ' ')"
 EOF
+check "dpkg: the source package name and version are recorded; the purl names the source only when it differs" "bash bash 5.2-1 -|libc6 glibc 2.39-0ubuntu8 glibc|libgcc-s1 gcc-14 14-20240412-0ubuntu1 gcc-14" <<'EOF'
+HAS_LIST="dpkg-query"
+dpkg-query() { printf 'ii \tbash\t5.2-1\tamd64\tbash\t5.2-1\nii \tlibc6\t2.39-0ubuntu8\tamd64\tglibc\t2.39-0ubuntu8\nii \tlibgcc-s1\t14-20240412-0ubuntu1+b1\tamd64\tgcc-14\t14-20240412-0ubuntu1\n'; }
+collect_packages
+jq -r '[.name, .srcName, .srcVersion, ((.purl | capture("upstream=(?<u>[^&]+)") | .u) // "-")] | join(" ")' "$PKG_LINES" | tr '\n' '|' | sed 's/|$//'
+EOF
+check "dpkg: without a source version no source package is recorded, the purl keeps the source name" "false glibc" <<'EOF'
+HAS_LIST="dpkg-query"
+dpkg-query() { printf 'ii \tlibc6\t2.39-0ubuntu8\tamd64\tglibc\t\n'; }
+collect_packages
+jq -r '[(has("srcName") | tostring), (.purl | capture("upstream=(?<u>[^&]+)") | .u)] | join(" ")' "$PKG_LINES"
+EOF
+check "apk: the origin becomes the purl upstream when it differs, and the source package" "busybox busybox 1.36.1-r29 pkg:apk/alpine/busybox@1.36.1-r29?arch=x86_64&distro=alpine-3.20|libcrypto3 openssl 3.3.2-r0 pkg:apk/alpine/libcrypto3@3.3.2-r0?arch=x86_64&distro=alpine-3.20&upstream=openssl|noorigin - - pkg:apk/alpine/noorigin@1-r0?distro=alpine-3.20" <<'EOF'
+PURL_DISTRO="alpine-3.20"; _APK_DB="$SBX/apk"
+printf 'P:busybox\nV:1.36.1-r29\nA:x86_64\no:busybox\n\nP:libcrypto3\nV:3.3.2-r0\nA:x86_64\no:openssl\n\nP:noorigin\nV:1-r0\n' > "$_APK_DB"
+collect_packages
+jq -r '[.name, .srcName, .srcVersion, .purl] | map(. // "-") | join(" ")' "$PKG_LINES" | tr '\n' '|' | sed 's/|$//'
+EOF
 check "extras: a java without a version line adds no component" "0" <<'EOF'
 HAS_LIST="java"
 java() { echo "no version here" >&2; }
@@ -502,6 +520,29 @@ check "converter: REJECT rule under ACCEPT policy is unknown, not false" "unknow
 $CONV
 mklog "\$HOSTN"; conv | jq -r '.metadata.component.properties[] | select(.name == "hexamind:obom:network.firewallEnabled") | .value'
 EOF
+check "converter: the root is a platform, the OS name is the scanner identifier and the log name is kept" "platform ubuntu Ubuntu os:ubuntu@" <<EOF
+$CONV
+mklog "\$HOSTN"; conv | jq -r '(.components[] | select(.type == "operating-system")) as \$o | [.metadata.component.type, \$o.name, (\$o.properties[] | select(.name == "hexamind:obom:os.name") | .value), (\$o."bom-ref" | sub("@.*"; "@"))] | join(" ")'
+EOF
+check "converter: an OS outside the scanner list keeps its name and gets no os.name" "Arch Linux 0" <<EOF
+$CONV
+mklog "\$HOSTN"; sed -i 's/"platform":"ubuntu"/"platform":"arch"/; s/"name":"Ubuntu"/"name":"Arch Linux"/' "\$SBX/snap.log"
+conv | jq -r '(.components[] | select(.type == "operating-system")) as \$o | [\$o.name, ([\$o.properties[]? | select(.name == "hexamind:obom:os.name")] | length | tostring)] | join(" ")'
+EOF
+check "converter: dpkg source package from the source column, with its own version when given" "glibc 2.38-1 openssl 3.0.13-0ubuntu3" <<EOF
+$CONV
+mklog "\$HOSTN"; sed -i 's/"arch":"amd64","source":"glibc"/"arch":"amd64","source":"glibc (2.38-1)"/' "\$SBX/snap.log"
+conv | jq -r '[.components[] | select(."bom-ref" | test("^dpkg:.*:amd64\$")) | (.properties[] | select(.name | startswith("aquasecurity:trivy:")) | .value)] | join(" ")'
+EOF
+check "converter: rpm purls carry the source package when the log has it" "a?arch=x86_64&upstream=src-1-2.src.rpm b?arch=x86_64" <<EOF
+$CONV
+mklog "\$HOSTN"
+printf '{"name":"pack_obom_obom_rpm_packages","hostIdentifier":"%s","unixTime":1700000600,"action":"snapshot","snapshot":[{"name":"a","version":"1","release":"2","epoch":"","arch":"x86_64","source":"src-1-2.src.rpm"},{"name":"b","version":"1","release":"2","epoch":"","arch":"x86_64"}]}\n' "\$HOSTN" >> "\$SBX/snap.log"
+conv | jq -r '[.components[] | select(.purl // "" | test("^pkg:rpm/.*@1-2")) | .purl | sub("&distro=[^&]*"; "") | sub("^.*/(?<n>[^/]*)@1-2"; .n)] | join(" ")'
+EOF
+check "pack: the rpm query reads the source package" "1" <<EOF
+grep -c 'arch, source FROM rpm_packages' "\$FX/../../obom/osquery-obom.pack.conf"
+EOF
 check "converter: unmeasured values are left out, not written as empty strings" "0" <<EOF
 $CONV
 mklog "\$HOSTN"; conv | jq '[.. | objects | select(has("name") and has("value") and .value == "")] | length'
@@ -579,8 +620,8 @@ EOF
 
 # --- builder command line: these exit before anything is collected ---
 check "builder: --help prints the usage and writes no file" "Usage: 0" <<'EOF'
-cd "$WORK" && rm -f cdx.json
-printf '%s ' "$(bash "$BUILDER" --help | head -n 1 | cut -c1-6)"; if [ -e cdx.json ]; then echo 1; else echo 0; fi
+cd "$WORK" && rm -f opsbom.cdx.json
+printf '%s ' "$(bash "$BUILDER" --help | head -n 1 | cut -c1-6)"; if [ -e opsbom.cdx.json ]; then echo 1; else echo 0; fi
 EOF
 check "builder: --help lists every option the parser accepts" "" <<'EOF'
 help="$(bash "$BUILDER" --help)"
@@ -588,7 +629,7 @@ for o in $(sed -n '/^while \[ \$# -gt 0 \]/,/^done/p' "$BUILDER" | grep -oE '^ +
   printf '%s\n' "$help" | grep -qE -- "(^|[ ,])$o([ ,]|\$)" || printf '%s ' "$o"
 done
 EOF
-check "builder: --version prints the version" "rsbom_builder.sh 1.1.0" <<'EOF'
+check "builder: --version prints the version" "rsbom_builder.sh 1.2.0" <<'EOF'
 bash "$BUILDER" --version
 EOF
 # the receiver is the server that HX_ENDPOINT names, which need not be the hosted service: no message names it
@@ -598,9 +639,9 @@ for f in "$BUILDER" "$CONVERTER" "$FX/../../rsbom_builder.ps1"; do
 done
 EOF
 check "builder: an unknown option exits 2 and writes no file" "0 [exit 2]" <<'EOF'
-cd "$WORK" && rm -f cdx.json
+cd "$WORK" && rm -f opsbom.cdx.json
 rc=0; bash "$BUILDER" --no-such-option 2>/dev/null || rc=$?
-if [ -e cdx.json ]; then echo 1; else echo 0; fi; exit $rc
+if [ -e opsbom.cdx.json ]; then echo 1; else echo 0; fi; exit $rc
 EOF
 check "builder: an option without its value exits 2" "[exit 2]" <<'EOF'
 bash "$BUILDER" --output 2>/dev/null
@@ -660,7 +701,7 @@ bash "$CONVERTER" --input "$FX/osquery-snapshot.log" --allow-foreign-host --outp
 bash "$CONVERTER" --input "$FX/osquery-snapshot.log" --allow-foreign-host -o "$SBX/b.json" >/dev/null 2>&1
 echo "$(jq -r .specVersion "$SBX/a.json") $(jq -r .specVersion "$SBX/b.json")"
 EOF
-check "converter: --version prints the version" "obom-convert.sh 1.1.0" <<'EOF'
+check "converter: --version prints the version" "obom-convert.sh 1.2.0" <<'EOF'
 bash "$CONVERTER" --version
 EOF
 check "converter: a bad on/off value exits 2" "[exit 2]" <<'EOF'

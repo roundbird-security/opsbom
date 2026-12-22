@@ -65,7 +65,7 @@ bash posture/tests/unit-mask.sh && bash posture/tests/unit-helpers.sh   # postur
 python3 posture/tests/wording_sweep.py             # no file under posture/ implies an official status
 python3 posture/tests/validate_results.py --self-test   # result validator: values outside the schema patterns
 bash posture/tests/win/unit.sh                     # Windows posture checker unit tests; needs docker
-bash rsbom_builder.sh && jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.7"' cdx.json
+bash rsbom_builder.sh && jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.7"' opsbom.cdx.json
 ```
 
 `tests/e2e.sh` runs the real collector and installs stub commands under `/usr/local/sbin`. It
@@ -87,15 +87,20 @@ git ls-files -z '*.sh' ':(exclude)posture/src' ':(exclude)posture/packs' | xargs
 The workflow in `.github/workflows/ci.yml` runs on every push and pull request to `main`. It runs:
 
 - ShellCheck and PSScriptAnalyzer;
-- `tests/run.sh` and `tests/ps1/run.sh`;
+- `tests/run.sh`, `tests/ps1/run.sh`, and `tests/e2e.sh` in an Ubuntu container;
 - the posture tools under Python 3.9: each file of `posture/tools/` compiled, then `build_posture.py --check`,
   `posturectl.py pack list` and `pack lint` of the two official packs;
 - `posture/tools/build_catalog.py --check` and `posture/tools/build_posture.py --check`;
 - `posture/tests/unit-build.sh` and `posture/tests/unit-posturectl.sh`;
 - `posturectl pack lint` of the two official packs;
-- the posture masking and helper unit scripts and the wording sweep.
+- the posture masking and helper unit scripts and the wording sweep;
+- `tests/ps1/windows.ps1` and `posture/tests/win/outdir.ps1` on Windows, under Windows PowerShell 5.1
+  and PowerShell 7.
 
-`posture/tests/validate_results.py --self-test`, `tests/e2e.sh`, `posture/tests/run-tests.sh`,
+`.github/workflows/scanners.yml` runs `tests/scanners.sh` every week and on demand. Run it by hand
+when a change touches purls, the OS component or the root component.
+
+`posture/tests/validate_results.py --self-test`, `posture/tests/run-tests.sh`,
 `posture/tests/win/unit.sh` and the Windows VM tests are run by hand. `posture/tests/run-tests.sh`
 keeps the images it builds (`posture-test:*`). `posture/tests/win/unit.sh` stores the analyzer
 module under `~/.cache/posture-pwsh-modules`.

@@ -73,7 +73,7 @@ _key_file_ok() {
 }
 
 # --- Settings and command line ---
-CONVERTER_VERSION="1.1.0"
+CONVERTER_VERSION="1.2.0"
 SPEC_VERSION="1.7"
 INPUT="${OSQUERY_SNAPSHOT_LOG:-/var/log/osquery/osqueryd.snapshots.log}"
 SINK="stdout"; SINK_SET=0; OUT_SET=0
@@ -413,18 +413,31 @@ def bindrank: (if . == "" or . == "0.0.0.0" or . == "::" then 3 elif (startswith
            else {} end))
 ) as $services |
 
-# dpkg and rpm packages, with purls built as in the collector except that rpm purls carry no upstream
+# Name of the OS component: the identifier that Trivy selects its data by, for the distributions whose
+# identifier equals the purl namespace of their packages, which Trivy also requires (keep in step with
+# the collector); the name in the log for any other
+(if $os_name == "" then "UnknownOS" else $os_name end) as $os_label |
+(if ($os_id == "ubuntu" or $os_id == "debian" or $os_id == "alpine" or $os_id == "rocky") then $os_id
+ elif ($os_id == "rhel" or $os_id == "redhat") then "redhat"
+ elif ($os_id == "ol" or $os_id == "oracle" or $os_id == "oraclelinux") then "oracle"
+ else $os_label end) as $os_scan_name |
+
+# dpkg and rpm packages, with purls built as in the collector. The aquasecurity:trivy: properties name
+# the source package; Trivy matches dpkg packages by it. The source column of a dpkg row is empty when
+# the source has the name of the package, and ends in "(version)" when its version differs. A log of the
+# pack before 1.2.0 has no source column for rpm; its purls carry no upstream.
 (measured("obom_deb_packages") or measured("obom_rpm_packages")) as $pkgs_measured |
 (
-  (rows("obom_deb_packages") | map({name: nz(.name), version: nz(.version), mgr: "dpkg", arch: nz(.arch), base: ("pkg:deb/" + (if $os_id == "" then "linux" else $os_id end) + "/" + nz(.name) + "@" + nz(.version)), q: [["arch", nz(.arch)], ["distro", $purl_distro], ["upstream", ((nz(.source) | sub(" .*$"; "")) as $s | if $s == nz(.name) then "" else $s end)]]}))
-  + (rows("obom_rpm_packages") | map({name: nz(.name), version: (nz(.version) + (if nonempty(.release) then "-" + nz(.release) else "" end)), mgr: "rpm", arch: nz(.arch), epoch: (nz(.epoch) | if . == "(none)" then "" else . end)} | . + {base: ("pkg:rpm/" + $rpm_ns + "/" + .name + "@" + .version), q: [["arch", .arch], ["distro", $purl_distro], ["epoch", .epoch]]}))
+  (rows("obom_deb_packages") | map((nz(.source) | sub(" .*$"; "")) as $sn | {src: (if $sn == "" then nz(.name) else $sn end), srcver: ((nz(.source) | capture("\\((?<v>[^()]+)\\)$") | .v) // nz(.version)), name: nz(.name), version: nz(.version), mgr: "dpkg", arch: nz(.arch), base: ("pkg:deb/" + (if $os_id == "" then "linux" else $os_id end) + "/" + nz(.name) + "@" + nz(.version)), q: [["arch", nz(.arch)], ["distro", $purl_distro], ["upstream", (if $sn == nz(.name) then "" else $sn end)]]}))
+  + (rows("obom_rpm_packages") | map({name: nz(.name), version: (nz(.version) + (if nonempty(.release) then "-" + nz(.release) else "" end)), mgr: "rpm", arch: nz(.arch), epoch: (nz(.epoch) | if . == "(none)" then "" else . end), up: (nz(.source) | if . == "(none)" then "" else . end)} | . + {base: ("pkg:rpm/" + $rpm_ns + "/" + .name + "@" + .version), q: [["arch", .arch], ["distro", $purl_distro], ["epoch", .epoch], ["upstream", .up]]}))
   | map(. + {purl: (.base + ((.q | map(select(.[1] != "")) | map(.[0] + "=" + .[1]) | join("&")) as $qs | if $qs == "" then "" else "?" + $qs end))})
   | map(select(.name != ""))
   | map({
       type: "library",
       "bom-ref": (.mgr + ":" + .name + "@" + .version + (if .arch == "" then "" else ":" + .arch end)),
       name: .name, version: .version, purl: .purl,
-      properties: [ {name:"hexamind:obom:manager", value:.mgr}, {name:"hexamind:obom:bucket", value:"system"} ]
+      properties: ([ {name:"hexamind:obom:manager", value:.mgr}, {name:"hexamind:obom:bucket", value:"system"} ]
+        + (if nonempty(.src) and nonempty(.srcver) then [ {name:"aquasecurity:trivy:SrcName", value:.src}, {name:"aquasecurity:trivy:SrcVersion", value:.srcver} ] else [] end))
     })
   | unique_by(."bom-ref")
 ) as $pkg_components |
@@ -445,12 +458,14 @@ def bindrank: (if . == "" or . == "0.0.0.0" or . == "::" then 3 elif (startswith
 
 ({
   type: "operating-system",
-  "bom-ref": ("os:" + ((if $os_name == "" then "UnknownOS" else $os_name end) | gsub(" "; "-") | ascii_downcase) + "@" + $os_version),
-  name: (if $os_name == "" then "UnknownOS" else $os_name end),
+  "bom-ref": ("os:" + ($os_label | gsub(" "; "-") | ascii_downcase) + "@" + $os_version),
+  name: $os_scan_name,
   version: $os_version,
   purl: $os_ids.purl
 } + (if $os_ids.cpe == "" then {} else {cpe: $os_ids.cpe} end)
-  + (if $kernel == "" then {} else {properties: [ {name:"hexamind:obom:kernelVersion", value:$kernel} ]} end)) as $os_component |
+  + (((if $kernel == "" then [] else [ {name:"hexamind:obom:kernelVersion", value:$kernel} ] end)
+      + (if $os_scan_name == $os_label then [] else [ {name:"hexamind:obom:os.name", value:$os_label} ] end)) as $op
+     | if ($op | length) == 0 then {} else {properties: $op} end)) as $os_component |
 
 {
   "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
@@ -462,7 +477,7 @@ def bindrank: (if . == "" or . == "0.0.0.0" or . == "::" then 3 elif (startswith
     lifecycles: [ { phase: "operations" } ],
     tools: { components: [ { type: "application", name: "obom-convert", version: $conv_ver, manufacturer: { name: "RoundBird" } } ] },
     component: {
-      type: "device",
+      type: "platform",
       "bom-ref": "host",
       name: $host_label,
       description: ("Runtime environment snapshot (osquery) generated at " + $ts),

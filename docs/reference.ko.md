@@ -8,7 +8,7 @@ OBOM 수집기(`rsbom_builder.sh`, `rsbom_builder.ps1`)와 osquery 변환기의 
 
 | 용도 | Linux 옵션 | Windows 옵션 | 환경변수 | 기본값 |
 |---|---|---|---|---|
-| 산출물 경로 | `-o`, `--output` | `-OutputFile` | `OUTPUT_FILE`(Linux) | `cdx.json`, `obom_windows.json` |
+| 산출물 경로 | `-o`, `--output` | `-OutputFile` | `OUTPUT_FILE`(Linux) | `opsbom.cdx.json` |
 | 호스트에 기록할 이름 | `--env-name` | `-EnvName` | `ENV_NAME` | 호스트 이름 |
 | 자산 ID(`[A-Za-z0-9._-]`, 64자 이내) | `--asset-id` | `-AssetId` | `ASSET_ID` | 없음 |
 | 호스트 이름을 기록하지 않음 | `--no-hostname` | `-NoHostname` | `HX_NO_HOSTNAME=1` | 기록함 |
@@ -95,7 +95,7 @@ Linux에서는 위 목록에 없는 제품이 `false`로 기록됩니다. `false
 
 ## 산출물 형식
 
-호스트(`metadata.component`, 유형 `device`), 패키지와 하드웨어(`components`, CPU는 `device` 유형, 시스템 펌웨어는 `firmware` 유형), 열린 포트(`services`)는 CycloneDX 표준 필드에 담습니다. 수집기 고유 값은 [Hexamind Platform](#hexamind-platform으로-전송)의 이름을 딴 `hexamind:obom:` 네임스페이스의 속성으로 기록합니다. 호스트 값은 `true`, `false`, `unknown` 중 하나입니다.
+호스트(`metadata.component`, 유형 `platform`, 1.2.0 이전은 `device`), 패키지와 하드웨어(`components`, CPU는 `device` 유형, 시스템 펌웨어는 `firmware` 유형), 열린 포트(`services`)는 CycloneDX 표준 필드에 담습니다. 수집기 고유 값은 [Hexamind Platform](#hexamind-platform으로-전송)의 이름을 딴 `hexamind:obom:` 네임스페이스의 속성으로 기록합니다. 호스트 값은 `true`, `false`, `unknown` 중 하나입니다.
 
 `hexamind:obom:packages.measured`는 패키지 목록을 읽었는지를 나타냅니다. Linux에서는 운영체제 패키지 관리자(dpkg, rpm, apk, pacman) 중 하나 이상이 패키지를 돌려주면 `true`이고, Windows에서는 레지스트리 Uninstall 키를 읽을 수 있었으면 `true`입니다. `true`가 아니면 `components`에 패키지가 없으며, 이는 "설치된 것이 없음"이 아니라 "측정하지 못함"을 뜻합니다.
 
@@ -106,7 +106,7 @@ Linux에서는 위 목록에 없는 제품이 `false`로 기록됩니다. `false
   "metadata": {
     "lifecycles": [{ "phase": "operations" }],
     "component": {
-      "type": "device",
+      "type": "platform",
       "name": "web-01",
       "properties": [
         { "name": "hexamind:obom:network.firewallEnabled", "value": "true" },
@@ -134,13 +134,32 @@ Linux에서는 위 목록에 없는 제품이 `false`로 기록됩니다. `false
 
 - 모든 산출물이 공식 CycloneDX 1.7 JSON 스키마 검증을 통과했습니다. `cyclonedx-cli` 0.33.1로도 확인한 산출물 30개도 통과했습니다.
 - grype 0.119.0은 Debian·Ubuntu 산출물에서 같은 이미지를 직접 스캔했을 때와 비슷한 수의 취약점을 찾았습니다.
-- Rocky Linux 9와 AlmaLinux 9 산출물에서도 같았습니다(1,188건과 768건, 이미지 직접 스캔은 1,173건과 753건). 수집기 산출물에는 수집기 실행에 필요해 설치한 `jq` 패키지가 추가로 포함되어 있습니다. RPM purl은 os-release ID를 이름공간으로 하고 `distro=<ID>-<VERSION_ID>`, `epoch`, `upstream=<소스 RPM>`을 포함합니다. osquery 변환기의 RPM purl에는 `upstream`이 없습니다.
-- Trivy 0.77.0은 유형이 `device`인 메타데이터 구성요소를 지원하지 않아 이 문서를 읽지 못했습니다.
-- osv-scanner 2.7.1은 파일 이름이 `.cdx.json`으로 끝날 때만 문서를 읽었습니다. Debian, Ubuntu, Alpine, PyPI, npm, RubyGems 패키지는 대조했고 RPM 패키지는 건너뛰었습니다.
+- Rocky Linux 9와 AlmaLinux 9 산출물에서도 같았습니다(1,188건과 768건, 이미지 직접 스캔은 1,173건과 753건). 수집기 산출물에는 수집기 실행에 필요해 설치한 `jq` 패키지가 추가로 포함되어 있습니다. RPM purl은 os-release ID를 이름공간으로 하고 `distro=<ID>-<VERSION_ID>`, `epoch`, `upstream=<소스 RPM>`을 포함합니다.
+- osv-scanner 2.7.1은 파일 이름이 `.cdx.json`으로 끝날 때만 문서를 읽었으며, 1.2.0부터 기본 파일 이름이 이 조건에 맞습니다. Debian, Ubuntu, Alpine, PyPI, npm, RubyGems 패키지는 대조했고 RPM 패키지는 건너뛰었습니다.
+
+아래는 2026-12-22에 1.2.0으로 배포판 8종의 이전 이미지에서 확인한 결과입니다. 이미지를 직접 스캔한 결과와 그 이미지 안에서 수집한 OBOM을 스캔한 결과를 같은 스캐너와 같은 데이터베이스로 비교했습니다. `tests/scanners.sh`로 같은 비교를 다시 실행할 수 있습니다.
+
+| 이미지 | Trivy 0.77.0: 이미지, OBOM | grype 0.119.0: 이미지, 그중 OBOM에서도 찾은 건수 |
+|---|---|---|
+| Ubuntu 24.04 | 319, 319 | 347, 340 |
+| Debian 12 | 372, 372 | 351, 347 |
+| Alpine 3.18 | 38, 38 | 53, 51(`--add-cpes-if-none` 사용) |
+| Rocky Linux 9 | 690, 690 | 1287, 1287 |
+| RHEL 9(UBI) | 1231, 1231 | 1248, 1248 |
+| Oracle Linux 9 | 2, 2 | 23, 23 |
+| AlmaLinux 9 | 659, 0 | 1289, 1289 |
+| Amazon Linux 2023 | 593, 0 | 244, 244 |
+
+- Trivy는 패키지 URL의 이름공간이 Trivy가 정한 배포판 이름과 같을 때만 패키지를 읽습니다. AlmaLinux와 Amazon Linux는 이름이 달라 취약점이 있어도 Trivy가 운영체제 패키지의 취약점을 표시하지 않습니다. 표에 없는 배포판은 측정하지 않았습니다. 두 경우 모두 grype를 사용해 주세요.
+- grype는 일부 Alpine 패키지를 CPE로만 대조합니다. 수집기는 패키지 CPE를 기록하지 않으므로 `--add-cpes-if-none`을 추가해 주세요.
+- Trivy가 읽는 배포판 6종에서는 운영체제 구성요소의 이름을 Trivy 식별자(`ubuntu`, `debian`, `alpine`, `rocky`, `redhat`, `oracle`)로 기록하고, os-release의 이름은 `hexamind:obom:os.name` 속성에 기록합니다. 그 밖의 운영체제는 `name`에 os-release의 이름을 그대로 기록하며 이 속성이 없습니다.
+- 1.2.0부터 apk 패키지의 원본 패키지 이름이 다르면 purl에 `upstream=<원본 패키지>`를 기록합니다. purl로 구성요소를 식별하는 도구는 이 패키지를 새 구성요소로 처리합니다.
+- dpkg와 apk 패키지에는 Trivy가 대조할 때 사용하는 원본 패키지를 `aquasecurity:trivy:SrcName`, `aquasecurity:trivy:SrcVersion` 속성으로 기록합니다.
+- Windows 산출물은 이 스캐너들로 취약점을 확인할 수 없습니다. Trivy와 grype는 Windows Server 2022 산출물을 오류 없이 읽었지만 운영체제와 프로그램을 식별하지 못해 결과가 0건이었습니다.
 
 ## osquery
 
-osquery 5.0.0 이상을 이미 운영하는 호스트라면 `osquery.conf`의 `packs`에 `obom/osquery-obom.pack.conf`를 등록하고, `bash obom/obom-convert.sh --output obom.json`으로 스냅샷 로그를 OBOM으로 변환합니다(`--help` 참고). `--output`(또는 `-o`)을 지정하면 파일로 저장하고, 지정하지 않으면 표준 출력으로 내보냅니다. 변환기는 `--env-name`, `--asset-id`, `--no-hostname`, `--no-fingerprint`, `--no-hardware`와 `HX_NO_` 환경변수 세 개를 같은 뜻으로 받습니다. 변환기의 전송 싱크도 호스트 이름, 기기 지문, 자산 ID가 모두 없는 결과는 전송하지 않습니다. 결과는 수집기의 OBOM과 구조가 같지만 담는 내용이 적습니다.
+osquery 5.0.0 이상을 이미 운영하는 호스트라면 `osquery.conf`의 `packs`에 `obom/osquery-obom.pack.conf`를 등록하고, `bash obom/obom-convert.sh --output host01.cdx.json`으로 스냅샷 로그를 OBOM으로 변환합니다(`--help` 참고). `--output`(또는 `-o`)을 지정하면 파일로 저장하고, 지정하지 않으면 표준 출력으로 내보냅니다. 변환기는 `--env-name`, `--asset-id`, `--no-hostname`, `--no-fingerprint`, `--no-hardware`와 `HX_NO_` 환경변수 세 개를 같은 뜻으로 받습니다. 변환기의 전송 싱크도 호스트 이름, 기기 지문, 자산 ID가 모두 없는 결과는 전송하지 않습니다. 결과는 수집기의 OBOM과 구조가 같지만 담는 내용이 적습니다.
 
 - 패키지는 dpkg와 rpm만 기록합니다.
 - 포트에는 바인드 범위와, osquery가 읽을 수 있었던 경우 프로세스 이름이 남습니다. 포트별 인바운드 허용 여부는 없습니다.
@@ -150,6 +169,8 @@ osquery 5.0.0 이상을 이미 운영하는 호스트라면 `osquery.conf`의 `p
 - 로그의 호스트 이름이 이 호스트와 다르거나(둘 다 정규화된 이름이면 전체 이름을, 아니면 첫 레이블을 비교) 로그에 둘 이상의 `hostIdentifier`가 섞여 있으면 변환을 거부합니다. `--allow-foreign-host`를 지정하면 가장 최근 `system_info` 줄의 호스트를 변환하고, 다른 호스트의 로그라면 기기 지문과 마지막 패치 날짜를 제외합니다.
 - 공인 주소 확인(`HX_COLLECT_PUBLIC_IP=1`)은 로그에 있는 인터페이스 주소를 읽습니다. 변환기는 클라우드 메타데이터를 조회하지 않습니다.
 - 변환기는 `/var/log/osquery/osqueryd.snapshots.log`를 읽으며, `OSQUERY_SNAPSHOT_LOG`나 `--input`으로 다른 파일을 지정할 수 있습니다. 전송 싱크는 `hx_api_key`라는 이름의 systemd 자격증명에서도 키를 읽습니다.
+
+RPM purl의 `upstream`은 1.2.0 팩부터 기록합니다. 변환기를 바꿀 때 팩 파일도 함께 교체해 주세요. 이전 팩으로 만든 로그는 `upstream` 없이 변환됩니다.
 
 팩의 `version` 필드에 따라 osquery 5.0.0 이상이 필요합니다. 시험에서 osquery 4.9는 오류 메시지 없이 팩을 건너뛰었습니다. 각 쿼리는 실행 주기가 처음 지난 시점에 실행됩니다. 주기는 포트, 인터페이스 주소, 방화벽, 보안 에이전트가 10분, 플랫폼 정보가 1시간, 운영체제 버전, 커널, 시스템 정보, 패키지가 24시간입니다. 따라서 모든 항목이 담긴 로그는 osqueryd를 시작하고 24시간이 지나야 생깁니다.
 
@@ -171,15 +192,14 @@ osquery 5.0.0 이상을 이미 운영하는 호스트라면 `osquery.conf`의 `p
 
 Linux 수집기의 종료 코드는 다음과 같습니다.
 
-- `0`: OBOM 기록 완료, 전송을 요청한 경우 전송 완료
-- `0`(경고 출력): 키는 있으나 주소가 없거나 `openssl` 또는 `curl`이 설치되지 않아 전송 생략
-- `1`(로컬 파일 유지): `HX_API_KEY_FILE`을 읽을 수 없거나 비어 있음, 일반 파일이 아님, root나 현재 사용자가 아닌 사용자가 소유함, 그룹이나 다른 사용자에게 쓰기 권한이 있음, 주소가 `https://`가 아님, OpenSSL이나 curl이 전송에 필요한 버전보다 낮음, 암호화 실패, 서버 응답이 200이나 201이 아님, 결과에 호스트 이름과 기기 지문, 자산 ID가 모두 없음
+- `0`: OBOM 기록 완료, 전송 설정이 하나라도 있으면 전송까지 완료
+- `1`(로컬 파일 유지): 키와 주소 중 하나만 지정함, `openssl` 또는 `curl`이 설치되지 않음(이 두 경우는 1.2.0 이전에 `0`), `HX_API_KEY_FILE`을 읽을 수 없거나 비어 있음, 일반 파일이 아님, root나 현재 사용자가 아닌 사용자가 소유함, 그룹이나 다른 사용자에게 쓰기 권한이 있음, 주소가 `https://`가 아님, OpenSSL이나 curl이 전송에 필요한 버전보다 낮음, 암호화 실패, 서버 응답이 200이나 201이 아님, 결과에 호스트 이름과 기기 지문, 자산 ID가 모두 없음
 
 변환기의 `--sink hexamind`는 키 파일이 같은 확인을 통과하지 못하면 오류로 중단하고 아무것도 전송하지 않습니다.
 
-Windows 수집기를 파일로 실행했을 때 종료 코드는 다음 경우에 `1`이고, 그 외에는 `0`입니다. 주소가 전송에 사용할 수 없는 값일 때, .NET이 전송에 필요한 버전보다 낮을 때, 전송에 실패했을 때, 결과에 호스트 이름과 기기 지문, 자산 ID가 모두 없을 때입니다. 키 파일을 읽을 수 없으면 경고를 출력하고 결과를 로컬에 저장하며, 종료 코드는 `0`입니다.
+Windows 수집기를 파일로 실행했을 때 종료 코드는 다음 경우에 `1`이고, 그 외에는 `0`입니다. 키와 주소 중 하나만 지정했거나 키 파일을 읽을 수 없을 때(1.2.0 이전에는 `0`), 주소가 전송에 사용할 수 없는 값일 때, .NET이 전송에 필요한 버전보다 낮을 때, 전송에 실패했을 때, 결과에 호스트 이름과 기기 지문, 자산 ID가 모두 없을 때, 산출물 파일을 저장하지 못했을 때입니다. `-SkipSend`를 지정하면 전송 설정을 사용하지 않습니다. 산출물 파일을 저장하지 못한 경우를 제외하면 결과는 로컬에 남습니다.
 
-산출물 파일은 Linux에서 수집기를 실행한 사용자만 읽을 수 있습니다(권한 600). `sudo`로 실행하면 그 사용자는 root입니다. 수집기가 파일 소유자를 사용자 계정으로 바꾸는 `chown` 명령을 안내하며, `sudo bash rsbom_builder.sh -o - > cdx.json`으로 실행하면 사용자 계정 소유의 파일로 저장됩니다. Windows에서는 로컬 드라이브일 때 현재 사용자, Administrators, SYSTEM만 접근할 수 있고, UNC·네트워크 경로에서는 그 폴더의 접근 제어를 따릅니다.
+산출물 파일은 Linux에서 수집기를 실행한 사용자만 읽을 수 있습니다(권한 600). `sudo`로 실행하면 그 사용자는 root입니다. 수집기가 파일 소유자를 사용자 계정으로 바꾸는 `chown` 명령을 안내하며, `sudo bash rsbom_builder.sh -o - > opsbom.cdx.json`으로 실행하면 사용자 계정 소유의 파일로 저장됩니다. Windows에서는 로컬 드라이브일 때 현재 사용자, Administrators, SYSTEM만 접근할 수 있고, UNC·네트워크 경로에서는 그 폴더의 접근 제어를 따르고 기존 파일의 내용을 덮어씁니다. 그 외에는 산출물 경로에 있던 파일을 새 파일로 교체합니다. Windows에서 다른 프로그램이 그 파일을 삭제할 수 없는 상태로 열고 있으면 종료 코드 `1`로 끝납니다.
 
 ## 여러 호스트에서 실행
 

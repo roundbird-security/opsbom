@@ -34,6 +34,13 @@ umask 022; : > "$W/pre.json"; chmod 644 "$W/pre.json"
 OUTPUT_FILE="$W/pre.json" bash "$BUILDER" 2>"$W/a.err"; rc=$?
 ok "plain run exits 0" "0" "$rc"
 ok "output replaces a 0644 file and is mode 600" "600" "$(stat -c %a "$W/pre.json")"
+ok "the root component is a platform" "platform" "$(jq -r '.metadata.component.type' "$W/pre.json")"
+# Scanners read the OS family from the name of the OS component; the os-release NAME is kept beside it
+want_os="$(. /etc/os-release; case "$ID" in rhel) echo redhat ;; ol) echo oracle ;; ubuntu|debian|alpine|rocky) echo "$ID" ;; *) echo "$NAME" ;; esac; echo "$NAME")"
+ok "the OS component has the scanner identifier, os.name the os-release NAME" "$want_os" "$(jq -r '.components[] | select(.type == "operating-system") | .name, (([.properties[] | select(.name == "hexamind:obom:os.name") | .value] | first) // .name)' "$W/pre.json")"
+ok "every dpkg and apk package names its source package and version, no other package does" "0 0" "$(jq -r 'def src: [.properties[] | select(.name == "aquasecurity:trivy:SrcName" or .name == "aquasecurity:trivy:SrcVersion")] | length;
+  def os: any(.properties[]?; .name == "hexamind:obom:manager" and (.value == "dpkg" or .value == "apk"));
+  "\([.components[] | select(os) | select(src != 2)] | length) \([.components[] | select(os | not) | select((.properties // []) != []) | select(src != 0)] | length)"' "$W/pre.json")"
 ok "document is CycloneDX 1.7" "CycloneDX 1.7" "$(jq -r '.bomFormat + " " + .specVersion' "$W/pre.json")"
 ok "three services, one per protocol and port" "svc:tcp:22 svc:tcp:5432 svc:udp:68" "$(jq -r '[.services[]."bom-ref"] | sort | join(" ")' "$W/pre.json")"
 ok "no empty property values" "0" "$(jq '[.. | objects | select(has("name") and has("value") and .value == "")] | length' "$W/pre.json")"
@@ -43,8 +50,32 @@ ok "no temp directory left" "0" "$(ls -d "${TMPDIR:-/tmp}"/rsbomcdx.* 2>/dev/nul
 
 rm -f /tmp/e2e.child_env
 HX_API_KEY=e2e-key OUTPUT_FILE="$W/b.json" bash "$BUILDER" 2>"$W/b.err"; rc=$?
-ok "key without endpoint: exit 0, file kept" "0 yes" "$rc $([ -f "$W/b.json" ] && echo yes || echo no)"
+ok "key without endpoint: exit 1, file kept" "1 yes" "$rc $([ -f "$W/b.json" ] && echo yes || echo no)"
 ok "key is not in the environment of child processes" "0" "$(cat /tmp/e2e.child_env 2>/dev/null || echo missing)"
+
+HX_ENDPOINT=https://192.0.2.1 OUTPUT_FILE="$W/b2.json" bash "$BUILDER" 2>"$W/b2.err"; rc=$?
+ok "endpoint without key: exit 1, file kept, message" "1 yes 1" "$rc $([ -f "$W/b2.json" ] && echo yes || echo no) $(grep -c 'no collection key' "$W/b2.err")"
+
+mkdir "$W/def"; cd "$W/def" || exit 2
+bash "$BUILDER" >/dev/null 2>&1; rc=$?
+ok "default output name" "0 opsbom.cdx.json" "$rc $(ls -A "$W/def" | tr '\n' ' ' | sed 's/ $//')"
+cd "$W" || exit 2
+
+# A tool that the upload needs is missing: a copy of the collector whose PATH is a directory of links
+# without that tool; the other of the two tools is a stub, so the missing one decides the result
+for miss in openssl curl; do
+  mkdir "$W/bin-$miss"
+  for d in /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /sbin /bin; do
+    ln -s "$d"/* "$W/bin-$miss/" 2>/dev/null
+  done
+  for o in openssl curl; do
+    rm -f "$W/bin-$miss/$o"
+    [ "$o" = "$miss" ] || { printf '#!/bin/sh\nexit 0\n' > "$W/bin-$miss/$o"; chmod 755 "$W/bin-$miss/$o"; }
+  done
+  sed "s|^export PATH=.*|export PATH=\"$W/bin-$miss\"|" "$BUILDER" > "$W/no-$miss.sh"
+  HX_API_KEY=e2e-key HX_ENDPOINT=https://192.0.2.1 bash "$W/no-$miss.sh" -o "$W/no-$miss.json" 2>"$W/no-$miss.err"; rc=$?
+  ok "$miss missing: exit 1, file kept, message" "1 yes 1" "$rc $([ -f "$W/no-$miss.json" ] && echo yes || echo no) $(grep -c "not uploaded: $miss not found" "$W/no-$miss.err")"
+done
 
 HX_API_KEY=e2e-key HX_ENDPOINT=http://192.0.2.1 OUTPUT_FILE="$W/c.json" bash "$BUILDER" 2>"$W/c.err"; rc=$?
 ok "http:// endpoint off loopback: exit 1, file kept, refusal message" "1 yes 1" "$rc $([ -f "$W/c.json" ] && echo yes || echo no) $(grep -c 'must start with https://' "$W/c.err")"
@@ -106,7 +137,7 @@ C
   echo keep > "$W/so/-"; cd "$W/so" || exit 2
   rm -f /tmp/e2e.upload.b64
   HX_API_KEY=e2e-key HX_ENDPOINT=https://192.0.2.1 bash "$BUILDER" -o - > "$W/su.out" 2>"$W/su.err"; rc=$?
-  ok "-o - with an upload: exit 0, uploaded document equals stdout, a file named - is left alone" "0 same keep 1" "$rc $(dec | cmp -s - "$W/su.out" && echo same || echo differ) $(cat "$W/so/-") $(ls -A "$W/so" | wc -l | tr -d ' ')"
+  ok "-o - with an upload: exit 0, uploaded document equals stdout, a file named - is left alone" "0 same keep 1" "$rc $([ "$(dec | sha256sum)" = "$(sha256sum < "$W/su.out")" ] && echo same || echo differ) $(cat "$W/so/-") $(ls -A "$W/so" | wc -l | tr -d ' ')"
   cd "$W" || exit 2
   rm -f /usr/local/sbin/curl /tmp/e2e.upload.b64
 else

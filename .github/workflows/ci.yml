@@ -62,6 +62,11 @@ jobs:
       - name: collector and converter fixtures
         run: bash tests/run.sh
 
+      - name: collector end to end in a container
+        run: |
+          docker run --rm -v "$PWD:/src:ro" ubuntu@sha256:2e863c44b718727c860746568e1d54afd13b2fa71b160f5cd9058fc436217b30 sh -c \
+            'apt-get update -qq && apt-get install -y -qq jq openssl >/dev/null && bash /src/tests/e2e.sh'
+
       - name: Windows collector allowance logic (stubbed cmdlets)
         run: bash tests/ps1/run.sh
 
@@ -109,3 +114,28 @@ jobs:
 
       - name: posture wording sweep
         run: python3 posture/tests/wording_sweep.py
+
+  # Behaviour that exists only on Windows: file and directory owners, access rules, process exit codes
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: collector output file and exit codes (Windows PowerShell 5.1)
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\ps1\windows.ps1
+
+      - name: collector output file and exit codes (PowerShell 7)
+        shell: cmd
+        run: pwsh -NoProfile -File tests\ps1\windows.ps1
+
+      - name: posture output directory (Windows PowerShell 5.1)
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File posture\tests\win\outdir.ps1
+
+      - name: posture output directory (PowerShell 7)
+        shell: cmd
+        run: pwsh -NoProfile -File posture\tests\win\outdir.ps1

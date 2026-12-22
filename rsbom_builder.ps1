@@ -5,12 +5,12 @@
 # this host: OS, installed software, hardware, listening ports with bind scope and inbound
 # allowance, and firewall and security agent state. Runs once and exits.
 #
-# Requires Windows PowerShell 5.1 or later; the upload also needs .NET Framework 4.7.2 or later.
+# Requires Windows PowerShell 5.1 or PowerShell 7.0 or later; the upload also needs .NET Framework 4.7.2 or later.
 # The lines from "# Usage:" up to the first line that is not a comment are the -Help text;
 # README.md and docs/reference.md list the same options.
 #
 # Usage: .\rsbom_builder.ps1 [options]        (run from an elevated console for complete results)
-#   -OutputFile PATH   output path (default: obom_windows.json)
+#   -OutputFile PATH   output path (default: opsbom.cdx.json)
 #   -EnvName NAME      name recorded for this host (default: the computer name) env ENV_NAME
 #   -AssetId ID        asset ID: [A-Za-z0-9._-], up to 64 chars              env ASSET_ID
 #   -NoHostname        do not record the computer name                       env HX_NO_HOSTNAME=1
@@ -43,9 +43,9 @@
 #   Pass the key as $env:HX_API_KEY: -ApiKey puts it on the command line, where process auditing
 #   (event 4688, Sysmon) records it.
 #
-# Output: one UTF-8 JSON file without BOM, overwritten on every run. On a local drive its access is
-# limited to the current user, Administrators and SYSTEM (a warning is printed when that fails); on a
-# network path the share's access control applies. Without an upload target the only network request
+# Output: one UTF-8 JSON file without BOM; an existing file is replaced (on a network path, overwritten). On a local drive the new file is
+# created with access for the current user, Administrators and SYSTEM only (a warning is printed on a
+# file system without access rules); on a network path the share's access control applies. Without an upload target the only network request
 # is the opt-in cloud metadata query of -CollectPublicIp.
 #
 # Always recorded: OS name and version, installed software, listening ports with a bind scope
@@ -54,9 +54,10 @@
 # receiver could not tell two hosts apart.
 #
 # Exit codes of a run from a file (a run pasted into a console or piped in returns without one):
-#   0  OBOM written, and uploaded when both a key and an address were given; also -Help and -Version
-#   1  PowerShell older than 5.1, upload address not allowed, .NET too old for the upload, upload
-#      failed, result with nothing that identifies the host, or an error that stopped the run
+#   0  OBOM written and, when any upload setting is present, uploaded; also -SkipSend, -Help and -Version
+#   1  PowerShell older than 5.1; output file not written; an upload setting is present but nothing was
+#      sent (address or key missing, key file not readable or empty, address not allowed, .NET too old,
+#      upload failed, or nothing that identifies the host); or an error that stopped the run
 #   2  invalid on/off variable, asset ID or asset importance (checked before anything is collected)
 #
 # Keep this file ASCII: Windows PowerShell 5.1 reads a script without a BOM in the system ANSI code page.
@@ -64,7 +65,7 @@
 param(
     [string]$ApiKey     = $env:HX_API_KEY,
     [string]$Endpoint   = '',
-    [string]$OutputFile = 'obom_windows.json',
+    [string]$OutputFile = 'opsbom.cdx.json',
     [string]$AssetId    = $env:ASSET_ID,
     [string]$EnvName    = $env:ENV_NAME,
     [string]$AssetImportance = $env:HX_ASSET_IMPORTANCE,
@@ -78,7 +79,7 @@ param(
     [switch]$Help,
     [switch]$Version
 )
-$RSBOM_BUILDER_VERSION = '1.1.0'
+$RSBOM_BUILDER_VERSION = '1.2.0'
 
 # ---------------------------------------------------------------- options and early checks
 # -Version and -Help: print and leave before anything is checked or collected. The help text is read
@@ -178,8 +179,8 @@ try {
 if ($isWow64) { Write-Warn "32-bit PowerShell on 64-bit Windows: the 64-bit registry view is read, and firewall rule matching by program is limited" }
 if (-not $isElevated) { Write-Warn "not elevated: Store apps are listed for the current user only; software of other users and firewall data may be incomplete" }
 
-# Key from HX_API_KEY_FILE when no key is given. The file's access control is not checked here; an
-# unreadable or empty file leaves the run local-only with exit code 0.
+# Key from HX_API_KEY_FILE when no key is given. The file's access control is not checked here. With an
+# unreadable or empty file the OBOM is still written; the run then ends with exit code 1.
 if (-not $ApiKey -and $env:HX_API_KEY_FILE) {
     try { if (Test-Path -LiteralPath $env:HX_API_KEY_FILE -PathType Leaf) { $ApiKey = ([System.IO.File]::ReadAllText($env:HX_API_KEY_FILE)).Trim() } } catch { $ApiKey = '' }
     if (-not $ApiKey) { Write-Warn "HX_API_KEY_FILE is not readable or is empty; not uploaded" }
@@ -1376,7 +1377,7 @@ $hostName = if ($EnvName -and $EnvName.Trim()) { $EnvName.Trim() }
     else { [System.Environment]::MachineName }
 
 $hostComponent = [ordered]@{
-    type        = 'device'
+    type        = 'platform'
     'bom-ref'   = 'host'
     name        = $hostName
     description = "Runtime environment snapshot generated at $timestamp"
@@ -1464,37 +1465,60 @@ $absOut = if ([System.IO.Path]::IsPathRooted($OutputFile)) {
 } else {
     [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $OutputFile))
 }
-# Output file access on a local drive: the file is created empty, its ACL is replaced by one without
-# inherited entries that gives full control to the current user, Administrators (S-1-5-32-544) and
-# SYSTEM (S-1-5-18), and only then is the OBOM written. On a UNC path or network drive, or when the
-# drive type cannot be read, the ACL is not set and a warning is printed.
+# On a local drive the OBOM is written to a new file beside the output path. That file is created with an
+# ACL without inherited entries that gives full control to the current user, Administrators
+# (S-1-5-32-544) and SYSTEM (S-1-5-18), and then takes the output path. An existing file or link there is
+# removed, never written to: another user could own it or hold it open. A failure stops the run (exit 1).
+# On a UNC path or network drive, or when the drive type cannot be read, the output path is written
+# directly, no ACL is set and a warning is printed.
 $outRemote = $absOut.StartsWith('\\')
 if (-not $outRemote) {
     try { $outRemote = ((New-Object System.IO.DriveInfo([System.IO.Path]::GetPathRoot($absOut))).DriveType -eq [System.IO.DriveType]::Network) } catch { $outRemote = $true }
 }
-$outAclApplied = $false
-if (-not $outRemote) { try {
-    [System.IO.File]::WriteAllText($absOut, '', $utf8NoBom)
-    $outAcl = New-Object System.Security.AccessControl.FileSecurity
-    $outAcl.SetAccessRuleProtection($true, $false)
-    foreach ($aclSid in @([System.Security.Principal.WindowsIdentity]::GetCurrent().User,
-                          (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')),
-                          (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')))) {
-        $outAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($aclSid, 'FullControl', 'Allow')))
-    }
-    Set-Acl -LiteralPath $absOut -AclObject $outAcl -ErrorAction Stop
-    $outAclApplied = $true
-} catch { Write-Warn "access to the output file not restricted: $($_.Exception.Message)" } }
-if ($outRemote) { Write-Warn "output is on a network path: access is not restricted by this script" }
-# A write that fails after the ACL was set is retried once on a new file, without the restricted ACL and
-# with a warning. Any other write failure stops the run.
+$outStage = ''
+$outStream = $null
+$outError = ''
 try {
-    [System.IO.File]::WriteAllText($absOut, $rsbomJson, $utf8NoBom)
+    if ($outRemote) {
+        Write-Warn "output is on a network path: access is not restricted by this script"
+        [System.IO.File]::WriteAllText($absOut, $rsbomJson, $utf8NoBom)
+    } else {
+        $outAcl = New-Object System.Security.AccessControl.FileSecurity
+        $outAcl.SetAccessRuleProtection($true, $false)
+        foreach ($aclSid in @([System.Security.Principal.WindowsIdentity]::GetCurrent().User,
+                              (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')),
+                              (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')))) {
+            $outAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($aclSid, 'FullControl', 'Allow')))
+        }
+        $outStage = Join-Path ([System.IO.Path]::GetDirectoryName($absOut)) ('.opsbom-' + [System.Guid]::NewGuid().ToString('N') + '.tmp')
+        $outRights = [System.Security.AccessControl.FileSystemRights]::Write
+        # .NET Framework takes the ACL in the FileStream constructor, .NET (PowerShell 7) in an extension method
+        if ($PSVersionTable.PSVersion.Major -ge 6) {
+            $outStream = [System.IO.FileSystemAclExtensions]::Create((New-Object System.IO.FileInfo($outStage)), [System.IO.FileMode]::CreateNew, $outRights, [System.IO.FileShare]::None, 4096, [System.IO.FileOptions]::None, $outAcl)
+        } else {
+            $outStream = New-Object System.IO.FileStream($outStage, [System.IO.FileMode]::CreateNew, $outRights, [System.IO.FileShare]::None, 4096, [System.IO.FileOptions]::None, $outAcl)
+        }
+        $outBytes = $utf8NoBom.GetBytes($rsbomJson)
+        $outStream.Write($outBytes, 0, $outBytes.Length)
+        $outStream.Dispose()
+        # A file system without ACLs (FAT, exFAT) ignores the one given at creation
+        $outProtected = $false
+        try { $outProtected = (Get-Acl -LiteralPath $outStage).AreAccessRulesProtected } catch { $outProtected = $false }
+        if (-not $outProtected) { Write-Warn "access to the output file not restricted: the file system does not keep access rules" }
+        [System.IO.File]::Delete($absOut)
+        [System.IO.File]::Move($outStage, $absOut)
+    }
 } catch {
-    if (-not $outAclApplied) { throw }
-    Write-Warn "output file rewritten without restricted access: $($_.Exception.Message)"
-    Remove-Item -LiteralPath $absOut -Force -ErrorAction SilentlyContinue
-    [System.IO.File]::WriteAllText($absOut, $rsbomJson, $utf8NoBom)
+    $outError = $_.Exception.Message
+    if ($null -ne $outStream) { $outStream.Dispose() }
+    if ($outStage) { Remove-Item -LiteralPath $outStage -Force -ErrorAction SilentlyContinue }
+}
+if ($outError) {
+    Write-Err "cannot write ${OutputFile}: $outError"
+    Clear-UploadSecret
+    Stop-Collector 1
+    . $hxRestoreCaller
+    return
 }
 Write-Log ("open-ports=" + $(if ($null -eq $openPorts) { "not-measured" } else { $openPorts.Count }) + ", system-components=" + $(if ($null -eq $systemComponents) { "not-measured" } else { $systemComponents.Count }))
 Write-Host "[+] CycloneDX 1.7 OBOM written to $OutputFile" -ForegroundColor Green
@@ -1510,13 +1534,17 @@ if (-not $SkipSend -and $ApiKey -and $Endpoint -and $hostName -eq 'unnamed-host'
     return
 }
 if ($SkipSend -or -not $ApiKey -or -not $Endpoint) {
-    if (-not $ApiKey) {
+    # Any upload setting without the other half is an upload that was asked for and not made (exit 1)
+    $uploadAsked = (-not $SkipSend) -and ($ApiKey -or $Endpoint -or $env:HX_API_KEY_FILE)
+    if ($uploadAsked) {
+        $uploadMissing = if (-not $ApiKey) { 'no collection key (HX_API_KEY or HX_API_KEY_FILE)' } else { 'HX_ENDPOINT is not set' }
+        Write-Warn "not uploaded: $uploadMissing; OBOM saved to $OutputFile"
+    } elseif (-not $ApiKey) {
         Write-Log "HX_API_KEY not set; OBOM saved to the file only"
         Write-Log "to upload: `$env:HX_API_KEY = 'hx_env_xxxx'; `$env:HX_ENDPOINT = 'https://<server>'; .\rsbom_builder.ps1"
-    } elseif (-not $Endpoint -and -not $SkipSend) {
-        Write-Log "HX_ENDPOINT not set; OBOM saved to the file only"
     }
     Clear-UploadSecret
+    if ($uploadAsked) { Stop-Collector 1 }
     . $hxRestoreCaller
     return
 }

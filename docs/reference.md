@@ -13,7 +13,7 @@ option stops the run before anything is collected.
 
 | Purpose | Linux option | Windows option | Environment variable | Default |
 |---|---|---|---|---|
-| Output path | `-o`, `--output` | `-OutputFile` | `OUTPUT_FILE` (Linux) | `cdx.json`, `obom_windows.json` |
+| Output path | `-o`, `--output` | `-OutputFile` | `OUTPUT_FILE` (Linux) | `opsbom.cdx.json` |
 | Name recorded for the host | `--env-name` | `-EnvName` | `ENV_NAME` | host name |
 | Asset ID, `[A-Za-z0-9._-]`, up to 64 characters | `--asset-id` | `-AssetId` | `ASSET_ID` | none |
 | Leave the host name out | `--no-hostname` | `-NoHostname` | `HX_NO_HOSTNAME=1` | recorded |
@@ -156,7 +156,7 @@ real installation; the other names have not.
 
 ## Output format
 
-Standard CycloneDX fields carry the host (`metadata.component`, type `device`), packages and
+Standard CycloneDX fields carry the host (`metadata.component`, type `platform`; `device` before 1.2.0), packages and
 hardware (`components`; the CPU as `device`, system firmware as `firmware`) and listening ports (`services`). Collector-specific values are properties in
 the `hexamind:obom:` namespace, named after [Hexamind Platform](#upload-to-hexamind-platform).
 Host values are `true`, `false` or `unknown`.
@@ -173,7 +173,7 @@ holds no packages, and that means "not measured", not "nothing installed".
   "metadata": {
     "lifecycles": [{ "phase": "operations" }],
     "component": {
-      "type": "device",
+      "type": "platform",
       "name": "web-01",
       "properties": [
         { "name": "hexamind:obom:network.firewallEnabled", "value": "true" },
@@ -207,17 +207,47 @@ these tools may behave differently.
 - The same held for Rocky Linux 9 and AlmaLinux 9 output (1188 and 768 matches, against 1173 and
   753 for a direct scan of the image; the collector's output also lists the `jq` package installed
   for the run). RPM purls carry the os-release ID as namespace, `distro=<ID>-<VERSION_ID>`,
-  `epoch` and `upstream=<source RPM>`. The osquery converter's RPM purls have no `upstream`.
-- Trivy 0.77.0 did not accept the documents: it does not support a metadata component of type
-  `device`.
-- osv-scanner 2.7.1 read the documents only under a file name ending in `.cdx.json`; it matched
-  Debian, Ubuntu, Alpine, PyPI, npm and RubyGems packages and skipped the RPM packages.
+  `epoch` and `upstream=<source RPM>`.
+- osv-scanner 2.7.1 read the documents only under a file name ending in `.cdx.json`, as the default
+  name does since 1.2.0; it matched Debian, Ubuntu, Alpine, PyPI, npm and RubyGems packages and
+  skipped the RPM packages.
+
+Observed on 2026-12-22 with version 1.2.0, on older images of eight distributions. Each image was
+scanned directly, and the OBOM collected in it was scanned by the same scanner with the same
+database. `tests/scanners.sh` repeats the comparison.
+
+| Image | Trivy 0.77.0: image, OBOM | grype 0.119.0: image, of these in the OBOM scan |
+|---|---|---|
+| Ubuntu 24.04 | 319, 319 | 347, 340 |
+| Debian 12 | 372, 372 | 351, 347 |
+| Alpine 3.18 | 38, 38 | 53, 51 with `--add-cpes-if-none` |
+| Rocky Linux 9 | 690, 690 | 1287, 1287 |
+| RHEL 9 (UBI) | 1231, 1231 | 1248, 1248 |
+| Oracle Linux 9 | 2, 2 | 23, 23 |
+| AlmaLinux 9 | 659, 0 | 1289, 1289 |
+| Amazon Linux 2023 | 593, 0 | 244, 244 |
+
+- Trivy requires the package URL namespace to be its own name of the distribution. For AlmaLinux
+  and Amazon Linux it is not, so Trivy reports no OS package findings there, even when there are
+  some. Distributions outside the table were not measured. Use grype for all of these.
+- grype matches some Alpine packages only by CPE. The collector records none, so add
+  `--add-cpes-if-none`.
+- For the six distributions that Trivy reads, the OS component is named by Trivy's identifier
+  (`ubuntu`, `debian`, `alpine`, `rocky`, `redhat`, `oracle`), and the property
+  `hexamind:obom:os.name` holds the name from os-release. Other systems keep the os-release name in
+  `name` and have no such property.
+- apk purls carry `upstream=<origin>` since version 1.2.0 when the origin package has another name, so
+  a tool that identifies components by purl sees those packages as new.
+- dpkg and apk packages carry their source package in the properties `aquasecurity:trivy:SrcName`
+  and `aquasecurity:trivy:SrcVersion`, which Trivy needs for them.
+- Windows output is not useful to these scanners: Trivy and grype read a Windows Server 2022 document
+  without an error and found nothing, because neither identifies the OS or its programs from it.
 
 ## osquery
 
 On hosts that already run osquery 5.0.0 or later, register `obom/osquery-obom.pack.conf` under
 `packs` in `osquery.conf`, then turn the snapshot log into an OBOM with
-`bash obom/obom-convert.sh --output obom.json` (see `--help`). `--output` (or `-o`) writes a file;
+`bash obom/obom-convert.sh --output host01.cdx.json` (see `--help`). `--output` (or `-o`) writes a file;
 without it the document goes to standard output. The converter takes
 `--env-name`, `--asset-id`, `--no-hostname`, `--no-fingerprint` and `--no-hardware` with the same
 meaning and the same three `HX_NO_` variables, and its upload sink applies the same rule about a
@@ -241,6 +271,9 @@ same structure as the collector's but holds less:
 - The converter reads `/var/log/osquery/osqueryd.snapshots.log`, or the file in
   `OSQUERY_SNAPSHOT_LOG` or `--input`. Its upload sink also reads the key from a systemd credential
   named `hx_api_key`.
+
+RPM purls carry `upstream` since version 1.2.0 of the pack. Replace the pack file together with the
+converter; a log written by an earlier pack converts without it.
 
 The pack's `version` field requires osquery 5.0.0; osquery 4.9 skipped the pack without an error
 message in a test. Each query first runs when its interval has elapsed: 10 minutes for ports,
@@ -277,10 +310,9 @@ it is exposed.
 
 Exit codes of the Linux collector:
 
-- `0`: the OBOM was written and, if an upload was asked for, uploaded.
-- `0` with a warning: the key is set but the address is not, or `openssl` or `curl` is not
-  installed. The upload is skipped.
-- `1`, local file kept: `HX_API_KEY_FILE` is not readable, empty, not a regular file, owned by a
+- `0`: the OBOM was written and, if any upload setting is present, uploaded.
+- `1`, local file kept: only one of the key and the address is set; `openssl` or `curl` is not
+  installed (before 1.2.0 these cases ended with `0`); `HX_API_KEY_FILE` is not readable, empty, not a regular file, owned by a
   user other than root or the current user, or writable by group or others; the address is not
   `https://`; OpenSSL or curl is older than the upload needs; encryption fails; the server does
   not answer 200 or 201; or the result has no host name, no fingerprint and no asset ID.
@@ -288,16 +320,20 @@ Exit codes of the Linux collector:
 The converter's `--sink hexamind` stops with an error and uploads nothing when the key file fails
 the same checks.
 
-Exit codes of the Windows collector, when it is run from a file: `1` when the address is not
-valid for upload, .NET is too old for the upload, the upload fails, or the result has no host
-name, no fingerprint and no asset ID. `0` otherwise. A key file that cannot be read gives a
-warning and exit code `0`, and the result is saved locally.
+Exit codes of the Windows collector, when it is run from a file: `1` when only one of the key and
+the address is set or the key file cannot be read (before 1.2.0 these cases ended with `0`), when
+the address is not valid for upload, .NET is too old for the upload, the upload fails, the result
+has no host name, no fingerprint and no asset ID, or the output file cannot be written. With
+`-SkipSend` the upload settings are ignored. Unless the output file cannot be written, the result
+is saved locally.
 
 The output file is readable only by the user who ran the collector on Linux (mode 600). Run
 through `sudo`, that user is root. The collector then prints the `chown` command that gives the
-file to your account. `sudo bash rsbom_builder.sh -o - > cdx.json` writes it as your own file. On
+file to your account. `sudo bash rsbom_builder.sh -o - > opsbom.cdx.json` writes it as your own file. On
 Windows it is restricted to the current user, Administrators and SYSTEM on local drives; on a UNC
-or network path the folder's access control applies.
+or network path the folder's access control applies and an existing file is overwritten in place.
+Otherwise an existing file at the output path is replaced by a new one. On Windows the run ends with `1` when another program keeps that file
+open in a way that prevents its removal.
 
 ## Running on many hosts
 

@@ -12,7 +12,7 @@
   <img alt="CycloneDX 1.7" src="https://img.shields.io/badge/CycloneDX-1.7-0969da">
   <img alt="Linux and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-24292f">
   <img alt="No telemetry" src="https://img.shields.io/badge/telemetry-none-1a7f37">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-0969da">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.2.0-0969da">
 </p>
 
 <p align="center">
@@ -73,10 +73,10 @@ curl -fsSLO $BASE/rsbom-dist-pubkey.pem
   && sudo bash rsbom_builder.sh
 ```
 
-The result is `cdx.json`, owned by root when run through `sudo`. Without root, firewall values are mostly `unknown`
+The result is `opsbom.cdx.json` (`cdx.json` before 1.2.0), owned by root when run through `sudo`. Without root, firewall values are mostly `unknown`
 ([details](docs/reference.md#privileges-on-linux)). The Linux collector needs jq (on CentOS 7, only from EPEL).
 
-**Windows** (PowerShell 5.1 or later, elevated console). The script runs only if its SHA-256 hash
+**Windows** (Windows PowerShell 5.1 or PowerShell 7, elevated console). The script runs only if its SHA-256 hash
 matches the `SHA256SUMS` of the same release.
 
 ```powershell
@@ -89,21 +89,21 @@ if ((Get-FileHash rsbom_builder.ps1 -Algorithm SHA256).Hash -eq $want) {
 } else { Write-Error 'SHA-256 mismatch: do not run this file' }
 ```
 
-The result is `obom_windows.json`. This checks the hash, not the signature. To verify the
+The result is `opsbom.cdx.json` (`obom_windows.json` before 1.2.0). This checks the hash, not the signature. To verify the
 signature, see [Verifying a release](#verifying-a-release).
 
 Read the result with `jq`:
 
 ```sh
 # Which OpenSSL packages are installed here, and which builds?
-jq -r '.components[] | select(.name | test("^(openssl|libssl)")) | .purl' cdx.json
+jq -r '.components[] | select(.name | test("^(openssl|libssl)")) | .purl' opsbom.cdx.json
 
 # Listening ports, bind scope and inbound allowance (the table in the image above)
 jq -r 'if .services == null then "ports=not-measured" else
   (["PORT", "PROCESS", "BIND", "INBOUND"], (.services[] | [(.["bom-ref"] | sub("^svc:"; "") | sub(":"; "/")),
   (if .name == "" then "-" else .name end),
   (.properties[] | select(.name == "hexamind:obom:bindScope") | .value),
-  (.properties[] | select(.name == "hexamind:obom:allowance") | .value)]) | @tsv) end' cdx.json | column -t
+  (.properties[] | select(.name == "hexamind:obom:allowance") | .value)]) | @tsv) end' opsbom.cdx.json | column -t
 ```
 
 The OpenSSL library has its own package name: `libssl3t64` on Ubuntu 24.04, `libssl3` on Alpine,
@@ -111,6 +111,20 @@ The OpenSSL library has its own package name: `libssl3t64` on Ubuntu 24.04, `lib
 Ubuntu); without it, leave out `| column -t` and the output is tab-separated. Process names appear
 only with `--ports-process`. `ports=not-measured` means that the listening ports could not be read,
 for example because neither `ss` nor `netstat` is installed.
+
+### Scan the result for vulnerabilities
+
+Vulnerability scanners read the Linux output of version 1.2.0 or later as it is, so a collected file can be scanned
+on another machine:
+
+```sh
+grype sbom:opsbom.cdx.json      # on Alpine, add --add-cpes-if-none
+trivy sbom opsbom.cdx.json      # Ubuntu, Debian, Alpine, Rocky Linux, RHEL and Oracle Linux
+```
+
+On container images of these six distributions, Trivy found in the OBOM everything it found in the image, and grype
+at least 96% of it. On AlmaLinux and Amazon Linux Trivy reports no OS package findings, even when there are
+some, and other distributions were not measured: use grype there. For Windows output both scanners report nothing. Counts, versions and limits: [Reading the output with other tools](docs/reference.md#reading-the-output-with-other-tools).
 
 The scripts were tested in containers and virtual machines, not on production, domain-joined or EDR-protected hosts ([Tested platforms](docs/reference.md#tested-platforms)).
 

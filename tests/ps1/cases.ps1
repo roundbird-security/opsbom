@@ -458,7 +458,7 @@ Test-Check 'piped run: restore gives back the caller preference and turns strict
 $hwTries = @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.TryStatementAst] -and $_.Body.Extent.Text -match 'HARDWARE\\DESCRIPTION\\System\\(CentralProcessor|BIOS)' })
 Test-Check 'hardware: both probes set hardware.measured and warn on failure' ($hwTries.Count -eq 2 -and @($hwTries | Where-Object { $_.Body.Extent.Text -match '\$hwProbed = \$true' -and $_.CatchClauses[0].Body.Extent.Text -match 'Write-Warn' }).Count -eq 2)
 Test-Check 'services: registry key of a service read with -LiteralPath' ([System.IO.File]::ReadAllText($Path) -match "Get-ItemProperty -LiteralPath \('HKLM:\\SYSTEM\\CurrentControlSet\\Services\\' \+ \`$svc\.Name\)")
-Test-Check 'output: network path warning present' ([System.IO.File]::ReadAllText($Path) -cmatch 'if \(\$outRemote\) \{ Write-Warn "output is on a network path: access is not restricted by this script" \}')
+Test-Check 'output: network path warning present' ([System.IO.File]::ReadAllText($Path) -cmatch 'if \(\$outRemote\) \{\s+Write-Warn "output is on a network path: access is not restricted by this script"\s')
 
 Write-Host "passed $($script:Total - $script:Failed) / $($script:Total)"
 if ($script:Failed -gt 0) { exit 1 }

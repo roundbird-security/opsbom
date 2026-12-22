@@ -9,7 +9,7 @@
 # or the public address check is set up.
 #
 # Usage: bash rsbom_builder.sh [options]        (run as root for complete firewall data)
-#   -o, --output FILE   output path (default: cdx.json; - for standard output) env OUTPUT_FILE
+#   -o, --output FILE   output path (default: opsbom.cdx.json; - for standard output) env OUTPUT_FILE
 #   --env-name NAME     name recorded for this host (default: the host name)   env ENV_NAME
 #   --asset-id ID       asset ID: [A-Za-z0-9._-], up to 64 chars               env ASSET_ID
 #   --no-hostname       do not record the host name                            env HX_NO_HOSTNAME=1
@@ -51,11 +51,11 @@
 # standard output when the document is written to a file.
 #
 # Exit codes:
-#   0  the OBOM was written and, when an upload was set up, sent; also when the upload is skipped
-#      with a warning because HX_ENDPOINT is not set or openssl or curl is not installed
-#   1  jq not found; the key file is rejected; the upload was set up but not sent (address not
-#      https://, OpenSSL or curl too old, encryption failed, server answer not 200 or 201, or no
-#      host name, no fingerprint and no asset ID). The written file is kept.
+#   0  the OBOM was written and, when any upload setting is present, sent
+#   1  jq not found; or an upload setting is present but nothing was sent (address or key missing,
+#      key file rejected, address not https://, openssl or curl missing or too old, encryption
+#      failed, server answer not 200 or 201, or no host name, no fingerprint and no asset ID).
+#      The written file is kept.
 #   2  usage error, before anything is collected
 #
 # Always recorded: OS name and version, kernel version, installed packages, listening ports with a
@@ -89,7 +89,7 @@ log()  { printf '[*] %s\n' "$*" >&2; }
 warn() { printf '[!] %s\n' "$*" >&2; }
 die()  { printf '[-] %s\n' "$*" >&2; exit 1; }
 
-OUTPUT_FILE="${OUTPUT_FILE:-cdx.json}"
+OUTPUT_FILE="${OUTPUT_FILE:-opsbom.cdx.json}"
 SPEC_VERSION="1.7"
 ENV_NAME="${ENV_NAME:-}"
 ENV_UPDATE_POLICY="${ENV_UPDATE_POLICY:-}"
@@ -101,7 +101,7 @@ HX_COLLECT_SERVICES="${HX_COLLECT_SERVICES:-0}"
 HX_NO_HOSTNAME="${HX_NO_HOSTNAME:-0}"
 HX_NO_FINGERPRINT="${HX_NO_FINGERPRINT:-0}"
 HX_NO_HARDWARE="${HX_NO_HARDWARE:-0}"
-RSBOM_BUILDER_VERSION="1.1.0"
+RSBOM_BUILDER_VERSION="1.2.0"
 
 # --- Command line ---
 # Help text: the header lines from "# Usage:" to "# More:". When the script is read from standard
@@ -298,6 +298,15 @@ PURL_DISTRO=""
 case "$OS_ID" in
   rhel|redhat|redhatenterpriseserver) [ "$OS_VERSION" = "unknown" ] || PURL_DISTRO="redhat-${OS_MAJOR}" ;;
   alpine) [ -z "$OS_MINOR" ] || PURL_DISTRO="alpine-${OS_MAJOR}.${OS_MINOR}" ;;
+esac
+# Name of the OS component: the identifier that Trivy selects its data by, for the distributions whose
+# identifier equals the purl namespace of their packages, which Trivy also requires (keep in step with
+# the converter; tests/scanners.sh compares the results); the os-release NAME for any other
+case "$OS_ID" in
+  ubuntu|debian|alpine|rocky) OS_SCAN_NAME="$OS_ID" ;;
+  rhel|redhat|redhatenterpriseserver) OS_SCAN_NAME="redhat" ;;
+  ol|oracle|oraclelinux)      OS_SCAN_NAME="oracle" ;;
+  *)                          OS_SCAN_NAME="$OS_NAME" ;;
 esac
 
 # --- Helpers ---
@@ -1196,26 +1205,30 @@ PKGS_PROBED=0
 PORTS_PROBED=0
 _APK_DB="/lib/apk/db/installed"
 
-# Prints one package as an NDJSON line: $1 name, $2 version, $3 manager, $4 purl
+# Prints one package as an NDJSON line: $1 name, $2 version, $3 manager, $4 purl, and for dpkg and apk
+# the source package: $5 name, $6 version (left out when either is empty)
 _pkg_line() {
-  printf '{"name":"%s","version":"%s","packageManager":"%s","purl":"%s"}\n' "$(json_escape "$1")" "$(json_escape "$2")" "$(json_escape "$3")" "$(json_escape "$4")"
+  local src=""
+  if [ -n "${5-}" ] && [ -n "${6-}" ]; then src=",\"srcName\":\"$(json_escape "$5")\",\"srcVersion\":\"$(json_escape "$6")\""; fi
+  printf '{"name":"%s","version":"%s","packageManager":"%s","purl":"%s"%s}\n' "$(json_escape "$1")" "$(json_escape "$2")" "$(json_escape "$3")" "$(json_escape "$4")" "$src"
 }
 
 # Installed packages into PKG_LINES: dpkg-query / rpm / apk database / pacman, plus pip / global npm /
 # gem listings. PKGS_PROBED=1 only when an OS package manager returned packages.
 collect_packages() {
   : > "$PKG_LINES"
-  local _out _n0 _pip name ver arch src epoch purl
+  local _out _n0 _pip name ver arch src srcver up epoch purl
 
   if has dpkg-query; then
-    if _out=$(dpkg-query -W -f='${db:Status-Abbrev}\t${Package}\t${Version}\t${Architecture}\t${source:Package}\n' 2>/dev/null); then
+    if _out=$(dpkg-query -W -f='${db:Status-Abbrev}\t${Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\n' 2>/dev/null); then
       _n0=$(wc -l < "$PKG_LINES")
-      # Status-Abbrev with "i" as its second letter: installed; the source package only when it differs
-      awk -F'\t' 'substr($1,2,1) == "i" {print $2" "$3" "$4" "($5 == $2 ? "" : $5)}' <<< "$_out" \
-        | while read -r name ver arch src; do
+      # Status-Abbrev with "i" as its second letter: installed; purl upstream only when the source name differs
+      awk -F'\t' 'substr($1,2,1) == "i" {print $2" "$3" "$4" "$5" "$6}' <<< "$_out" \
+        | while read -r name ver arch src srcver; do
             if [ -z "$name" ] || [ -z "$ver" ]; then continue; fi
-            purl=$(gen_purl dpkg "$name" "$ver" "$(_purl_q arch "$arch" distro "$PURL_DISTRO" upstream "$src")")
-            if [ -n "$purl" ]; then _pkg_line "$name" "$ver" dpkg "$purl" >> "$PKG_LINES"; fi
+            if [ "$src" = "$name" ]; then up=""; else up="$src"; fi
+            purl=$(gen_purl dpkg "$name" "$ver" "$(_purl_q arch "$arch" distro "$PURL_DISTRO" upstream "$up")")
+            if [ -n "$purl" ]; then _pkg_line "$name" "$ver" dpkg "$purl" "$src" "$srcver" >> "$PKG_LINES"; fi
           done
       if [ "$(wc -l < "$PKG_LINES")" -gt "$_n0" ]; then PKGS_PROBED=1; fi
     fi
@@ -1238,12 +1251,16 @@ collect_packages() {
 
   if [ -r "$_APK_DB" ]; then
     _n0=$(wc -l < "$PKG_LINES")
-    awk '/^P:/ {p = substr($0, 3)} /^V:/ {v = substr($0, 3)} /^A:/ {a = substr($0, 3)}
-         /^$/ {if (p != "") print p" "v" "a; p = v = a = ""} END {if (p != "") print p" "v" "a}' "$_APK_DB" \
-      | while read -r name ver arch; do
-          if [ -z "$name" ] || [ -z "$ver" ]; then continue; fi
-          purl=$(gen_purl apk "$name" "$ver" "$(_purl_q arch "$arch" distro "$PURL_DISTRO")")
-          if [ -n "$purl" ]; then _pkg_line "$name" "$ver" apk "$purl" >> "$PKG_LINES"; fi
+    # o: is the source (origin) package; it is built at the version of the package itself. "-" = no value
+    awk 'function row() {if (p != "" && v != "") print p" "v" "(a == "" ? "-" : a)" "(o == "" ? "-" : o); p = v = a = o = ""}
+         /^P:/ {p = substr($0, 3)} /^V:/ {v = substr($0, 3)} /^A:/ {a = substr($0, 3)} /^o:/ {o = substr($0, 3)}
+         /^$/ {row()} END {row()}' "$_APK_DB" \
+      | while read -r name ver arch src; do
+          if [ "$arch" = "-" ]; then arch=""; fi
+          if [ "$src" = "-" ]; then src=""; fi
+          if [ "$src" = "$name" ]; then up=""; else up="$src"; fi
+          purl=$(gen_purl apk "$name" "$ver" "$(_purl_q arch "$arch" distro "$PURL_DISTRO" upstream "$up")")
+          if [ -n "$purl" ]; then _pkg_line "$name" "$ver" apk "$purl" "$src" "$ver" >> "$PKG_LINES"; fi
         done
     if [ "$(wc -l < "$PKG_LINES")" -gt "$_n0" ]; then PKGS_PROBED=1; fi
   fi
@@ -1517,7 +1534,8 @@ log "firewall=$FIREWALL_ENABLED, publicIp=$( [ "$PUBLIC_IP_CHECKED" = true ] && 
 # Package name -> running units that it owns; marks dpkg and rpm components with runtime.running
 SVC_MAP=$("$JQ_BIN" -R -s -c 'split("\n") | map(select(length > 0) | split("\t") | select((.[2] // "") != ""))
   | reduce .[] as $r ({}; .[$r[2]] += [$r[0]])' "$SVC_LINES")
-# Package components: bucket "system" for package manager entries, "extra" for the other runtimes
+# Package components: bucket "system" for package manager entries, "extra" for the other runtimes.
+# The aquasecurity:trivy: properties name the source package; Trivy matches dpkg and apk packages by it.
 cat "$PKG_LINES" "$EXTRA_LINES" | sed '/^\s*$/d' \
 | "$JQ_BIN" -s -rc --argjson svc "$SVC_MAP" '
   map(select(type=="object"))
@@ -1529,7 +1547,8 @@ cat "$PKG_LINES" "$EXTRA_LINES" | sed '/^\s*$/d' \
         {name:"hexamind:obom:manager", value:(.packageManager|tostring)},
         {name:"hexamind:obom:bucket", value:(if (.packageManager|tostring|test("^(dpkg|apt|rpm|yum|dnf|apk|pip|npm|gem|pacman)$")) then "system" else "extra" end)}
       ] + (if (.packageManager|tostring|test("^(dpkg|rpm)$")) and ($svc[.name|tostring] // null) != null
-           then [ {name:"hexamind:obom:runtime.running", value:"true"} ] else [] end))
+           then [ {name:"hexamind:obom:runtime.running", value:"true"} ] else [] end)
+        + (if (.srcName // "") != "" then [ {name:"aquasecurity:trivy:SrcName", value:.srcName}, {name:"aquasecurity:trivy:SrcVersion", value:.srcVersion} ] else [] end))
     })
 ' > "$REST_COMPONENTS"
 
@@ -1579,12 +1598,14 @@ cat "$PORT_LINES" | sed '/^\s*$/d' \
   | unique_by(."bom-ref")
 ' > "$SERVICES_JSON"
 
-# OS component, first in the components list
-"$JQ_BIN" -n --arg n "$OS_NAME" --arg v "$OS_VERSION" --arg p "$OS_PURL" --arg c "$OS_CPE" --arg k "$KERNEL_VERSION" '
-{ "type":"operating-system", "name": $n, "version": $v, "purl": $p }
+# OS component, first in the components list. When its name is a scanner identifier, the os-release NAME
+# is kept in hexamind:obom:os.name; the bom-ref always follows the os-release NAME.
+"$JQ_BIN" -n --arg n "$OS_NAME" --arg s "$OS_SCAN_NAME" --arg v "$OS_VERSION" --arg p "$OS_PURL" --arg c "$OS_CPE" --arg k "$KERNEL_VERSION" '
+{ "type":"operating-system", "name": $s, "version": $v, "purl": $p }
 + (if $c == "" then {} else { "cpe": $c } end)
 + { "bom-ref": ("os:" + ($n|gsub(" "; "-")|ascii_downcase) + "@" + $v),
-    "properties": [ { "name":"hexamind:obom:kernelVersion", "value": $k } ] }' > "$OS_JSON"
+    "properties": ([ { "name":"hexamind:obom:kernelVersion", "value": $k } ]
+      + (if $s == $n then [] else [ { "name":"hexamind:obom:os.name", "value": $n } ] end)) }' > "$OS_JSON"
 
 "$JQ_BIN" -s '[.[0]] + (.[1] // [])' "$OS_JSON" "$REST_COMPONENTS" > "$COMPONENTS_FULL"
 
@@ -1648,7 +1669,7 @@ def tri(v): (if v == true then "true" elif v == false then "false" else "unknown
     lifecycles: [ { phase: "operations" } ],
     tools: { components: [ { type: "application", name: "rsbom-builder", version: $builder_ver, manufacturer: { name: "RoundBird" } } ] },
     component: {
-      type: "device",
+      type: "platform",
       "bom-ref": "host",
       name: $env_name,
       description: ("Runtime environment snapshot generated at " + $ts),
@@ -1779,7 +1800,7 @@ fi
 if [ -n "${HX_API_KEY:-}" ] && [ -z "${HX_ENDPOINT:-}" ]; then
   warn "not uploaded: HX_ENDPOINT is not set; OBOM saved to $OUT_DESC"
   unset HX_API_KEY
-  exit 0
+  exit 1
 fi
 
 if [ -n "${HX_API_KEY:-}" ] && ! _upload_endpoint_ok "$HX_ENDPOINT"; then
@@ -1797,6 +1818,7 @@ if [ -n "${HX_API_KEY:-}" ] && [ "$ENV_NAME" = "unnamed-host" ] && [ -z "$MACHIN
 fi
 if [ -z "${HX_API_KEY:-}" ] && [ -n "${HX_ENDPOINT:-}" ] && [ "$HX_KEY_FILE_ERR" = "0" ]; then
   warn "not uploaded: HX_ENDPOINT is set but no collection key (HX_API_KEY or HX_API_KEY_FILE); OBOM saved to $OUT_DESC"
+  exit 1
 fi
 case "$ENV_NAME" in localhost|localhost.localdomain)
   if [ -z "$ASSET_ID" ]; then warn "host name is $ENV_NAME and --asset-id is not set; hosts with this name are hard to tell apart"; fi ;;
@@ -1807,12 +1829,12 @@ if [ -n "${HX_API_KEY:-}" ]; then
 
   if ! command -v openssl >/dev/null 2>&1; then
     warn "not uploaded: openssl not found (apt-get install openssl or yum install openssl); OBOM saved to $OUT_DESC"
-    exit 0
+    exit 1
   fi
 
   if ! command -v curl >/dev/null 2>&1; then
     warn "not uploaded: curl not found; OBOM saved to $OUT_DESC"
-    exit 0
+    exit 1
   fi
 
   # Tool versions the upload needs: openssl enc -pbkdf2 (OpenSSL 1.1.1), curl -H @file (curl 7.55)

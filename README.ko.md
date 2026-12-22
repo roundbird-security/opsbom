@@ -12,7 +12,7 @@
   <img alt="CycloneDX 1.7" src="https://img.shields.io/badge/CycloneDX-1.7-0969da">
   <img alt="Linux and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-24292f">
   <img alt="No telemetry" src="https://img.shields.io/badge/telemetry-none-1a7f37">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-0969da">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.2.0-0969da">
 </p>
 
 <p align="center">
@@ -55,9 +55,9 @@ curl -fsSLO $BASE/rsbom-dist-pubkey.pem
   && sudo bash rsbom_builder.sh
 ```
 
-결과는 `cdx.json`에 저장됩니다. `sudo`로 실행하면 파일 소유자는 root입니다. root 권한이 없으면 방화벽 값은 대부분 `unknown`으로 기록됩니다([상세](docs/reference.ko.md#linux-실행-권한)). Linux 수집기에는 jq가 필요하며, CentOS 7에서는 jq를 EPEL에서만 설치할 수 있습니다.
+결과는 `opsbom.cdx.json`에 저장됩니다(1.2.0 이전은 `cdx.json`). `sudo`로 실행하면 파일 소유자는 root입니다. root 권한이 없으면 방화벽 값은 대부분 `unknown`으로 기록됩니다([상세](docs/reference.ko.md#linux-실행-권한)). Linux 수집기에는 jq가 필요하며, CentOS 7에서는 jq를 EPEL에서만 설치할 수 있습니다.
 
-**Windows**(PowerShell 5.1 이상, 관리자 권한 콘솔). 스크립트의 SHA-256 해시가 같은 릴리스의 `SHA256SUMS`와 일치할 때만 실행됩니다.
+**Windows**(Windows PowerShell 5.1 또는 PowerShell 7, 관리자 권한 콘솔). 스크립트의 SHA-256 해시가 같은 릴리스의 `SHA256SUMS`와 일치할 때만 실행됩니다.
 
 ```powershell
 $base = 'https://github.com/roundbird-security/opsbom/releases/latest/download'
@@ -69,20 +69,20 @@ if ((Get-FileHash rsbom_builder.ps1 -Algorithm SHA256).Hash -eq $want) {
 } else { Write-Error 'SHA-256 mismatch: do not run this file' }
 ```
 
-결과는 `obom_windows.json`에 저장됩니다. Windows 절차는 해시만 확인하며 서명은 검증하지 않습니다. 서명까지 확인하는 방법은 [배포본 검증](#배포본-검증)에 있습니다.
+결과는 `opsbom.cdx.json`에 저장됩니다(1.2.0 이전은 `obom_windows.json`). Windows 절차는 해시만 확인하며 서명은 검증하지 않습니다. 서명까지 확인하는 방법은 [배포본 검증](#배포본-검증)에 있습니다.
 
 결과는 `jq`로 조회합니다.
 
 ```sh
 # 이 호스트에 설치된 OpenSSL 패키지와 빌드
-jq -r '.components[] | select(.name | test("^(openssl|libssl)")) | .purl' cdx.json
+jq -r '.components[] | select(.name | test("^(openssl|libssl)")) | .purl' opsbom.cdx.json
 
 # 열린 포트, 바인드 범위, 인바운드 허용 여부(위 이미지의 표)
 jq -r 'if .services == null then "ports=not-measured" else
   (["PORT", "PROCESS", "BIND", "INBOUND"], (.services[] | [(.["bom-ref"] | sub("^svc:"; "") | sub(":"; "/")),
   (if .name == "" then "-" else .name end),
   (.properties[] | select(.name == "hexamind:obom:bindScope") | .value),
-  (.properties[] | select(.name == "hexamind:obom:allowance") | .value)]) | @tsv) end' cdx.json | column -t
+  (.properties[] | select(.name == "hexamind:obom:allowance") | .value)]) | @tsv) end' opsbom.cdx.json | column -t
 ```
 
 OpenSSL 라이브러리는 별도의 패키지 이름으로 배포됩니다. Ubuntu 24.04에서는 `libssl3t64`, Alpine에서는
@@ -90,6 +90,17 @@ OpenSSL 라이브러리는 별도의 패키지 이름으로 배포됩니다. Ubu
 bsdextrautils)에 포함되어 있습니다. `column`이 없으면 `| column -t`를 제외하고 실행하며, 이때 결과는 탭으로
 구분됩니다. 프로세스 이름은 `--ports-process`를 지정했을 때만 표시됩니다. `ports=not-measured`는
 열린 포트를 읽지 못했다는 뜻이며, 예를 들어 `ss`와 `netstat`이 모두 설치되어 있지 않을 때 표시됩니다.
+
+### 취약점 스캔
+
+1.2.0 이상의 Linux 산출물은 취약점 스캐너가 그대로 읽습니다. 수집한 파일을 다른 컴퓨터로 옮겨 스캔할 수 있습니다.
+
+```sh
+grype sbom:opsbom.cdx.json      # Alpine은 --add-cpes-if-none 추가
+trivy sbom opsbom.cdx.json      # Ubuntu, Debian, Alpine, Rocky Linux, RHEL, Oracle Linux
+```
+
+이 6종의 컨테이너 이미지로 시험했을 때 Trivy는 이미지를 직접 스캔한 결과와 같은 취약점을 OBOM에서 찾았고, grype는 직접 스캔 결과의 96% 이상을 찾았습니다. AlmaLinux와 Amazon Linux에서는 취약점이 있어도 Trivy가 운영체제 패키지의 취약점을 표시하지 않으며, 그 밖의 배포판은 측정하지 않았습니다. 이런 배포판에서는 grype를 사용해 주세요. Windows 산출물에서는 두 스캐너 모두 취약점을 찾지 못합니다. 건수, 버전, 한계는 [참조 문서](docs/reference.ko.md#다른-도구로-산출물-읽기)에 있습니다.
 
 스크립트는 컨테이너와 가상 머신에서 시험했으며, 실제 운영 서버, 도메인 가입 서버, EDR이 동작하는 서버에서는 시험하지 않았습니다([시험한 플랫폼](docs/reference.ko.md#시험한-플랫폼)).
 
