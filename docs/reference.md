@@ -44,9 +44,10 @@ Notes:
   stops the run. On Linux `HX_COLLECT_SERVICES` and `HX_COLLECT_PUBLIC_IP` ignore any other value with
   a warning; on Windows any other value stops the run (exit code 2). `SUDO_PORTS` is on only when
   it is `1`.
-- Usage errors exit with `2` before anything is collected: an unknown option, a value without an
+- On Linux, usage errors exit with `2` before anything is collected: an unknown option, a value without an
   option name, an invalid asset ID or on/off value, an output path that is a directory, and an
-  output directory that does not exist or is not writable.
+  output directory that does not exist or is not writable. On Windows, an invalid asset ID, asset importance or
+  on/off variable exits with `2`, and an unknown option or a value without an option name with `1`.
 - The last patch date is the date of the most recent package install or upgrade: the last
   `install` or `upgrade` line of the dpkg log, else the modification time of the dpkg status file
   or of the rpm or apk database. Installing any package changes it.
@@ -71,7 +72,7 @@ with the read-only listing commands below, for the tools that are installed, and
 - `ufw status verbose`
 - `firewall-cmd --state`, `firewall-cmd --get-active-zones`, `firewall-cmd --zone=<zone> --list-all`
 - `nft list ruleset`
-- `iptables -t filter -S`, `iptables -t nat -S`, the same two with `iptables-legacy`, `ip6tables -t filter -S`
+- `iptables -t filter -S`, `iptables -t nat -S`, the same two with `iptables-legacy`, `ip6tables -t filter -S`, `ip6tables-legacy -t filter -S`
 - `cat /proc/net/ip_tables_names`, `cat /proc/net/ip6_tables_names`
 - only with `--ports-process`: `ss -tulnp`, or `netstat -tulpen` when `ss` is missing or fails
 
@@ -107,8 +108,8 @@ allowance with a short reason code:
 | Allowance | Meaning |
 |---|---|
 | `blocked` | A default deny is in force on every address family the listener uses, and no accept rule covers the port |
-| `restricted` | The same, and the only accept rules covering the port match on a source address |
-| `open-any` | An accept rule for any source covers the port, or an address family in use has no default deny |
+| `restricted` | The same, and the only accept rules covering the port match on a source address (on Windows also on a local address, an interface or some of the profiles) |
+| `open-any` | An accept rule for any source covers the port, or there is no default deny |
 | `unknown` | Everything the collector cannot decide |
 
 A verdict describes the host firewall rules the collector could read. It says nothing about
@@ -121,8 +122,8 @@ On Linux, `unknown` includes: no privilege, or a root process that cannot read t
 address; rules with interface, destination, negated or unparsed matches; service-name sets;
 several input chains; nft and legacy iptables rules that disagree; ufw combined with raw rules, or
 with deny rows under a default allow; ufw application profiles; firewalld zones that list
-services; and ports named in NAT rules. `network.firewallEnabled` is `unknown` in the
-corresponding cases.
+services; and ports named in NAT rules. `network.firewallEnabled` is `true` while ufw or firewalld is
+active; otherwise it is `unknown` when the collector cannot decide whether a default deny is in force.
 
 On Windows, the allowance is computed from the Windows Firewall rules of the active profiles, and
 only when a rule's conditions can be matched to the listener. Ports owned by System (for example
@@ -315,6 +316,7 @@ it is exposed.
 Exit codes of the Linux collector:
 
 - `0`: the OBOM was written and, if any upload setting is present, uploaded.
+- `1`, nothing collected: jq is not found.
 - `1`, local file kept: only one of the key and the address is set; `openssl` or `curl` is not
   installed (before 1.2.0 these cases ended with `0`); `HX_API_KEY_FILE` is not readable, empty, not a regular file, owned by a
   user other than root or the current user, or writable by group or others; the address is not
@@ -327,7 +329,8 @@ the same checks.
 Exit codes of the Windows collector, when it is run from a file: `1` when only one of the key and
 the address is set or the key file cannot be read (before 1.2.0 these cases ended with `0`), when
 the address is not valid for upload, .NET is too old for the upload, the upload fails, the result
-has no host name, no fingerprint and no asset ID, or the output file cannot be written. With
+has no host name, no fingerprint and no asset ID, the output file cannot be written, or an option is
+unknown or a value has no option name; `2` when an asset ID, asset importance or on/off variable is not valid. With
 `-SkipSend` the upload settings are ignored. Unless the output file cannot be written, the result
 is saved locally.
 

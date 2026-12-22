@@ -1,66 +1,66 @@
 <p align="center">
+  <b>English</b> · <a href="README.ko.md">한국어</a>
+</p>
+
+<p align="center">
   <img src="docs/assets/opsbom-logo.svg" alt="opsbom" width="260">
 </p>
 
 <p align="center">
-  <b>Operations bill of materials (OBOM) collector for Linux and Windows hosts.</b><br>
-  One script, one run, one <a href="https://cyclonedx.org/">CycloneDX</a> 1.7 file:
-  installed packages, listening ports and host firewall state.
+  <b>Host SBOM (OBOM) collector and security configuration checks for Linux and Windows.</b><br>
+  Agentless scripts that write installed packages, listening ports and host firewall state<br>
+  to one <a href="https://cyclonedx.org/">CycloneDX</a> 1.7 file, and check host security settings read-only.
 </p>
 
 <p align="center">
   <img alt="CycloneDX 1.7" src="https://img.shields.io/badge/CycloneDX-1.7-0969da">
   <img alt="Linux and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-24292f">
   <img alt="No telemetry" src="https://img.shields.io/badge/telemetry-none-1a7f37">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.2.0-0969da">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.2.1-0969da">
+  <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0%20%7C%20AGPL--3.0-555">
 </p>
 
 <p align="center">
+  <a href="#features">Features</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-it-collects">What it collects</a> ·
   <a href="#options">Options</a> ·
   <a href="#posture-checks">Posture checks</a> ·
-  <a href="docs/reference.md">Reference</a> ·
-  <a href="README.ko.md">한국어</a>
+  <a href="docs/offline.md">Isolated networks</a> ·
+  <a href="docs/reference.md">Reference</a>
 </p>
 
 <p align="center">
-  한국어 안내: 서버 운영 명세서(OBOM) 수집기와 KISA 상세가이드를 참고한 Linux·Windows 서버 보안 설정 자동 점검 스크립트 ·
-  <a href="#한국어-요약">요약</a> · <a href="README.ko.md">README.ko.md</a> · <a href="posture/README.ko.md">점검 스크립트 안내</a>
+  한국어 문서: Linux·Windows SBOM(CycloneDX) 수집기 및 KISA 상세가이드 참고 보안 설정 점검 ·
+  <a href="README.ko.md">README.ko.md</a> ·
+  <a href="posture/README.ko.md">점검 스크립트 안내</a> ·
+  <a href="docs/offline.ko.md">폐쇄망 사용</a>
 </p>
 
 <p align="center">
   <img src="docs/assets/demo.svg" width="860"
-       alt="opsbom in three steps: collect the host, check whether a package is installed, list listening ports with bind scope and inbound allowance">
+       alt="opsbom workflow: collect host OBOM, query installed packages, inspect listening ports with bind scope and inbound allowance">
 </p>
 
-An SBOM describes what went into a build. An OBOM describes what a host runs. When a vulnerability
-is disclosed, the OBOM shows which hosts have the package installed and which ports those hosts
-listen on.
+---
 
-- No agent. The script runs once, writes one file and exits. It installs nothing.
-- Nothing is sent by default. There is no telemetry and no default server.
-- No IP addresses in the output. The host's IP addresses and raw machine identifiers are not written to the OBOM.
-- A value that could not be read is recorded as `unknown` or marked as not measured, never as `0` or an empty list.
-  Security agent detection is a name match. The [reference](docs/reference.md#security-agent-state) explains what `false` means there.
+An SBOM records what went into a build. An **OBOM (Operations Bill of Materials)** records what a host runs. When a CVE is disclosed, query the collected files to find the hosts that have the package installed, the ports those hosts listen on, and whether the host firewall allows inbound traffic to them.
 
-RoundBird maintains opsbom and also sells Hexamind Platform. Uploading to Hexamind Platform is optional and off by default.
-The collector keeps its earlier file name, `rsbom_builder`. `hexamind:obom:` is the namespace of its output properties.
+## Features
 
-## 한국어 요약
-
-opsbom은 Linux와 Windows 서버의 운영 명세서(OBOM)를 수집하는 오픈소스 스크립트입니다.
-수집기를 한 번 실행하면 설치 패키지, 열린 포트, 방화벽 상태를 CycloneDX 1.7 파일 하나에 기록합니다.
-취약점이 공개되면 수집한 OBOM 파일에서 해당 패키지가 설치된 서버와 각 서버의 열린 포트를 조회해 영향 서버를 확인합니다.
-`posture/` 디렉터리의 서버 보안 설정 자동 점검 스크립트는 Linux, Windows Server, Windows 10과 11의 설정을 변경하지 않고 점검합니다.
-점검 스크립트는 KISA 상세가이드를 참고한 자동 점검 스크립트이며, 참고한 가이드는 「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」입니다.
-opsbom은 KISA나 그 밖의 기관이 검토하거나 보증한 소프트웨어가 아니며, 점검 결과는 법령이나 평가 제도에 따른 판정이 아닙니다.
-
-[README.ko.md](README.ko.md) · [점검 스크립트 안내](posture/README.ko.md)
+- Single-run scripts with no agent; they install nothing on the host
+- No telemetry and no default upload endpoint
+- No host IP addresses or raw machine identifiers in the output
+- Unreadable values recorded as `unknown` or not measured, never as `0` or an empty list
 
 ## Quick start
 
-**Linux.** The script runs only if the key fingerprint and the signature both match.
+### Linux
+
+The script runs only if the key fingerprint and the signature both match.
+
+- Requires `jq`
+- Requires root to read all firewall rules ([details](docs/reference.md#privileges-on-linux))
 
 ```sh
 BASE=https://github.com/roundbird-security/opsbom/releases/latest/download
@@ -73,11 +73,12 @@ curl -fsSLO $BASE/rsbom-dist-pubkey.pem
   && sudo bash rsbom_builder.sh
 ```
 
-The result is `opsbom.cdx.json` (`cdx.json` before 1.2.0), owned by root when run through `sudo`. Without root, firewall values are mostly `unknown`
-([details](docs/reference.md#privileges-on-linux)). The Linux collector needs jq (on CentOS 7, only from EPEL).
+### Windows
 
-**Windows** (Windows PowerShell 5.1 or PowerShell 7, elevated console). The script runs only if its SHA-256 hash
-matches the `SHA256SUMS` of the same release.
+The script runs only if its SHA-256 hash matches `SHA256SUMS`.
+
+- Elevated console, Windows PowerShell 5.1 or PowerShell 7
+- Does not verify the signature ([how to verify it](#verifying-a-release))
 
 ```powershell
 $base = 'https://github.com/roundbird-security/opsbom/releases/latest/download'
@@ -89,16 +90,19 @@ if ((Get-FileHash rsbom_builder.ps1 -Algorithm SHA256).Hash -eq $want) {
 } else { Write-Error 'SHA-256 mismatch: do not run this file' }
 ```
 
-The result is `opsbom.cdx.json` (`obom_windows.json` before 1.2.0). This checks the hash, not the signature. To verify the
-signature, see [Verifying a release](#verifying-a-release).
+### Output
 
-Read the result with `jq`:
+- `opsbom.cdx.json` in the current directory (CycloneDX 1.7 JSON)
+- `cdx.json` on Linux and `obom_windows.json` on Windows before 1.2.0
+- Describes the host, so treat it as sensitive
+
+### Inspect with `jq`
 
 ```sh
-# Which OpenSSL packages are installed here, and which builds?
+# Query installed OpenSSL packages and their PURLs
 jq -r '.components[] | select(.name | test("^(openssl|libssl)")) | .purl' opsbom.cdx.json
 
-# Listening ports, bind scope and inbound allowance (the table in the image above)
+# List listening ports, bind scope, and inbound allowance (process names appear with --ports-process)
 jq -r 'if .services == null then "ports=not-measured" else
   (["PORT", "PROCESS", "BIND", "INBOUND"], (.services[] | [(.["bom-ref"] | sub("^svc:"; "") | sub(":"; "/")),
   (if .name == "" then "-" else .name end),
@@ -106,88 +110,91 @@ jq -r 'if .services == null then "ports=not-measured" else
   (.properties[] | select(.name == "hexamind:obom:allowance") | .value)]) | @tsv) end' opsbom.cdx.json | column -t
 ```
 
-The OpenSSL library has its own package name: `libssl3t64` on Ubuntu 24.04, `libssl3` on Alpine,
-`openssl-libs` on RHEL-like systems. `column` is part of util-linux (bsdextrautils on Debian and
-Ubuntu); without it, leave out `| column -t` and the output is tab-separated. Process names appear
-only with `--ports-process`. `ports=not-measured` means that the listening ports could not be read,
-for example because neither `ss` nor `netstat` is installed.
+Without the `column` command, leave out `| column -t`.
 
-### Scan the result for vulnerabilities
+### Scan for vulnerabilities
 
-Vulnerability scanners read the Linux output of version 1.2.0 or later as it is, so a collected file can be scanned
-on another machine:
+Vulnerability scanners read Linux output from opsbom 1.2.0 or later without conversion. You can copy the file to another machine and scan it there.
 
 ```sh
-grype sbom:opsbom.cdx.json      # on Alpine, add --add-cpes-if-none
-trivy sbom opsbom.cdx.json      # Ubuntu, Debian, Alpine, Rocky Linux, RHEL and Oracle Linux
+grype sbom:opsbom.cdx.json      # add --add-cpes-if-none on Alpine
+trivy sbom opsbom.cdx.json      # Ubuntu, Debian, Alpine, Rocky Linux, RHEL, Oracle Linux
 ```
 
-On container images of these six distributions, Trivy found in the OBOM everything it found in the image, and grype
-at least 96% of it. On AlmaLinux and Amazon Linux Trivy reports no OS package findings, even when there are
-some, and other distributions were not measured: use grype there. For Windows output both scanners report nothing. Counts, versions and limits: [Reading the output with other tools](docs/reference.md#reading-the-output-with-other-tools).
-
-The scripts were tested in containers and virtual machines, not on production, domain-joined or EDR-protected hosts ([Tested platforms](docs/reference.md#tested-platforms)).
+- Use `grype` for AlmaLinux and Amazon Linux, where Trivy reports no OS package vulnerabilities
+- Neither scanner finds vulnerabilities in Windows output
+- [Scan comparison by distribution](docs/reference.md#reading-the-output-with-other-tools)
 
 ## What it collects
 
-| Item | Linux | Windows |
+| Category | Linux | Windows |
 |---|---|---|
-| OS name and version, kernel | `/etc/os-release`, `uname` | registry |
-| Installed packages | dpkg, rpm, apk, pacman, pip, npm (global), gem | registry Uninstall keys, Store apps |
-| Listening ports and bind scope | `ss` or `netstat` | `Get-NetTCPConnection`, `Get-NetUDPEndpoint` |
+| OS & kernel | `/etc/os-release`, `uname` | Registry |
+| Installed packages | dpkg, rpm, apk, pacman, pip, npm (global), gem | Registry Uninstall keys, Store apps |
+| Listening ports & bind scope | `ss` or `netstat` | `Get-NetTCPConnection`, `Get-NetUDPEndpoint` |
 | Inbound allowance per port | iptables, nftables, ufw, firewalld | Windows Firewall rules |
-| Firewall and security agent state | services, process names | firewall profiles, Defender, services |
-| Last patch date | date of the last package install or upgrade (dpkg log, rpm or apk database) | installed hotfixes |
+| Firewall & security agent state | Services, process names | Firewall profiles, Defender, services |
+| Last patch date | Package install/upgrade history (dpkg, rpm, apk) | Installed hotfixes |
 | Hardware | CPU, microcode, firmware | CPU, microcode, firmware |
-| Machine fingerprint | SHA-256 of `/etc/machine-id` with a fixed prefix | SHA-256 of `MachineGuid` with a fixed prefix |
+| Machine fingerprint | SHA-256 of `/etc/machine-id` with a fixed public prefix | SHA-256 of `MachineGuid` with a fixed public prefix |
 
-Running services and a "has a public address" flag are opt-in. Packages inside container images
-are out of scope.
+**Inbound allowance**
 
-Each port gets an inbound allowance: `blocked`, `restricted`, `open-any` or `unknown`. The value
-describes the host firewall rules the collector could read. It says nothing about cloud security
-groups, upstream firewalls or NAT. Rulesets the collector cannot evaluate give `unknown`.
-Security agent state is a match against a fixed list of product names, not a product inventory.
-The rules and their limits are in the [reference](docs/reference.md#inbound-allowance).
+- One of `blocked`, `restricted`, `open-any` or `unknown`
+- Based on host firewall rules only, not on cloud security groups, upstream firewalls or NAT
+- [Rules and limits](docs/reference.md#inbound-allowance)
 
-The output describes the host. Treat it as sensitive.
+**Scope**
+
+- Security agent state is a match against a [fixed product list](docs/reference.md#security-agent-state)
+- Running services and public address detection are opt-in (public address detection may query the cloud metadata service)
+- Packages inside container images are not collected
 
 ## Options
 
-`--help` (Linux) and `-Help` (Windows) print the command-line options and collect nothing. An
-unknown option stops the run before anything is collected.
-
 ```sh
-sudo bash rsbom_builder.sh -o web01.json
-sudo bash rsbom_builder.sh -o srv.json --asset-id srv-01 --no-hostname --no-fingerprint --no-hardware
+sudo bash rsbom_builder.sh -o web01.cdx.json
+sudo bash rsbom_builder.sh -o srv.cdx.json --asset-id srv-01 --no-hostname --no-fingerprint --no-hardware
 ```
 
 | Purpose | Linux | Windows |
 |---|---|---|
 | Output path | `-o`, `--output` | `-OutputFile` |
-| Name recorded for the host | `--env-name` | `-EnvName` |
+| Override recorded host name | `--env-name` | `-EnvName` |
 | Asset ID | `--asset-id` | `-AssetId` |
-| Leave the host name out | `--no-hostname` | `-NoHostname` |
-| Leave the machine fingerprint out | `--no-fingerprint` | `-NoFingerprint` |
-| Leave hardware details out | `--no-hardware` | `-NoHardware` |
-| Process name behind each port | off; `--ports-process` turns it on | on; `-NoProcessNames` turns it off |
+| Omit host name | `--no-hostname` | `-NoHostname` |
+| Omit machine fingerprint | `--no-fingerprint` | `-NoFingerprint` |
+| Omit hardware details | `--no-hardware` | `-NoHardware` |
+| Process name per port | Off by default (`--ports-process`) | On by default (`-NoProcessNames`) |
 
-The OS version, kernel version, packages, ports, firewall state and last patch date cannot be
-turned off. Each is recorded when the host provides it. All options, their environment variables
-and exit codes are in the [reference](docs/reference.md#options). For scheduled runs and fleets, see
-[Running on many hosts](docs/reference.md#running-on-many-hosts).
+**More**
 
-Hosts that already run osquery can use the pack and converter in `obom/` instead of the collector
-([reference](docs/reference.md#osquery)).
+- [All options and environment variables](docs/reference.md#options)
+- [Running on many hosts](docs/reference.md#running-on-many-hosts)
+- [osquery pack and converter](docs/reference.md#osquery)
+- [Tested platforms](docs/reference.md#tested-platforms) (containers and virtual machines, not production servers)
 
 ## Posture checks
 
-`posture/` is a separate, read-only configuration checker for Linux, Windows Server and
-Windows 10 and 11. Its items are written with reference to the KISA (Korea Internet & Security
-Agency) guide (KISA 상세가이드를 참고한 자동 점검 스크립트). It runs without the collectors, makes no
-network connection of its own and writes its results to a directory on the host. The two check
-scripts are published with each release. The report tool and the catalog are in the source archive
-of the release tag and in a clone of the repository.
+[`posture/`](posture/README.md) contains standalone, read-only configuration checks, written with reference to the 2026 KISA guide for assessing technical vulnerabilities in critical information infrastructure.
+
+**Scope**
+
+- Linux U-01 to U-67, extended items X-01 to X-05
+- Windows Server W-01 to W-64
+- Windows 10 and 11 PC-01 to PC-18
+
+**Behavior**
+
+- Changes no host settings
+- Opens no network connections of its own
+- Reports `PASS`, `FAIL`, `MANUAL`, `NA` or `ERROR`
+- Records unreadable items as `MANUAL`, never as `PASS`
+
+**Reports**
+
+- `opsbom-posture-report.zip` combines results from many hosts
+- HTML report (Korean), CSV tables and CycloneDX 1.7 output
 
 ```sh
 sudo bash posture/posture_check.sh -o /root/posture-H01 --asset-id H01
@@ -197,66 +204,68 @@ sudo bash posture/posture_check.sh -o /root/posture-H01 --asset-id H01
 powershell -NoProfile -ExecutionPolicy Bypass -File posture\posture_check.ps1 -o C:\posture-H01 -AssetId H01
 ```
 
-- Statuses are `PASS`, `FAIL`, `MANUAL`, `NA` and `ERROR`. Anything that could not be read or
-  decided is `MANUAL`, never `PASS`.
-- The output is more detailed than the OBOM: account and group names, file paths, share names.
-  IP addresses are masked by default; `--mask-hostname` (`-MaskHostname`) together with `--asset-id`
-  also masks the host name.
-- A result is the outcome of an automated check on one host at one time. It is not a
-  determination under any law, regulation or evaluation scheme, and opsbom is not issued,
-  reviewed or endorsed by KISA or any other authority ([NOTICE](NOTICE)).
+> A result is the output of an automated check of one host at one point in time, not a determination under any law, regulation or evaluation scheme. opsbom is not issued, reviewed or endorsed by KISA or any other authority ([NOTICE](NOTICE)).
 
-Items, output, report tool and known limitations: [posture/README.md](posture/README.md).
+**More**
 
-## Send results to Hexamind Platform
+- [Posture check guide](posture/README.md)
+- [Use on an isolated network](docs/offline.md)
 
-Uploading is optional. With an upload address and a collection key, the collector uploads the
-OBOM to [Hexamind Platform](https://roundbird.io/en/product/hexamind-ai) by RoundBird, which uses
-it to prioritize vulnerabilities for the environment the host belongs to.
+## Hexamind Platform integration (optional)
+
+You can upload the collected file to [Hexamind Platform](https://roundbird.io/en/product/hexamind-ai) by RoundBird, which prioritizes vulnerabilities by operating environment. Upload is off by default and runs only when both the endpoint and the key are set.
 
 ```sh
-HX_API_KEY_FILE=/etc/opsbom/key HX_ENDPOINT=https://<Hexamind address> bash rsbom_builder.sh
+HX_API_KEY_FILE=/etc/opsbom/key HX_ENDPOINT=https://<Hexamind endpoint> bash rsbom_builder.sh
 ```
 
-The key file holds only the collection key. It must be a regular file owned by root or by the user
-who runs the collector, and not writable by group or others (for example mode 600). A key typed on
-the command line stays in the shell history. The collector uploads only when both values are set.
-A result with no host name, no fingerprint and no asset ID is not uploaded. Settings and exit
-codes are in the [reference](docs/reference.md#upload-to-hexamind-platform).
+See [Upload to Hexamind Platform](docs/reference.md#upload-to-hexamind-platform) for key file requirements, encryption details, and exit codes.
 
 ## Verifying a release
 
-Each [release](https://github.com/roundbird-security/opsbom/releases) ships the files with `.sig`
-signatures, `SHA256SUMS`, the public key and a Rekor transparency log record (`rekor.json`). The
-key fingerprint (SHA-256 of the DER public key) is
-`5c15c16abd3482d8a184f2fd26819092e21a0d143a55e9a4f79ad9c4e43600ae`.
+Files in each [release](https://github.com/roundbird-security/opsbom/releases)
+
+- `.sig` signatures
+- `SHA256SUMS`
+- Public key `rsbom-dist-pubkey.pem`
+- Rekor transparency log entry `rekor.json`
+
+Key fingerprint (SHA-256 of the DER public key)
+
+- `5c15c16abd3482d8a184f2fd26819092e21a0d143a55e9a4f79ad9c4e43600ae`
 
 ```sh
 openssl pkey -pubin -in rsbom-dist-pubkey.pem -outform DER | openssl dgst -sha256   # must print the fingerprint above
 openssl dgst -sha256 -verify rsbom-dist-pubkey.pem -signature <file>.sig <file>
 ```
 
-## Contributing and security
+## 한국어 요약
 
-Issues and pull requests are welcome. Commits need a DCO sign-off
-([CONTRIBUTING.md](CONTRIBUTING.md)). Report vulnerabilities privately as described in
-[SECURITY.md](SECURITY.md). The [code of conduct](CODE_OF_CONDUCT.md) applies to issues and pull
-requests.
+**opsbom**은 Linux·Windows 서버와 PC에 설치된 소프트웨어를 SBOM(CycloneDX 1.7)으로 수집하고 보안 설정을 점검하는 오픈소스 도구입니다.
+
+- 설치된 패키지, 열린 포트, 호스트 방화벽 상태 수집
+- 「주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드」(2026년판)를 참고한 자동 점검
+- 한국어 보고서 생성, 폐쇄망 사용 지원
+
+KISA나 그 밖의 기관이 검토하거나 보증한 도구가 아니며, 점검 결과는 법령이나 평가 제도에 따른 판정이 아닙니다.
+
+[한국어 README](README.ko.md) · [점검 스크립트 안내](posture/README.ko.md) · [폐쇄망 사용](docs/offline.ko.md) · [참조 문서](docs/reference.ko.md)
+
+## Contributing & security
+
+- Issues and pull requests are welcome. Commits require a DCO sign-off ([CONTRIBUTING.md](CONTRIBUTING.md)).
+- Report security vulnerabilities privately via [SECURITY.md](SECURITY.md).
+- Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-[Apache License 2.0](LICENSE), with two exceptions:
-
-- `posture/` (the posture checkers, their sources, packs, tools and tests) is licensed under the
-  GNU Affero General Public License version 3 only (`AGPL-3.0-only`, [posture/LICENSE](posture/LICENSE)).
-- `CODE_OF_CONDUCT.md` is the Contributor Covenant 2.1 (CC BY 4.0).
-
-The collectors (`rsbom_builder.sh`, `rsbom_builder.ps1`) and the OBOM converter (`obom/`) are licensed under
-the Apache License 2.0. [NOTICE](NOTICE) names the guide the posture checks refer to and states what
-the licenses do not cover.
+- Collectors, osquery converter and docs under the [Apache License 2.0](LICENSE)
+- `posture/` under the [GNU AGPL v3](posture/LICENSE) (`AGPL-3.0-only`)
+- `CODE_OF_CONDUCT.md` is Contributor Covenant 2.1 (CC BY 4.0)
+- Guide attributions and license boundaries in [NOTICE](NOTICE)
 
 ---
 
 <p align="center">
-  opsbom is developed by <a href="https://roundbird.io/en">RoundBird Inc.</a>
+  Maintained by <a href="https://roundbird.io/en">RoundBird Inc.</a>
 </p>
