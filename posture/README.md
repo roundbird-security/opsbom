@@ -376,6 +376,8 @@ repository; a test fails when it or a pack directory that is not official is com
   U-55 and U-57 is `M` (1.0.0: `L`), so `--risk low` no longer selects them.
 - Version 1.1.1 changes no field: the PC-17 evidence names each signed-in user by account (1.1.0: by SID), and
   report.html leaves out the pack line of the official packs, the control ids and the apply impact in the item details.
+- Version 1.1.2 changes no field: on Windows the checker stops (exit code 3) when another user created the output
+  directory after the run started.
 - Within `opsbom-posture/1`, existing fields keep their name, type and meaning, and the item ids of the official
   packs are not reused for another check. The schema is closed (`additionalProperties: false`): a revision that
   adds a field also changes the schema, and a result is validated with the schema of the revision of the checker

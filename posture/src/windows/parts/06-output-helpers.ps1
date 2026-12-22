@@ -21,13 +21,14 @@ function Remove-OutFile([string]$Path) {
     }
 }
 # New-OutDir PATH - create PATH (its parent must exist) with a protected ACL that grants full control to SYSTEM,
-# Administrators and the current user only; refuses a junction or symbolic link. CreateDirectory also succeeds on
-# an existing directory, so the caller checks that PATH does not exist. SetAccessControl is a DirectoryInfo
-# method in .NET Framework (Windows PowerShell 5.1) and an extension method in .NET (PowerShell 7, unit tests).
+# Administrators and the current user only; the ACL is given at creation, so there is no moment without it.
+# Creation also succeeds on a directory that another user made after the caller's check, so PATH is refused
+# when it is a junction or symbolic link, when its owner is neither the current user nor Administrators, or when it
+# is not empty; nothing is changed then. The ACL methods belong to DirectoryInfo and Directory in .NET Framework
+# (Windows PowerShell 5.1) and to FileSystemAclExtensions in .NET (PowerShell 7.0 or later).
 function New-OutDir([string]$Path) {
     $parent = Split-Path -Parent $Path
     if ($parent -and -not (Test-Path -LiteralPath $parent)) { throw "the parent directory does not exist: $parent" }
-    $d = [System.IO.Directory]::CreateDirectory($Path)
     if (Test-Reparse $Path) { throw 'it is a junction or symbolic link (nothing was changed or removed)' }
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
     $acl.SetAccessRuleProtection($true, $false)
@@ -36,7 +37,13 @@ function New-OutDir([string]$Path) {
     foreach ($sid in @((New-Object System.Security.Principal.SecurityIdentifier($SID_SYSTEM)), (New-Object System.Security.Principal.SecurityIdentifier($SID_ADMINS)), $me)) {
         $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', $inh, 'None', 'Allow')))
     }
-    if ($d.PSObject.Methods.Name -contains 'SetAccessControl') { $d.SetAccessControl($acl) }
-    else { [System.IO.FileSystemAclExtensions]::SetAccessControl($d, $acl) }
+    $core = $PSVersionTable.PSVersion.Major -ge 6
+    if ($core) { $d = New-Object System.IO.DirectoryInfo($Path); [System.IO.FileSystemAclExtensions]::Create($d, $acl) } else { $d = [System.IO.Directory]::CreateDirectory($Path, $acl) }
+    if (Test-Reparse $Path) { throw 'it is a junction or symbolic link (nothing was changed or removed)' }
+    if ($core) { $cur = [System.IO.FileSystemAclExtensions]::GetAccessControl($d) } else { $cur = $d.GetAccessControl() }
+    $owner = $cur.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+    if ($owner -ne $me.Value -and $owner -ne $SID_ADMINS) { throw "it was created by another user ($owner); nothing was changed or removed" }
+    if (@([System.IO.Directory]::GetFileSystemEntries($Path)).Count -gt 0) { throw 'it is not empty (nothing was changed or removed)' }
+    if ($core) { [System.IO.FileSystemAclExtensions]::SetAccessControl($d, $acl) } else { $d.SetAccessControl($acl) }
 }
 

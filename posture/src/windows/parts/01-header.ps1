@@ -65,7 +65,7 @@
 # into the item runspace by New-ItemRunspace.
 $script:PreFunctions = @(Get-ChildItem function: | ForEach-Object { $_.Name })
 
-$POSTURE_CHECK_VERSION = '1.1.1'
+$POSTURE_CHECK_VERSION = '1.1.2'
 $SCHEMA_ID = 'opsbom-posture/1'
 # evidence lines kept per item; ev adds one "more lines omitted" line after them
 $EV_MAX = 200

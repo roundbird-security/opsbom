@@ -166,9 +166,9 @@ done
 # baseline id and no KISA notice
 if [ -f "$WORK/kisa-run/results.json" ] && [ -f "$WORK/x-run/results.json" ]; then
   [ "$(json "$WORK/kisa-run/results.json" 'd["baseline"]')" = "{'id': 'OPSBOM-KISA-REF-UNIX-2026'}" ] &&
-    [ "$(head -n 1 "$WORK/kisa-run/summary.txt")" = "opsbom-posture 1.1.1  baseline OPSBOM-KISA-REF-UNIX-2026" ] || bad "packs: kisa-2026 build baseline [$(json "$WORK/kisa-run/results.json" 'd["baseline"]')]"
+    [ "$(head -n 1 "$WORK/kisa-run/summary.txt")" = "opsbom-posture 1.1.2  baseline OPSBOM-KISA-REF-UNIX-2026" ] || bad "packs: kisa-2026 build baseline [$(json "$WORK/kisa-run/results.json" 'd["baseline"]')]"
   [ "$(json "$WORK/x-run/results.json" 'd["baseline"]')" = "{'id': '', 'extension': 'OPSBOM-X-1'}" ] &&
-    [ "$(head -n 1 "$WORK/x-run/summary.txt")" = "opsbom-posture 1.1.1  baseline - + OPSBOM-X-1" ] && ! grep -q KISA "$WORK/x-run/summary.txt" ||
+    [ "$(head -n 1 "$WORK/x-run/summary.txt")" = "opsbom-posture 1.1.2  baseline - + OPSBOM-X-1" ] && ! grep -q KISA "$WORK/x-run/summary.txt" ||
     bad "packs: opsbom-x build baseline [$(json "$WORK/x-run/results.json" 'd["baseline"]')] or a KISA notice"
 else
   bad "packs: no results of the kisa-2026 and opsbom-x builds"
@@ -310,7 +310,7 @@ grep -qx 'selection severity= risk= only=X-03 skip= profile=opsbom-x' "$WORK/off
 bash "$C" -o "$WORK/off-dup" --asset-id off --profile ' opsbom-x,opsbom-x' --only X-03 >/dev/null 2>&1
 [ "$(json "$WORK/off-dup/results.json" 'd["profiles"]')" = "['opsbom-x']" ] || bad "official: a repeated profile is recorded twice in profiles [$(json "$WORK/off-dup/results.json" 'd["profiles"]')]"
 [ "$(json "$WORK/off-run/results.json" 'd["baseline"]')" = "{'id': 'OPSBOM-KISA-REF-UNIX-2026', 'extension': 'OPSBOM-X-1'}" ] &&
-  [ "$(head -n 1 "$WORK/off-run/summary.txt")" = "opsbom-posture 1.1.1  baseline OPSBOM-KISA-REF-UNIX-2026 + OPSBOM-X-1" ] &&
+  [ "$(head -n 1 "$WORK/off-run/summary.txt")" = "opsbom-posture 1.1.2  baseline OPSBOM-KISA-REF-UNIX-2026 + OPSBOM-X-1" ] &&
   grep -q '^Not issued or endorsed by KISA\. ' "$WORK/off-run/summary.txt" || bad "official: baseline ids or notice of the official build"
 # official report: no pack line for the official packs, no control id in the item titles, the notice once, the
 # platform in Korean, the basis of the apply risk in the closing paragraph
@@ -370,7 +370,7 @@ if build tp --packs tst-example --platform linux --out-dir "$WORK/tp-out" >/dev/
   [ -n "$KEEP" ] && mkdir -p "$KEEP/tst-example" && cp "$WORK/tp-run/results.json" "$KEEP/tst-example/"
   # a build without the official packs carries none of their identifiers and notices
   bash "$T" -o "$WORK/tp-run2" --asset-id tst-example > "$WORK/tp-run2.log" 2>&1; bash "$T" --help >> "$WORK/tp-run2.log" 2>&1
-  [ "$(json "$WORK/tp-run/results.json" 'd["baseline"]')" = "{'id': ''}" ] && [ "$(head -n 1 "$WORK/tp-run/summary.txt")" = "opsbom-posture 1.1.1  baseline -" ] &&
+  [ "$(json "$WORK/tp-run/results.json" 'd["baseline"]')" = "{'id': ''}" ] && [ "$(head -n 1 "$WORK/tp-run/summary.txt")" = "opsbom-posture 1.1.2  baseline -" ] &&
     ! grep -l KISA "$WORK/tp-run2/results.json" "$WORK/tp-run2/results.csv" "$WORK/tp-run2/summary.txt" "$WORK/tp-run2.log" ||
     bad "testpack: a build of tst-example alone has a baseline id or the KISA notice in its output"
   # nor anywhere in the checker (comments included), and its --help names no item of the official packs

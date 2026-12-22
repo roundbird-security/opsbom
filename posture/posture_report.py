@@ -47,7 +47,7 @@ import re
 import sys
 import uuid
 
-TOOL_VERSION = "1.1.1"
+TOOL_VERSION = "1.1.2"
 HERE = pathlib.Path(__file__).resolve().parent
 # labels follow the vocabulary of the guide the checks refer to; the footer states that they are automated check results
 STATUS_KO = {"PASS": "양호", "FAIL": "취약", "MANUAL": "수동 확인", "NA": "해당 없음", "ERROR": "오류"}

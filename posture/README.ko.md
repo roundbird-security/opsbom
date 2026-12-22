@@ -184,7 +184,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File posture_check.ps1 -o C:\post
 - Windows 점검 스크립트는 파일을 위에서 아래로 실행하며, 점검 묶음의 코드가 옵션 처리 부분보다 앞에 있습니다. `tools/build_posture.py`는 Windows 점검 묶음 코드의 최상위에 함수 정의와 `windows/vars.txt`에 등록한 변수의 리터럴 값 지정만 허용하며, PowerShell의 자동 변수와 기본 설정 변수(preference variable)는 이 변수로 등록할 수 없습니다. 따라서 `-List`, `-ListPacks`, `-ListProfiles`, `-Help`, `-Version`을 지정하면 점검 묶음의 함수를 정의하고 이 변수에 리터럴 값을 지정한 뒤 출력하고 종료합니다.
 - `kisa-2026` 점검 묶음을 포함한 점검 스크립트는 `baseline.id`에 `-Baseline server`일 때 `OPSBOM-KISA-REF-WIN-2026`을, `-Baseline pc`일 때 `OPSBOM-KISA-REF-PC-2026`을 기록합니다. 포함하지 않은 점검 스크립트는 `baseline.id`에 빈 값을 기록하고 `summary.txt` 첫 줄에 `-`를 표시합니다(`src/windows/identity.tsv`). Windows 점검 스크립트는 `baseline.extension`을 기록하지 않습니다.
 - `kisa-2026` 점검 묶음을 포함하면 `summary.txt` 끝에 KISA 상세가이드를 언급하는 영문 고지 문구와 괄호 안의 한국어 문구를 기록합니다. 포함하지 않으면 Linux와 같은 일반 고지 문구만 기록하며, `-Help` 출력에는 KISA 관련 문구와 이 점검 묶음의 항목이 나타나지 않고 점검 스크립트 파일에도 `KISA` 문자열이 없습니다.
-- 생성되는 파일, 상태 값, 종료 코드는 Linux와 같습니다. 결과 디렉터리에는 SYSTEM, Administrators, 스크립트를 실행한 사용자만 접근 권한이 있습니다.
+- 생성되는 파일, 상태 값, 종료 코드는 Linux와 같습니다. 결과 디렉터리에는 SYSTEM, Administrators, 스크립트를 실행한 사용자만 접근 권한이 있습니다. 1.1.2부터 실행 시작 뒤 다른 사용자가 결과 디렉터리를 만들었으면 종료 코드 `3`으로 중단합니다.
 
 ## 점검 묶음과 프로필
 
