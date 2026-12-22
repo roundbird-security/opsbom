@@ -543,6 +543,15 @@ EOF
 check "pack: the rpm query reads the source package" "1" <<EOF
 grep -c 'arch, source FROM rpm_packages' "\$FX/../../obom/osquery-obom.pack.conf"
 EOF
+check "converter: distributions that osquery reports as rhel are told apart" "rocky/rocky/Rocky Linux AlmaLinux/almalinux/ CentOS Stream/centos/ oracle/oracle/Oracle Linux Server redhat/redhat/Red Hat Enterprise Linux" <<EOF
+$CONV
+for x in "Rocky Linux|a" "AlmaLinux|a" "CentOS Stream|a" "Red Hat Enterprise Linux|oraclelinux-release" "Red Hat Enterprise Linux|redhat-release"; do
+  mklog "\$HOSTN"
+  jq -c --arg n "\${x%%|*}" --arg p "\${x#*|}" 'if (.name | endswith("obom_os_version")) then .snapshot |= map(.name = \$n | .platform = "rhel" | .version = (\$n + " release 9.3 (X)"))
+    elif (.name | endswith("obom_deb_packages")) then .name |= sub("deb_packages"; "rpm_packages") | .snapshot = [{name: \$p, version: "1", release: "2", arch: "x86_64"}] else . end' "\$SBX/snap.log" > "\$SBX/x" && mv "\$SBX/x" "\$SBX/snap.log"
+  conv | jq -j '(.components[] | select(.type == "operating-system")) as \$o | \$o.name, "/", ([.components[] | .purl // "" | select(test("^pkg:rpm/[^/]*/(a|[a-z]*-release)@")) | split("/")[1]] | first), "/", ([\$o.properties[]? | select(.name == "hexamind:obom:os.name") | .value] | first // ""), " "'
+done | sed 's/ $//'
+EOF
 check "converter: unmeasured values are left out, not written as empty strings" "0" <<EOF
 $CONV
 mklog "\$HOSTN"; conv | jq '[.. | objects | select(has("name") and has("value") and .value == "")] | length'

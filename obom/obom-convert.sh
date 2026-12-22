@@ -319,10 +319,19 @@ def public_v4:
 def public_v6: (ascii_downcase | split("%")[0]) as $ip | ($ip | test("^[23][0-9a-f]{3}:")) and ($ip | test("^2001:0*db8:") | not);
 def is_public: (if contains(":") then public_v6 else public_v4 end);
 
-# OS identity; package URL and CPE by OS ID (the osquery platform value)
+# OS identity; package URL and CPE by OS ID (the osquery platform value). osquery reports the platform rhel
+# for every distribution with a redhat-release file: Rocky Linux, AlmaLinux and CentOS are told apart by
+# name, Oracle Linux, which also gets the Red Hat name, by its release package.
 (rows("obom_os_version")[0] // {}) as $osrow |
-(nz($osrow.platform) | ascii_downcase) as $os_id |
-(nz($osrow.name)) as $os_name |
+(nz($osrow.platform) | ascii_downcase) as $os_platform |
+(($os_platform == "rhel") and any(rows("obom_rpm_packages")[]; nz(.name) == "oraclelinux-release")) as $is_oracle |
+(if $is_oracle then "Oracle Linux Server" else nz($osrow.name) end) as $os_name |
+(if $os_platform != "rhel" then $os_platform
+ elif $is_oracle then "ol"
+ elif ($os_name | startswith("Rocky")) then "rocky"
+ elif ($os_name | startswith("AlmaLinux")) then "almalinux"
+ elif ($os_name | startswith("CentOS")) then "centos"
+ else "rhel" end) as $os_id |
 ((nz($osrow.version) | capture("^(?<v>[0-9]+(\\.[0-9]+)?)") | .v) // (if nonempty($osrow.major) then (nz($osrow.major) + (if nonempty($osrow.minor) then "." + nz($osrow.minor) else "" end)) else "unknown" end)) as $os_version |
 ($os_version | split(".")) as $os_parts | ($os_parts[0]) as $os_major | (if ($os_parts | length) > 1 then $os_parts[1] else "" end) as $os_minor |
 (if $os_id == "ubuntu" then {purl: ("pkg:deb/ubuntu/Ubuntu@" + $os_version), cpe: ("cpe:2.3:o:canonical:ubuntu_linux:" + $os_version + ":*:*:*:*:*:*:*")}

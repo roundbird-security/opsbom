@@ -275,6 +275,10 @@ same structure as the collector's but holds less:
 RPM purls carry `upstream` since version 1.2.0 of the pack. Replace the pack file together with the
 converter; a log written by an earlier pack converts without it.
 
+osquery reports Rocky Linux, AlmaLinux, CentOS and Oracle Linux as platform `rhel`. Since version 1.2.0
+the converter tells them apart by the OS name, and Oracle Linux by its `oraclelinux-release` package, and
+builds the purls with the namespace of the distribution. Before, these hosts had `pkg:rpm/redhat/` purls.
+
 The pack's `version` field requires osquery 5.0.0; osquery 4.9 skipped the pack without an error
 message in a test. Each query first runs when its interval has elapsed: 10 minutes for ports,
 interface addresses, firewall and security agents, 1 hour for platform information, 24 hours for
